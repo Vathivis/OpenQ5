@@ -7,7 +7,7 @@ from unicorn import arm_const as arm
 
 
 def verify(pair):
-	with pair.intercept("pwm_and_adc", "systick_service"):
+	with pair.intercept("pwm_and_adc", "systick_service", "stepper_timer"):
 		check_timers(pair)
 
 

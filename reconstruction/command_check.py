@@ -62,6 +62,7 @@ def attach(c, sections, entries, imports, offsets):
 	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_relative_move",
 		"q5_construct_array", "q5_run_constructors",
 		"q5_load_runtime", "q5_initial_store", "q5_clear_regions", "q5_expand_regions",
+		"q5_reset_handler", "q5_application_start",
 		"q5_double_equal", "q5_double_compare", "q5_double_reverse_compare", "q5_uint64_divmod",
 		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags",
 		"q5_format_send", "q5_format_fields", "q5_int64_divmod", "q5_periodic_service"}
@@ -175,7 +176,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
 		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"update_kinematics", "select_extruder", "report_position", "factory_reset",
-		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
+		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps", "linear_move",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,
 		contacts=contacts, queued=queued, redirected=dict(sorted(counts.items())))

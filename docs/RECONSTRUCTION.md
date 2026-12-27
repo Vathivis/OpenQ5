@@ -303,3 +303,19 @@ The [packet tests](../reconstruction/transfer_packet.py) compare escaped data, t
 The [endstop tests](../reconstruction/thermal_endstop_test.py) compare axis masks, direction, remaining steps and the hit counters for every indexed block. A probe contact saves and clears the remaining count. A three-tower positive limit during probing saves it and leaves it in the move. The [small Z step tests](../reconstruction/thermal_step_pins_test.py) compare direction changes, pulses and restoration of simulated pin levels. These checks do not measure electrical timing.
 
 The [jog controls](../src/f103/display_jog.c), [pause and resume screens](../src/f103/display_job.c), [extrusion page](../src/f103/display_extrude.c) and [rate controls](../src/f103/display_rates.c) connect button releases to the event queue. The rate tests include the different upper limits used on increase and decrease.
+
+## Reset and exceptions
+
+The [reset code](../src/f103/platform.c) selects the internal oscillator first. It polls the external oscillator up to 1,280 times, then reads the ready bit again. If that bit is set, the code sets the flash latency and waits for the PLL and the clock switch. The [clock tests](../reconstruction/platform_test.py) check register order and both outcomes of that last read. A separate reset test uses the real RAM initialization with simulated constructors and a simulated application entry. It checks the exit value from that entry.
+
+The [vector checks](../reconstruction/default_irq_test.py) require a linked function at every populated vector slot. The interrupt names follow the [STM32F103xE device header](https://github.com/STMicroelectronics/cmsis-device-f1/blob/master/Include/stm32f103xe.h). The stock NMI, HardFault, SVCall, DebugMonitor and PendSV entries return immediately. Three other faults and 43 unused peripheral handlers each branch to their own entry. The tests observe 16 consecutive visits and compare registers, RAM and the interrupt mask. These 51 simple handlers have separate rows in the tracker.
+
+## Linear moves and step execution
+
+The [linear move tests](../reconstruction/linear_move_test.py) check G0 and G1 with absolute and relative coordinates, inch conversion, retraction, cold extrusion, movement limits, feed rates and rotated axes. If the firmware rejects an absolute extrusion it can still update the logical E coordinate. A regression test checks how the original selects the integer limit after a nonfinite rotation. The coordinate save test waits for motion and checks the four stored coordinates and feed rate.
+
+The [stepper interrupt](../src/f103/stepper_timer.c) selects the [delta](../src/f103/step_delta.c) or [linear](../src/f103/step_linear.c) queue. Tests include all eight slots, locked and warm-up records, ramps, sensor changes and completion. Both implementations halve the interval on completion. The linear branch shifts a signed value. The delta branch shifts an unsigned value. Comparison runs with and without RAM tracing check the result. The tests omit a write hook at `0x2000ce70` because that hook changes conditional execution in Unicorn 2.1.4. They still compare the final value and check the rate independently.
+
+## Transfer input and panel data
+
+The [receiver](../src/f103/transfer_receive.c) handles split headers, command lines and file uploads. The [DMA and polling tests](../reconstruction/transfer_poll.py) check channel 5, queue saturation, incomplete data and cleanup after a timeout. Simulated file transfers include reopening the files and checking their contents. The [heater page](../src/f103/display_heat.c) and [QR layout](../src/f103/display_qr_grid.c) use synthetic readings, messages and data. A 21 by 21 grid leaves 208 cells for payload bits.

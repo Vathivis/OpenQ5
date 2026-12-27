@@ -20,6 +20,7 @@ import ports
 import limits
 import bed
 import kinematics
+import linear_move_test
 import travel
 import command_check
 import command_slots
@@ -61,6 +62,8 @@ import display_jog_test
 import display_job_test
 import display_extrude_test
 import display_rates_test
+import display_heat_test
+import display_qr_grid_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -104,6 +107,9 @@ import transfer_serial
 import transfer_packet
 import transfer_update
 import transfer_startup
+import transfer_receive
+import transfer_upload
+import transfer_poll
 import dispatch
 import trigonometry
 import reports
@@ -131,8 +137,15 @@ import thermal_timer_test
 import thermal_tick_test
 import thermal_step_pins_test
 import thermal_endstop_test
+import thermal_delta_test
+import thermal_linear_test
+import thermal_stepper_test
+import thermal_scale_test
+import thermal_remainder_test
 import startup_test
 import scatter_test
+import platform_test
+import default_irq_test
 import timers
 
 
@@ -181,6 +194,8 @@ def main():
 	print("PASS missing sensor table boundaries", flush=True)
 	ports.check_missing_pin(pair)
 	print("PASS missing pin descriptor boundaries", flush=True)
+	default_irq_test.verify(pair, index["vectors"])
+	print("PASS", len(default_irq_test.SLOTS), "default IRQ entries", flush=True)
 	if args.settings_reports:
 		extra = Comparison(raw, index, sections, entries, imports)
 		thermal_settings_report_test.verify_extended(extra)
@@ -218,13 +233,15 @@ def main():
 			thermal_single_test, thermal_runtime_test, thermal_tune_test, thermal_extruders_test,
 			thermal_periodic_test, thermal_epr_test, thermal_settings_report_test, thermal_tool_test,
 			thermal_timer_test, thermal_tick_test, thermal_step_pins_test, thermal_endstop_test,
-			startup_test, scatter_test,
+			thermal_delta_test, thermal_linear_test, thermal_stepper_test,
+			thermal_scale_test, thermal_remainder_test, startup_test, scatter_test, platform_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
 			format_float, format_fields, command_input, receiver, dispatch, transfer_helpers,
 			transfer_buffer, transfer_status, transfer_serial,
-			transfer_packet, transfer_update, transfer_startup,
-			limits, bed, trigonometry, kinematics,
+			transfer_packet, transfer_update, transfer_startup, transfer_receive, transfer_upload,
+			transfer_poll,
+			limits, bed, trigonometry, kinematics, linear_move_test,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan, sd_reopen, sd_browser_start, sd_browser_page,
@@ -237,7 +254,7 @@ def main():
 			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test,
 			display_print_test, display_dispatch_test, display_refresh_test, display_print_page_test,
 			display_assets_test, display_home_test, display_jog_test, display_job_test,
-			display_extrude_test, display_rates_test):
+			display_extrude_test, display_rates_test, display_heat_test, display_qr_grid_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

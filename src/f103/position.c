@@ -1,4 +1,6 @@
 #include "position.h"
+#include "numbers.h"
+#include "single.h"
 #include "state.h"
 #include "report.h"
 
@@ -16,8 +18,12 @@ static void rotate(float x, float y, float z, volatile float *u, volatile float 
 	unsigned stride = inverse ? 1 : 3;
 	for (unsigned i = 0; i < 3; ++i) {
 		unsigned first = inverse ? i * 3 : i;
-		float total = x * rotation[first] + y * rotation[first + stride];
-		*output[i] = total + z * rotation[first + 2 * stride];
+		// Preserve the sign and payload selected by the stock arithmetic.
+		float vx = q5_float_multiply(rotation[first], x);
+		float vy = q5_float_multiply(rotation[first + stride], y);
+		float total = q5_float_add(vy, vx);
+		float vz = q5_float_multiply(rotation[first + 2 * stride], z);
+		*output[i] = q5_float_add(vz, total);
 	}
 }
 
@@ -40,17 +46,18 @@ void q5_reset_rotation(int silent) {
 void q5_update_current_position(int sync_command) {
 	int32_t z_steps = Q5_PLANNED(2);
 	if (Q5_U8(Q5_DERIVED + 0x7e) != 1)
-		z_steps -= Q5_I32(Q5_MOTION + 0x11c);
-	float x = (float)Q5_PLANNED(0) * Q5_MM_PER_STEP(0);
-	float y = (float)Q5_PLANNED(1) * Q5_MM_PER_STEP(1);
-	float z = (float)z_steps * Q5_MM_PER_STEP(2);
+		z_steps = (int32_t)((uint32_t)z_steps - Q5_U32(Q5_MOTION + 0x11c));
+	float x = q5_float_multiply(q5_int_to_float(Q5_PLANNED(0)), Q5_MM_PER_STEP(0));
+	float y = q5_float_multiply(q5_int_to_float(Q5_PLANNED(1)), Q5_MM_PER_STEP(1));
+	float z = q5_float_multiply(q5_int_to_float(z_steps), Q5_MM_PER_STEP(2));
 	Q5_CURRENT(0) = x;
 	Q5_CURRENT(1) = y;
 	Q5_CURRENT(2) = z;
 	q5_undo_rotation(x, y, z, &Q5_CURRENT(0), &Q5_CURRENT(1), &Q5_CURRENT(2));
-	Q5_CURRENT(0) -= Q5_OFFSET(0);
-	Q5_CURRENT(1) -= Q5_OFFSET(1);
-	Q5_CURRENT(2) -= Q5_F32(0x20001cd4) + Q5_OFFSET(2);
+	Q5_CURRENT(0) = q5_float_subtract(Q5_CURRENT(0), Q5_OFFSET(0));
+	Q5_CURRENT(1) = q5_float_subtract(Q5_CURRENT(1), Q5_OFFSET(1));
+	float z_offset = q5_float_add(Q5_F32(0x20001cd4), Q5_OFFSET(2));
+	Q5_CURRENT(2) = q5_float_subtract(Q5_CURRENT(2), z_offset);
 	if (sync_command)
 		for (unsigned i = 0; i < 3; ++i)
 			Q5_LAST_MM(i) = Q5_CURRENT(i);

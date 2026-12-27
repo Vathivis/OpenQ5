@@ -98,6 +98,9 @@ def render(indexes, owners, counts, flows):
 		f"| Complete rewrites with passing independent stock comparisons | {len(complete):,} |",
 		f"| Called directly from stock code in the command tests | {len(redirects):,} |",
 		"| Verified in a complete standalone application | 0 |", "",
+		f"The complete count includes {len(by_module['src/f103/default_irq.c'])} "
+		"[default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. "
+		"Five return immediately. The other 46 stay in a loop.", "",
 		f"The [G-code tests](reconstruction/command_check.py) redirect calls to **{len(redirects)} rewrites** "
 		f"in the stock application. They compare {sum(r['commands'] for r in flows):,} commands, "
 		f"{sum(r['segments'] for r in flows):,} motion segments and {sum(r['contacts'] for r in flows):,} "

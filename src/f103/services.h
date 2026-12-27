@@ -4,6 +4,7 @@
 
 #include "nv.h"
 
+int q5_main(void);
 void q5_buffer_write(unsigned channel, const void *data, unsigned count);
 void q5_stepper_timer(void);
 void q5_systick_service(void);
