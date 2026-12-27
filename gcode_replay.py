@@ -60,7 +60,7 @@ def maps(old, new, flat=False):
 class Interpreter:
 	def __init__(self, version, raw, nv, single, enabled=True, *, image=None):
 		image = image or (DEV if version == 'test' else source[0])
-		self.m = Machine(image, nv, simulate_probe=False)
+		self.m = Machine(image, nv, simulate_probe=False, original=raw if version == 'reference' else None)
 		self.cpu = self.m.m
 		if version == 'stock':
 			self.cpu.mem_write(base, raw)

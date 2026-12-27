@@ -10,7 +10,13 @@ START = "<!-- openq5:progress -->"
 END = "<!-- /openq5:progress -->"
 
 
-def render(indexes, owners, counts):
+def code_size(index, functions):
+	"""Count shared blocks only once. The atlas partitions the instruction ranges."""
+	starts = {start for f in functions for start in f["blocks"]}
+	return sum(b["end"] - b["start"] for b in index["blocks"] if b["start"] in starts)
+
+
+def render(indexes, owners, counts, flows):
 	require(set(counts) == set(owners) and all(counts.values()), "Missing comparisons")
 	rows, files = [], {}
 	by_module = defaultdict(list)
@@ -37,6 +43,11 @@ def render(indexes, owners, counts):
 		files[target] = table.getvalue()
 		rows.append(f"| [{board}]({target.as_posix()}) | {len(entries):,} | {len(named):,} | {verified:,} |")
 	require(sum(map(len, by_module.values())) == len(owners), "Entry missing from the index")
+	main = next(index for index in indexes if index["board"] == "F103")
+	named = [f for f in main["functions"] if f["name"]]
+	rewritten = [f for f in named if "q5_"+f["name"] in owners]
+	redirected = {name for run in flows for name in run["redirected"]}
+	require(redirected and redirected <= owners.keys(), "Unknown command test functions", redirected - owners.keys())
 	lines = [
 		START,
 		"| Board and function list | Candidate functions | Recovered names | Tested C rewrites |",
@@ -44,6 +55,14 @@ def render(indexes, owners, counts):
 		"Each column includes the entries in the next column. A name describes the inferred purpose. "
 		"A rewrite must compile for ARM and pass direct comparisons with the original function. "
 		"The counts do not measure how much work remains.", "",
+		f"The F103 index identifies **{main['coverage']['code']:,} bytes** of instructions. "
+		f"Named functions cover {code_size(main, named):,} of these bytes. "
+		f"Functions with C rewrites cover {code_size(main, rewritten):,}. "
+		"Each shared block counts once. These numbers describe the original code, not test coverage.", "",
+		f"The [G-code tests](reconstruction/command_check.py) redirect calls to **{len(redirected)} rewrites** "
+		f"in the stock application. They compare {sum(r['commands'] for r in flows):,} commands, "
+		f"{sum(r['segments'] for r in flows):,} motion segments and {sum(r['contacts'] for r in flows):,} "
+		"simulated probe contacts across both tower calculation modes.", "",
 		"| F103 source | Rewrites | Comparisons |",
 		"| --- | ---: | ---: |",
 	]

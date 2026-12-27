@@ -40,6 +40,15 @@ def numbers(pair, rng):
 
 def ramps(pair, rng):
 	move = 0x20000400
+	# The command fixture starts without any acceleration settings. Check
+	# the two encodings that produce a zero divisor in the original code.
+	for value in (0, 0x80000000):
+		pair.write(move, bytes(408))
+		pair.write(move+0x180, value)
+		pair.write(move+0x188, 20)
+		pair.write(move+0x194, 900)
+		pair.call("plan_ramps", move)
+		require(pair.original.read(move+0x17c) == 401*0x10001)
 	for i in range(400):
 		pair.write(move, rng.randbytes(416))
 		pair.write(move, pack("<II", int(i == 0), int(i == 1)))

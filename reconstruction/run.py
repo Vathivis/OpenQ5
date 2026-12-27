@@ -19,6 +19,7 @@ import ports
 import limits
 import bed
 import kinematics
+import command_check
 import reports
 import uart
 import settings
@@ -63,9 +64,13 @@ def main():
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
 	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
+	flows = command_check.verify(raw, sections, entries, imports, pair.offsets)
+	for run in flows:
+		print("PASS", run["mode"], run["commands"], "commands,", run["segments"], "segments,",
+			run["contacts"], "probe contacts", flush=True)
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
-	progress.sync(progress.render([index, other], owners, pair.counts), args.update)
-	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts),
+	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
+	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts, runs=flows),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	print("Verified", len(pair.counts), "functions in", pair.counts.total(), "comparisons")
 

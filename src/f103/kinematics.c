@@ -71,7 +71,10 @@ int q5_delta_towers(const int32_t cartesian[3], int32_t towers[3]) {
 
 static uint16_t ramp_steps(uint32_t peak, uint32_t edge, uint32_t acceleration) {
 	uint64_t difference = (uint64_t)peak * peak - (uint64_t)edge * edge;
-	return (uint16_t)(difference / (2u * acceleration) + 1);
+	// The original division helper returns the dividend when the doubled
+	// acceleration is zero (0x38a2e branches to BX LR at 0x58970).
+	uint32_t divisor = 2u * acceleration;
+	return (uint16_t)((divisor ? difference / divisor : difference) + 1);
 }
 
 // 0x1e4b0. Two adjacent flag words can prevent an update. Short moves

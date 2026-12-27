@@ -69,9 +69,12 @@ def automatic_commands(directory):
 
 class Controller(Interpreter):
 	"""Use the original motion queue. Simulate homing and the probe switch at the wait for motion."""
-	def __init__(self,data,single=False,*,fail_sector=None,image=IMAGE):
+	def __init__(self,data,single=False,*,fail_sector=None,image=IMAGE,original=None):
 		q.MODE = 0x2000a44c
-		super().__init__("community",None,q.ZERO,single,image=image)
+		if original is None:
+			super().__init__("community",None,q.ZERO,single,image=image)
+		else:
+			super().__init__("reference",original,q.ZERO,single,image=source[0])
 		self.events = []
 		self.contacts = []
 		self.other_moves = []

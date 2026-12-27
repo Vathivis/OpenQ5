@@ -20,14 +20,19 @@ def check(v,*msg):
 	if not v: raise AssertionError(msg)
 
 class Machine:
-	def __init__(self,info,nv=ZERO,*,simulate_probe=True):
+	def __init__(self,info,nv=ZERO,*,simulate_probe=True,original=None):
 		self.info=info
 		self.f4=info[3]=="F407"
 		self.offset=info[2]
 		self.label=info[3]
 		self.nv=bytearray(nv)
-		self.binary=Path(self.label+'.candidate').read_bytes()
-		self.report=json.loads(Path(self.label+'.json').read_text(encoding='utf-8'))
+		if original is None:
+			self.binary=Path(self.label+'.candidate').read_bytes()
+			self.report=json.loads(Path(self.label+'.json').read_text(encoding='utf-8'))
+		else:
+			check(not simulate_probe and info==source[0],"Expected the original F103 application")
+			self.binary=original
+			self.report=dict(output=info[1],symbols={})
 		check(sha(self.binary)==self.report['output'])
 		m=self.m=un.Uc(un.UC_ARCH_ARM,un.UC_MODE_THUMB|un.UC_MODE_MCLASS)
 		m.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4 if self.f4 else UC_CPU_ARM_CORTEX_M3)

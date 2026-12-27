@@ -111,7 +111,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x1ca24,0x08023a24,,candidate,,
 0x1d3c0,0x080243c0,survey_move,named,,
 0x1de6c,0x08024e6c,,candidate,,
-0x1e4b0,0x080254b0,plan_ramps,rewritten,src/f103/kinematics.c,800
+0x1e4b0,0x080254b0,plan_ramps,rewritten,src/f103/kinematics.c,802
 0x1e580,0x08025580,delta_towers,rewritten,src/f103/kinematics.c,2460
 0x1eaa0,0x08025aa0,delta_queue,named,,
 0x20634,0x08027634,,candidate,,
