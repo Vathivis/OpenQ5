@@ -2,10 +2,10 @@
 #define OPENQ5_DISPLAY_DISPATCH_IO_H
 
 #include "command.h"
+#include "stop.h"
 #include "tool_control.h"
 
 void q5_save_resume_position(void);
-void q5_stop_machine(int fatal);
 void q5_home_axes(int x, int y, int z);
 void q5_home_cartesian(int x, int y, int z);
 void q5_level_point(int point);

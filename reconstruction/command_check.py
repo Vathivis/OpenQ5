@@ -26,7 +26,7 @@ class Replay(Controller):
 			_, entries, imports, _ = self.library
 			if "q5_ascii_command" in entries:
 				self.command_stop = entries.get("q5_idle_service") or imports["q5_idle_service"]
-			self.counts = attach(self, *self.library)
+			self.counts, self.linked = attach(self, *self.library)
 		super().seed()
 
 	def dispatch(self, command):
@@ -46,11 +46,27 @@ def attach(c, sections, entries, imports, offsets):
 	for address, data in sections.items():
 		c.cpu.mem_write(address, data)
 	counts = Counter()
-	def replace(cpu, pc, size, name):
-		counts[name] += 1
-		cpu.reg_write(arm.UC_ARM_REG_PC, entries[name] | 1)
-	# The controller fixture supplies the EEPROM, UART and probe switch.
-	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops", "q5_wait_motion"}
+	linked = Counter()
+	def replace(cpu, pc, size, data):
+		name = redirects.get(pc)
+		if name is not None:
+			counts[name] += 1
+			cpu.reg_write(arm.UC_ARM_REG_PC, entries[name] | 1)
+
+	def entered(cpu, pc, size, data):
+		name = names.get(pc)
+		if name is not None:
+			linked[name] += 1
+
+	# The controller fixture supplies the EEPROM, UART, switch and motion completion.
+	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops",
+		"q5_wait_motion", "q5_relative_move", "q5_stop_machine"}
+	# Count entries in the linked C code separately. The planner, for example,
+	# now calls the ramp code directly, without passing through a stock address.
+	# Calls and tail branches start new basic blocks. Use one address map
+	# per executable region instead of scanning a hook for every symbol.
+	names = {entries[name]: name for name in entries.keys() - external - PARTIAL.keys()}
+	c.cpu.hook_add(uc.UC_HOOK_BLOCK, entered, None, CODE, IMPORTS-1)
 	# The compiled parser calls dispatch directly. Record this visit at the
 	# linked function so each replay still checks for a dispatched command.
 	pc = entries["q5_dispatch_command"]
@@ -58,17 +74,15 @@ def attach(c, sections, entries, imports, offsets):
 	# C takes explicit parameters for the original r6 bitmap bias and r7 glyph buffer.
 	# Original comparisons return flags. Unsigned division leaves the remainder
 	# in R2:R3. The formatter takes a callback in its own executable.
-	# The survey fixture completes relative moves.
-	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_relative_move",
+	special = {"q5_display_bitmap", "q5_proportional_glyph",
 		"q5_construct_array", "q5_run_constructors",
 		"q5_load_runtime", "q5_initial_store", "q5_clear_regions", "q5_expand_regions",
 		"q5_reset_handler", "q5_application_start",
 		"q5_double_equal", "q5_double_compare", "q5_double_reverse_compare", "q5_uint64_divmod",
 		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags",
 		"q5_format_send", "q5_format_fields", "q5_int64_divmod", "q5_periodic_service"}
-	for name in sorted(entries.keys() - external - PARTIAL.keys() - special):
-		pc = FLASH + offsets[name]
-		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)
+	redirects = {FLASH+offsets[name]: name for name in entries.keys() - external - PARTIAL.keys() - special}
+	c.cpu.hook_add(uc.UC_HOOK_BLOCK, replace, None, FLASH+0x8000, CODE-1)
 	for name in sorted(external):
 		pc = imports.get(name, entries.get(name))
 		c.cpu.hook_add(uc.UC_HOOK_CODE, c.observe, offsets[name], pc, pc)
@@ -80,7 +94,7 @@ def attach(c, sections, entries, imports, offsets):
 		pc = imports[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, original, offsets[name], pc, pc)
 	c.cpu.ctl_flush_tb()
-	return counts
+	return counts, linked
 
 
 def compare(reference, actual, command, name):
@@ -173,13 +187,14 @@ def drive(raw, sections, entries, imports, offsets, single):
 				"No acceleration after reload")
 		total += len(b.segments)
 		contacts += len(b.contacts)
-	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
+	require(all(b.linked[key] >= n for key, n in counts.items()), "Missing linked entry")
+	require(total > 0 and queued > 0 and all(b.linked["q5_" + name] for name in (
 		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"update_kinematics", "select_extruder", "report_position", "factory_reset",
-		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps", "linear_move",
-		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
+		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_queue", "plan_ramps",
+		"linear_move", "set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), b.linked)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,
-		contacts=contacts, queued=queued, redirected=dict(sorted(counts.items())))
+		contacts=contacts, queued=queued, redirected=dict(sorted(counts.items())), linked=dict(sorted(b.linked.items())))
 
 
 def verify(raw, sections, entries, imports, offsets):

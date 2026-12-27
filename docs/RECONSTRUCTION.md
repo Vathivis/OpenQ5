@@ -329,3 +329,19 @@ The [startup file reader](../src/f103/sd_resume_file.c) reads up to 100 bytes. T
 ## Arc moves and display output
 
 The [arc code](../src/f103/arc_move.c) uses the recovered angle, length and segment routines. Separate [move tests](../reconstruction/saved_move_test.py) check the move target and the restoration of saved coordinates. The [display encoder](../src/f103/display_qr.c) has complete comparisons for 21 by 21 cells. For larger inputs the tests stop before grid placement. This entry remains partial.
+
+## Stop requests and error handling
+
+The [stop routines](../src/f103/stop.c) have two separate behaviors. The motor-only request sets bit 0 at `0x20002024` and disables the axes and extruders. A full stop also requests zero for every configured hotend and the enabled bed, then sets bit 3 at `0x20002025`. An existing full-stop latch blocks both requests.
+
+On the path with no active SD print, the fatal routine waits for motion and calls the motor-only stop. The message says that the heaters are disabled. The [linked tests](../reconstruction/stop_test.py) check that the targets remain at 205, 215 and 65 °C. A separate full stop clears them. The original [fault and PWM tests](VERIFICATION.md#fault-handling-and-heater-outputs) also check simulated output writes. Do not use the message as evidence of heater shutdown. The active SD path stops at an unmapped service call in this reconstruction.
+
+## Motion queue and command tests
+
+The [queue planner](../src/f103/queue_planner.c) adjusts the speed limits in both directions. The [tests](../reconstruction/thermal_planner_test.py) check the eight ring positions, the 36,000-tick reserve, fixed edges and changes to the interrupt mask. The queue calculation ends with interrupts enabled even when it starts with them disabled. The [probe travel tests](../reconstruction/probe_travel_test.py) check the initial tower approach and the upper Z switch. A missed switch returns −888 and leaves the probe bit set.
+
+The command tests count stock calls redirected into a C function separately from visits to the linked C entry. The latter include calls from other reconstructed functions, such as the planner calling the ramp code. Both counts exclude substituted services. Each column in [F103.csv](F103.csv) counts its own observations. Do not add them together.
+
+## Serial commands and SPI writes
+
+The [main loop queues](../src/f103/sd_loop_queue.c) handle saved scripts, manual leveling points and the separate G333 sequence. The [SPI tests](../reconstruction/sd_spi_setup.py) verify page boundaries, address wrap and a simulated readback. An aligned transfer of an exact multiple of 256 bytes sends a final empty page program command. The original also sends one for a zero-byte request. The test uses simulated registers and does not program any storage.

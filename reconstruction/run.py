@@ -68,6 +68,8 @@ import display_qr_data_test
 import display_qr_test
 import display_link_test
 import display_filament_test
+import display_preset_test
+import display_filament_dialog_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -93,6 +95,8 @@ import sd_browser_event
 import sd_browser_clear
 import sd_save_position
 import sd_resume_file
+import sd_spi_setup
+import sd_loop_queue
 import numeric_locale
 import numeric_integer
 import numeric_digits
@@ -153,11 +157,15 @@ import thermal_angle_test
 import thermal_length_test
 import thermal_arc_segment_test
 import thermal_arc_move_test
+import thermal_planner_test
 import startup_test
 import scatter_test
 import platform_test
 import application_test
 import saved_move_test
+import command_support_test
+import probe_travel_test
+import stop_test
 import default_irq_test
 import timers
 
@@ -249,7 +257,8 @@ def main():
 			thermal_delta_test, thermal_linear_test, thermal_stepper_test,
 			thermal_scale_test, thermal_remainder_test, thermal_angle_test, thermal_length_test,
 			thermal_arc_segment_test, thermal_arc_move_test, startup_test, scatter_test, platform_test,
-			application_test, saved_move_test,
+			application_test, saved_move_test, command_support_test, probe_travel_test, stop_test,
+			thermal_planner_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
 			format_float, format_fields, command_input, receiver, dispatch, transfer_helpers,
@@ -261,6 +270,7 @@ def main():
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan, sd_reopen, sd_browser_start, sd_browser_page,
 			sd_browser_event, sd_browser_clear, sd_save_position, sd_resume_file,
+			sd_spi_setup, sd_loop_queue,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping,
 			display_events, display_leveling, display_prompts, display_confirm,
 			display_navigation_test, display_grid_test, display_choices_test, display_titles_test,
@@ -270,7 +280,8 @@ def main():
 			display_print_test, display_dispatch_test, display_refresh_test, display_print_page_test,
 			display_assets_test, display_home_test, display_jog_test, display_job_test,
 			display_extrude_test, display_rates_test, display_heat_test, display_qr_grid_test,
-			display_qr_data_test, display_qr_test, display_link_test, display_filament_test):
+			display_qr_data_test, display_qr_test, display_link_test, display_filament_test,
+			display_preset_test, display_filament_dialog_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

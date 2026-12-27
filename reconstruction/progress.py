@@ -11,6 +11,7 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
+	"q5_fatal_stop": "With an active SD print the comparison stops before a call outside the application.",
 	"q5_qr_encode": "A complete grid was tested only at 21 by 21 cells. Larger payloads stop before placement.",
 	"q5_startup_constructors": "The third constructor leaves the mapped application. Serial setup is tested separately.",
 	"q5_ui_action": "Actions 1016 and 1017 leave the application. Direct edits take an explicit delta in C.",
@@ -35,10 +36,14 @@ def render(indexes, owners, counts, flows):
 	require(PARTIAL.keys() <= owners.keys(), "Unknown partial function", PARTIAL.keys() - owners.keys())
 	complete = owners.keys() - PARTIAL.keys()
 	redirects = Counter()
+	linked = Counter()
 	for run in flows:
 		redirects.update(run["redirected"])
+		linked.update(run["linked"])
 	require(redirects and redirects.keys() <= complete and all(n > 0 for n in redirects.values()),
 		"Unknown or partial command test functions", redirects.keys() - complete)
+	require(redirects <= linked and linked.keys() <= complete and all(n > 0 for n in linked.values()),
+		"Inconsistent linked command test functions", linked.keys() - complete)
 	rows, files = [], {}
 	by_module = defaultdict(list)
 	for index in indexes:
@@ -51,7 +56,8 @@ def render(indexes, owners, counts, flows):
 		writer = csv.writer(table, lineterminator="\n")
 		header = ["File offset", "Flash address", "Name", "Status", "Source", "Comparisons"]
 		if board == "F103":
-			header.extend(["Direct stock check", "In shared build", "Command redirects", "Open direct calls"])
+			header.extend(["Direct stock check", "In shared build", "Command redirects", "Open direct calls",
+				"Command entry visits"])
 		writer.writerow(header)
 		implemented = {f["entry"] for f in entries if f["name"] and "q5_"+f["name"] in complete}
 		verified = 0
@@ -71,7 +77,7 @@ def render(indexes, owners, counts, flows):
 				check = "passed" if symbol in complete else "partial" if symbol in PARTIAL else ""
 				calls = {target for _, target, _ in f["calls"] if target is not None}
 				pending = " ".join(f"0x{target:05x}" for target in sorted(calls - implemented) if target >= 0x8000)
-				row.extend([check, "yes" if path else "", redirects[symbol] or "", pending])
+				row.extend([check, "yes" if path else "", redirects[symbol] or "", pending, linked[symbol] or ""])
 			writer.writerow(row)
 		target = Path("docs") / (board + ".csv")
 		files[target] = table.getvalue()
@@ -98,12 +104,14 @@ def render(indexes, owners, counts, flows):
 		f"| Partial implementations | {len(PARTIAL):,} |",
 		f"| Complete rewrites with passing independent stock comparisons | {len(complete):,} |",
 		f"| Called directly from stock code in the command tests | {len(redirects):,} |",
+		f"| Complete C functions reached in the command tests, including nested calls | {len(linked):,} |",
 		"| Verified in a complete standalone application | 0 |", "",
 		f"The complete count includes {len(by_module['src/f103/default_irq.c'])} "
 		"[default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. "
 		"Five return immediately. The other 46 stay in a loop.", "",
 		f"The [G-code tests](reconstruction/command_check.py) redirect calls to **{len(redirects)} rewrites** "
-		f"in the stock application. They compare {sum(r['commands'] for r in flows):,} commands, "
+		f"in the stock application. Including nested calls, they reach **{len(linked)} C functions**. "
+		f"They compare {sum(r['commands'] for r in flows):,} commands, "
 		f"{sum(r['segments'] for r in flows):,} motion segments and {sum(r['contacts'] for r in flows):,} "
 		"simulated probe contacts across both tower calculation modes.", "",
 		"| F103 source | Rewrites | Comparisons |",

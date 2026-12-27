@@ -15,6 +15,7 @@
 #include "display_heat.h"
 #include "display_link.h"
 #include "display_filament.h"
+#include "display_preset.h"
 
 // The ABI stores original Thumb addresses in RAM. Resolve the known tokens
 // to their C implementations and pass native application callbacks through.
@@ -41,6 +42,7 @@ static inline void display_callback(void (*handler)(Q5Message *), Q5Message *mes
 	case Q5_CALLBACK(0x54194): q5_menu_22_event(message); break;
 	case Q5_CALLBACK(0x4a0c8): q5_menu_23_event(message); break;
 	case Q5_CALLBACK(0x4cd34): q5_menu_28_event(message); break;
+	case Q5_CALLBACK(0x48864): q5_menu_32_event(message); break;
 	case Q5_CALLBACK(0x5329c): q5_menu_15_event(message); break;
 	case Q5_CALLBACK(0x53c84): q5_menu_17_event(message); break;
 	case Q5_CALLBACK(0x53e68): q5_menu_18_event(message); break;
