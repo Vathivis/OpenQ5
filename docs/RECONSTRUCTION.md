@@ -97,3 +97,9 @@ The test compares each segment and every 408-byte queue entry at publication. Af
 The [F103 configuration code](../src/f103/config.c) derives settings from the RAM block at 0x2000a448. Mode 3 selects the Q5 tower angles. Modes 3 through 5 also select a separate set of defaults. When both conditions apply, the probe defaults routine issues 49 writes and 42 readbacks. It writes one byte at 0x3dc and preserves the high byte at 0x3dd. The mesh begins at 0x546 and stays intact.
 
 The [configuration tests](../reconstruction/configuration.py) compare the order, location, length and contents of EEPROM transfers, RAM mirror updates, and the watchdog store for each extruder. They vary the bed flag, tool count, geometry mode and reset argument. The command comparison also uses the new configuration and probe routines during setup and the save routine during M500. These functions use a simulated EEPROM interface.
+
+## SD card and FAT
+
+The [disk interface](../src/f103/sd_disk.c) accepts drives 1 and 2 for initialization and status. Only drive 1 transfers blocks. The [FAT code](../src/f103/sd_fat.c) handles two directory locks and a 512-byte sector window. The [tests](../reconstruction/sd_blocks.py) give the two emulators separate copies of the same simulated card. They check the result, memory, sector requests and data, including a FAT12 entry across a sector boundary.
+
+The first FAT write determines success. Stock ignores failures on the additional copies and the FAT32 information sector. The tests preserve this behavior. The caller must pass a nonnegative volume index. The tests use simulated block transfers and do not establish SD card timing.

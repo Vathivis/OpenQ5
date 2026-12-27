@@ -1,5 +1,6 @@
 """Use two independent Cortex-M3 machines for each comparison."""
 from collections import Counter, deque
+from contextlib import contextmanager
 
 import unicorn as uc
 from unicorn import arm_const as arm
@@ -142,6 +143,24 @@ class Comparison:
 	def mock(self, name, handler):
 		for m in self.machines:
 			m.handlers["q5_" + name] = handler
+
+	@contextmanager
+	def intercept(self, *names):
+		"""Retain the same service boundary when a dependency also has a C implementation."""
+		hooks = []
+		try:
+			for name in names:
+				key = "q5_" + name
+				if key in self.entries:
+					for m, pc in zip(self.machines, (FLASH + self.offsets[key], self.entries[key])):
+						hooks.append((m, m.cpu.hook_add(uc.UC_HOOK_CODE, m.service, key, pc, pc)))
+			yield
+		finally:
+			for m, hook in hooks:
+				m.cpu.hook_del(hook)
+			for m in self.machines:
+				for name in names:
+					m.handlers.pop("q5_" + name, None)
 
 	def feed(self, address, values):
 		values = tuple(values)
