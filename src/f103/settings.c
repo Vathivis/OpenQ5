@@ -2,8 +2,9 @@
 #include "settings.h"
 #include "services.h"
 #include "report.h"
+#include "state.h"
 
-static volatile uint8_t *const mirror = (volatile uint8_t *)0x20009a28;
+static volatile uint8_t *const mirror = (volatile uint8_t *)Q5_MIRROR;
 
 // 0x37db0. The checksum covers the settings block, excluding its own byte.
 uint8_t q5_settings_checksum(void) {

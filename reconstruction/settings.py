@@ -7,9 +7,7 @@ import reports
 MIRROR = 0x20009a28
 
 
-def verify(pair):
-	rng = Random(0x37db0)
-	pair.reset(rng.randbytes(65536))
+def configure(pair):
 	def write(m, offset, pointer, count, _):
 		value = bytes(m.cpu.mem_read(pointer, count))
 		m.events.append(("store", offset, value, m.read(MIRROR+offset, count)))
@@ -21,6 +19,12 @@ def verify(pair):
 
 	pair.mock("nv_write", write)
 	pair.mock("nv_read", read)
+
+
+def verify(pair):
+	rng = Random(0x37db0)
+	pair.reset(rng.randbytes(65536))
+	configure(pair)
 	reports.configure(pair, True)
 	hooks = [m.trace_writes(MIRROR, 2048) for m in pair.machines]
 	for content in [bytes(1100), bytes([255])*1100, *(rng.randbytes(1100) for _ in range(24))]:

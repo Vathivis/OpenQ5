@@ -71,3 +71,9 @@ The harness maps peripheral registers as devices. A Unicorn 2.1.4 memory read ho
 [The limits module](../src/f103/limits.c) samples six switch inputs and the probe. A contact must appear on two consecutive samples. Release clears the stable bit immediately. The latched bits retain earlier contacts. When the Z minimum switch is enabled, its input supplies the probe bit. Otherwise the separate probe uses logical pin 32. The [cases](../reconstruction/limits.py) check short pulses, polarity, each switch combination, and both output paths. The trace includes the serial register writes for the original endstop report.
 
 The tests also exercise the three signed travel limits with each enable mask, both Z exceptions and the shared bypass flag. Separate cases check copying axis settings, fan startup duty, debug level changes and clearing target temperatures. The last check covers the in-memory target and duty values. It cannot establish physical heater shutdown.
+
+## Coordinates and bed correction
+
+[Position conversion](../src/f103/position.c) applies the stored basis or its transpose, sets G92 offsets and reconstructs the current position from planned steps. The [comparisons](../reconstruction/bed.py) check the order of writes to the current and last commanded coordinates. Disabling correction recalculates the current position without updating the last command.
+
+[The original correction code](../src/f103/correction.c) handles delta and rectangular spacing, including unequal X and Y steps. It clamps the cell indices and allows extrapolation past the edge. The tests cover the enable and inhibit flags, both fade boundaries, stored enable changes, edits near and beyond the limits, and full 25-line G33 reports through both transports. They do not use an experimental mesh layout.
