@@ -8,6 +8,7 @@
 #include "services.h"
 #include "settings.h"
 #include "state.h"
+#include "travel.h"
 
 #define CONFIG_BYTE(offset) Q5_U8(Q5_CONFIG + (offset))
 #define DERIVED_BYTE(offset) Q5_U8(Q5_DERIVED + (offset))

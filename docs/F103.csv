@@ -45,10 +45,10 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x10354,0x08017354,,candidate,,
 0x107b0,0x080177b0,periodic_service,named,,
 0x10860,0x08017860,wait_motion,named,,
-0x10b8e,0x08017b8e,,candidate,,
+0x10b8e,0x08017b8e,report_position,rewritten,src/f103/travel.c,48
 0x10cf8,0x08017cf8,report_temperature,named,,
-0x10eac,0x08017eac,,candidate,,
-0x10f14,0x08017f14,set_flow,named,,
+0x10eac,0x08017eac,set_speed,rewritten,src/f103/extruder.c,56
+0x10f14,0x08017f14,set_flow,rewritten,src/f103/extruder.c,84
 0x10f9c,0x08017f9c,,candidate,,
 0x10ffc,0x08017ffc,,candidate,,
 0x110ec,0x080180ec,,candidate,,
@@ -66,13 +66,13 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x15012,0x0801c012,toggle_debug_info,rewritten,src/f103/limits.c,16
 0x1503e,0x0801c03e,toggle_debug_errors,rewritten,src/f103/limits.c,16
 0x1506a,0x0801c06a,toggle_debug_dry_run,rewritten,src/f103/limits.c,16
-0x150a4,0x0801c0a4,,candidate,,
+0x150a4,0x0801c0a4,position_allowed,rewritten,src/f103/travel.c,840
 0x15256,0x0801c256,set_fan_duty,rewritten,src/f103/limits.c,56
 0x152a6,0x0801c2a6,report_printer_mode,rewritten,src/f103/limits.c,10
 0x152f0,0x0801c2f0,update_kinematics,rewritten,src/f103/kinematics.c,260
 0x159a8,0x0801c9a8,stop_machine,named,,
 0x15a60,0x0801ca60,,candidate,,
-0x15c0c,0x0801cc0c,,candidate,,
+0x15c0c,0x0801cc0c,move_to_real,rewritten,src/f103/travel.c,548
 0x15d7e,0x0801cd7e,set_g92_offsets,rewritten,src/f103/position.c,120
 0x15d94,0x0801cd94,update_current_position,rewritten,src/f103/position.c,120
 0x15ea4,0x0801cea4,linear_move,named,,
@@ -110,7 +110,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x1abc8,0x08021bc8,,candidate,,
 0x1ac4c,0x08021c4c,float_to_int,rewritten,src/f103/numbers.c,330
 0x1ac90,0x08021c90,probe_move,named,,
-0x1c8a8,0x080238a8,relative_move,named,,
+0x1c8a8,0x080238a8,relative_move,rewritten,src/f103/travel.c,32
 0x1ca24,0x08023a24,,candidate,,
 0x1d3c0,0x080243c0,survey_move,named,,
 0x1de6c,0x08024e6c,,candidate,,
@@ -309,7 +309,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x2f7f0,0x080367f0,bed_integral_limits,rewritten,src/f103/config.c,54
 0x2f858,0x08036858,,candidate,,
 0x2f946,0x08036946,,candidate,,
-0x2f9d8,0x080369d8,select_extruder,named,,
+0x2f9d8,0x080369d8,select_extruder,rewritten,src/f103/extruder.c,300
 0x2fbf4,0x08036bf4,set_hotend_target,named,,
 0x2ff18,0x08036f18,set_bed_target,named,,
 0x2ffb4,0x08036fb4,,candidate,,

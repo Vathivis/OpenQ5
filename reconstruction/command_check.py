@@ -46,7 +46,8 @@ def attach(c, sections, entries, imports, offsets):
 	# The controller fixture supplies the EEPROM, UART and probe switch.
 	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops"}
 	# The original bitmap callback takes its row bias in r6. Our C API makes it explicit.
-	for name in sorted(entries.keys() - external - {"q5_display_bitmap"}):
+	# The survey fixture completes relative moves at the original call boundary.
+	for name in sorted(entries.keys() - external - {"q5_display_bitmap", "q5_relative_move"}):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)
 	for name in sorted(external):
@@ -114,7 +115,8 @@ def drive(raw, sections, entries, imports, offsets, single):
 		steps = [v*(367 if i%4 == 3 else 80) for i, v in enumerate(acceleration)]
 		c.cpu.mem_write(D+0x4c, pack("<8f", *acceleration))
 		c.cpu.mem_write(D+0x6c, pack("<8I", *steps))
-	tests = ["M115", "M500", "G28", "M119", "G33", "G33 L0", "G33 X0 Y0 Z0.05",
+	tests = ["M115", "M500", "G28", "M119", "M220 S120", "M220 S100", "M221 S95", "M221 S100",
+		"G33", "G33 L0", "G33 X0 Y0 Z0.05",
 		"M323 S0", "M323 S1", "G92 X1.2 Y-2.25", "M114", "G92 X0 Y0"]
 	tests += [cmd for _, cmd in commands(FIXTURE)]
 	# G32 S2 and M501 can select new arithmetic modes from the configuration.
@@ -154,7 +156,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		contacts += len(b.contacts)
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
 		"derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
-		"update_kinematics",
+		"update_kinematics", "select_extruder", "report_position",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,
