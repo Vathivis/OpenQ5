@@ -156,7 +156,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		contacts += len(b.contacts)
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
 		"derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
-		"update_kinematics", "select_extruder", "report_position",
+		"update_kinematics", "select_extruder", "report_position", "factory_reset",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

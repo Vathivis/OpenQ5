@@ -100,6 +100,34 @@ def edit(pair, rng):
 		require((pair.original.read(TOOL+0x10) != steps) == (200 <= address < 800))
 
 
+def reset(pair, rng):
+	for mode, tools, bed, enabled in product((0, 3, 5), (0, 1, 2, 3, 255), (0, 1, 2), (0, 32)):
+		prepare(pair, rng, mode=mode, tools=tools, bed=bed)
+		pair.write(FLAGS, enabled, 1)
+		matrix_before = pair.original.read(MIRROR+0x34c, 36)
+		mesh_before = pair.original.read(MIRROR+0x546, 100)
+		for attempt in range(2):
+			pair.call("factory_reset", limit=600000)
+			events = pair.original.events
+			addresses = [event[1] for event in events if event[0] == "store"]
+			require(addresses.count(0x328) == 2, "Both probe defaults passes are required")
+			require(pair.original.read(MIRROR+0x546, 100) == mesh_before)
+			require(pair.original.read(MIRROR+0x34c, 36) == matrix_before)
+			require(pair.original.cpu.mem_read(MATRIX, 36) == IDENTITY)
+			require(not pair.original.read(FLAGS, 1) & 32)
+			require(pair.original.read(0x20000cd0) == 115200)
+			require(pair.original.read(0x20000ccc) == 360000)
+			for axis in range(3):
+				require(pair.original.read(MOTION+0x194+8*axis) == pair.original.read(CONFIG+0x80+4*axis))
+				require(pair.original.read(MOTION+0x198+8*axis) == pair.original.read(CONFIG+0x8c+4*axis))
+			require(b"Configuration reset to defaults." in reports.output(pair.original))
+			require(any(event[:2] == ("select", 0) for event in events))
+			if tools and tools < 128:
+				require(pair.original.read(TOOL+0x10) == pair.original.read(CONFIG+0x18))
+			if attempt:
+				require(0x68 not in addresses, "No extra checksum write on the second reset")
+
+
 def verify(pair):
 	rng = Random(0x35cf4)
 	prepare(pair, rng)
@@ -116,3 +144,4 @@ def verify(pair):
 		load(pair, rng)
 		initialize(pair, rng)
 		edit(pair, rng)
+		reset(pair, rng)

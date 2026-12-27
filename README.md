@@ -9,21 +9,21 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 920 | 342 | 282 |
+| [F103](docs/F103.csv) | 920 | 343 | 283 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **327,724 bytes** of instructions. Named functions cover 159,412 of these bytes. Functions with C rewrites cover 58,590. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **327,724 bytes** of instructions. Named functions cover 160,028 of these bytes. Functions with C rewrites cover 59,206. Each shared block counts once. These numbers describe the original code, not test coverage.
 
-The [G-code tests](reconstruction/command_check.py) redirect calls to **53 rewrites** in the stock application. They compare 130 commands, 10,156 motion segments and 48 simulated probe contacts across both tower calculation modes.
+The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewrites** in the stock application. They compare 130 commands, 10,156 motion segments and 48 simulated probe contacts across both tower calculation modes.
 
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |
 | [angles](src/f103/angles.c) | 3 | 3,007 |
 | [clocks](src/f103/clocks.c) | 6 | 311 |
 | [command](src/f103/command.c) | 4 | 452 |
-| [config](src/f103/config.c) | 7 | 747 |
+| [config](src/f103/config.c) | 8 | 927 |
 | [correction](src/f103/correction.c) | 6 | 2,100 |
 | [display_bitmap](src/f103/display_bitmap.c) | 2 | 1,075 |
 | [display_draw](src/f103/display_draw.c) | 23 | 4,434 |
@@ -62,7 +62,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **53 rewri
 | [spi](src/f103/spi.c) | 9 | 410 |
 | [timers](src/f103/timers.c) | 18 | 556 |
 | [travel](src/f103/travel.c) | 4 | 1,468 |
-| **Total** | **282** | **52,313** |
+| **Total** | **283** | **52,493** |
 <!-- /openq5:progress -->
 
 The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.

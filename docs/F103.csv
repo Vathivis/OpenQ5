@@ -347,7 +347,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x348f0,0x0803b8f0,undo_rotation,rewritten,src/f103/position.c,120
 0x349ac,0x0803b9ac,reset_rotation,rewritten,src/f103/position.c,2
 0x34a40,0x0803ba40,m206_update,rewritten,src/f103/config.c,39
-0x34b06,0x0803bb06,,candidate,,
+0x34b06,0x0803bb06,factory_reset,rewritten,src/f103/config.c,180
 0x34d70,0x0803bd70,settings_store,rewritten,src/f103/config.c,72
 0x356a4,0x0803c6a4,store_probe_defaults,rewritten,src/f103/config.c,15
 0x35cf4,0x0803ccf4,settings_load,rewritten,src/f103/config.c,123

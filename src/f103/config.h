@@ -10,5 +10,6 @@ void q5_bed_integral_limits(void);
 void q5_settings_load(uint8_t load_extruders);
 void q5_settings_init(void);
 void q5_m206_update(uintptr_t command);
+void q5_factory_reset(void);
 
 #endif

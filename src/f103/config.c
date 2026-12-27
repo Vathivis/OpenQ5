@@ -379,3 +379,75 @@ void q5_m206_update(uintptr_t command) {
 	q5_settings_load(at - 200u < 600u);
 	q5_select_extruder(Q5_U8(Q5_U32(Q5_HEATERS + 0x24)));
 }
+
+static void factory_tool(unsigned index) {
+	uintptr_t tool = Q5_EXTRUDERS + index * Q5_EXTRUDER_BYTES;
+	unsigned pid = index ? 0x114 : 0x100;
+	unsigned pos = index ? 0x14c : 0x140;
+	Q5_U32(tool + 0x10) = Q5_U32(Q5_CONFIG + 0x18 + 4*index);
+	Q5_U32(tool + 0x18) = Q5_U32(Q5_CONFIG + 0x2c + 4*index);
+	Q5_F32(tool + 0x20) = index ? 40.0f : 20.0f;
+	Q5_U32(tool + 0x1c) = Q5_U32(Q5_CONFIG + 0x40 + 4*index);
+	Q5_U8(tool + 0x33) = CONFIG_BYTE(0x10d + index);
+	Q5_U8(tool + 0x48) = CONFIG_BYTE(index ? 0x10f : 0xfe);
+	Q5_U8(tool + 0x49) = CONFIG_BYTE(index ? 0x110 : 0xff);
+	for (unsigned i = 0; i < 3; ++i)
+		Q5_U32(tool + 0x4c + 4*i) = Q5_U32(Q5_CONFIG + pid + 4*i);
+	Q5_U8(tool + 0x58) = CONFIG_BYTE(pid + 12);
+	Q5_U32(tool + 8) = Q5_U32(Q5_CONFIG + pos + 4);
+	Q5_U32(tool + 4) = Q5_U32(Q5_CONFIG + pos);
+	Q5_U16(tool + 0x28) = 1;
+	Q5_U16(tool + 0x2a) = 150;
+	Q5_U16(tool + 0x2c) = 0;
+	Q5_U8(tool + 0x90) = 255;
+}
+
+static void factory_axes(unsigned target, unsigned source) {
+	for (unsigned i = 0; i < 3; ++i)
+		Q5_U32(Q5_MOTION + target + 4*i) = Q5_U32(Q5_CONFIG + source + 4*i);
+}
+
+// 0x34b06. M502 repeats the probe writes after clearing the rotation.
+void q5_factory_reset(void) {
+	q5_store_probe_defaults();
+	q5_refresh_checksum();
+	Q5_U32(0x20000cd0) = 115200;
+	Q5_U32(0x20000cc8) = 0;
+	Q5_U32(0x20000ccc) = 360000;
+	factory_axes(0x2c, 0x0c);
+	Q5_STEPS_PER_MM(3) = 1.0f;
+	factory_axes(0xac, 0x20);
+	factory_axes(0xbc, 0x54);
+	Q5_F32(Q5_MOTION + 0x1b8) = 20;
+	if (CONFIG_BYTE(4) != 3)
+		Q5_F32(Q5_MOTION + 0x1bc) = 0.3f;
+	factory_axes(0x4c, 0x34);
+	factory_axes(0x5c, 0x48);
+	if (CONFIG_BYTE(0x75) == 1) {
+		Q5_U8(Q5_BED + 0x19) = 80;
+		Q5_F32(Q5_BED + 0x1c) = 196;
+		Q5_U8(Q5_BED + 3) = 0;
+		Q5_F32(Q5_BED + 0x20) = 33.02f;
+		Q5_U8(Q5_BED + 0x18) = 255;
+		Q5_U8(Q5_BED + 0x28) = 255;
+		Q5_F32(Q5_BED + 0x24) = 290;
+	}
+	// Configuration has lengths first. EEPROM stores the three origins first.
+	for (unsigned i = 0; i < 3; ++i)
+		Q5_U32(Q5_MOTION + 0x194 + 8*i) = Q5_U32(Q5_CONFIG + 0x80 + 4*i);
+	for (unsigned i = 0; i < 3; ++i)
+		Q5_U32(Q5_MOTION + 0x198 + 8*i) = Q5_U32(Q5_CONFIG + 0x8c + 4*i);
+	if (DERIVED_BYTE(0x7e) == 1)
+		Q5_U32(Q5_MOTION + 0x148) = CONFIG_BYTE(4) == 3 ? Q5_U32(Q5_CONFIG + 0xe4) : 0;
+	if ((int8_t)CONFIG_BYTE(0x74) >= 1)
+		factory_tool(0);
+	if ((int8_t)CONFIG_BYTE(0x74) >= 2)
+		factory_tool(1);
+	q5_set_autolevel(0);
+	q5_reset_rotation(1);
+	q5_store_probe_defaults();
+	q5_update_kinematics();
+	q5_select_extruder(Q5_U8(Q5_U32(Q5_HEATERS + 0x24)));
+	q5_bed_integral_limits();
+	q5_info_line("Configuration reset to defaults.");
+}
