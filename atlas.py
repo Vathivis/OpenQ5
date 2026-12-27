@@ -56,6 +56,7 @@ ANCHORS = {
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
 		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
+		0x39e68: 'sd_power_on',
 		0x10b8e: 'report_position', 0x10eac: 'set_speed', 0x150a4: 'position_allowed', 0x15c0c: 'move_to_real',
 		0xe8f4: 'fat_rename', 0x3a2d8: 'sd_decode_info', 0x3a684: 'sdio_irq',
 		0x45678: 'visible_next', 0x45788: 'visible_first', 0x59108: 'rect_overlaps',

@@ -393,8 +393,8 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x39644,0x08040644,priority_group,rewritten,src/f103/interrupts.c,8
 0x3964e,0x0804064e,nvic_init,rewritten,src/f103/interrupts.c,240
 0x396ac,0x080406ac,vector_base,rewritten,src/f103/interrupts.c,18
-0x396d4,0x080406d4,sd_init,named,,
-0x39e68,0x08040e68,,candidate,,
+0x396d4,0x080406d4,sd_init,rewritten,src/f103/sd_init.c,301
+0x39e68,0x08040e68,sd_power_on,rewritten,src/f103/sd_power.c,116
 0x3a2d8,0x080412d8,sd_decode_info,rewritten,src/f103/sd_card.c,1448
 0x3a684,0x08041684,sdio_irq,rewritten,src/f103/sd_card.c,1137
 0x3a7bc,0x080417bc,sd_read_blocks,named,,

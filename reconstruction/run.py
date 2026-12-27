@@ -40,6 +40,8 @@ import sd_remove
 import sd_mkdir
 import sd_rename
 import sd_card
+import sd_power
+import sd_init
 import transfer
 import trigonometry
 import reports
@@ -68,11 +70,12 @@ def main():
 	parser.add_argument("--build-only", action="store_true", help="Compile without any original files")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
+	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full SD and MMC retry loops")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
-	if args.build_only and (args.update or args.all_characters):
-		parser.error("Updating the tracker and testing characters require the original image")
+	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits):
+		parser.error("Updating the tracker and running comparisons require the original image")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
 	if args.build_only:
@@ -89,9 +92,13 @@ def main():
 		for code in range(65536):
 			extra.call("fat_upper", code, results=1)
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
+	if args.sd_retry_limits:
+		extra = Comparison(raw, index, sections, entries, imports)
+		sd_power.verify_limits(extra)
+		print("PASS", extra.counts.total(), "SD and MMC retry limits", flush=True)
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
 			travel, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
-			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card,
+			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping):
 		before = pair.counts.total()
 		suite.verify(pair)
@@ -106,7 +113,8 @@ def main():
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
-		startup_writes=startup, runs=flows, all_characters=args.all_characters),
+		startup_writes=startup, runs=flows, all_characters=args.all_characters,
+		sd_retry_limits=args.sd_retry_limits),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	print("Verified", len(pair.counts), "functions in", pair.counts.total(), "comparisons")
 
