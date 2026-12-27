@@ -6,9 +6,35 @@ import struct
 from machine import require
 
 
+def interrupts(pair):
+	aircr, config = 0xe000ed0c, 0x20000110
+	for group in range(8):
+		pair.call("priority_group", group << 8)
+		require(pair.original.events == [("write", aircr, 4, 0x05fa0000 | group << 8)])
+		for irq, enable in product((0, 1, 23, 31, 32, 49, 63, 64, 67, 255), (0, 1, 255)):
+			pre, sub = (3 * irq + group) % 256, (irq ^ 13) % 256
+			pair.write(config, bytes((irq, pre, sub, enable)))
+			expected = []
+			if enable:
+				value = 0xfa05f8cf | (group << 8)
+				pair.feed(aircr, [value])
+				# Only the high four priority bits survive the byte write.
+				width = group - 3
+				level = (pre * 2**width + sub % 2**width) % 16 if width >= 0 else 0
+				expected += [("read", aircr, 4, value), ("write", 0xe000e400 + irq, 1, level * 16)]
+			base = 0xe000e100 if enable else 0xe000e180
+			expected.append(("write", base + (irq // 32)*4, 4, 1 << (irq % 32)))
+			pair.call("nvic_init", config, masked=group & 1)
+			require(pair.original.events == expected, group, irq, enable)
+	for base, offset in product((0, 0x08000000, 0x20000000), (0, 127, 128, 0x7000, 0x20000000, 0xffffffff)):
+		pair.call("vector_base", base, offset)
+		require(pair.original.events == [("write", 0xe000ed08, 4, base | (offset & 0x1fffff80))])
+
+
 def verify(pair):
 	rng = Random(0x2a85c)
 	pair.reset(rng.randbytes(65536))
+	interrupts(pair)
 	rcc, output = 0x40021000, 0x20000120
 	# Fixed shifts and ADC divisors copied to RAM by stock initialization.
 	pair.write(0x20002840, bytes([0, 0, 0, 0, 1, 2, 3, 4, 1, 2, 3, 4, 6, 7, 8, 9, 2, 4, 6, 8]))

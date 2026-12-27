@@ -14,6 +14,7 @@ void q5_spi_dma_request(uintptr_t spi, uint16_t mask, int enable);
 void q5_spi_send(uintptr_t spi, uint16_t word);
 uint16_t q5_spi_receive(uintptr_t spi);
 int q5_spi_flag(uintptr_t spi, uint16_t mask);
+uint8_t q5_spi2_exchange(uint8_t byte);
 void q5_spi_dma_mode(unsigned mode);
 
 #endif

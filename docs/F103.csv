@@ -390,9 +390,9 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x395a8,0x080405a8,,candidate,,
 0x395c8,0x080405c8,,candidate,,
 0x39604,0x08040604,,candidate,,
-0x39644,0x08040644,,candidate,,
-0x3964e,0x0804064e,,candidate,,
-0x396ac,0x080406ac,,candidate,,
+0x39644,0x08040644,priority_group,rewritten,src/f103/interrupts.c,8
+0x3964e,0x0804064e,nvic_init,rewritten,src/f103/interrupts.c,240
+0x396ac,0x080406ac,vector_base,rewritten,src/f103/interrupts.c,18
 0x396d4,0x080406d4,sd_init,named,,
 0x39e68,0x08040e68,,candidate,,
 0x3a2d8,0x080412d8,,candidate,,
@@ -677,7 +677,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x58110,0x0805f110,,candidate,,
 0x58118,0x0805f118,,candidate,,
 0x58178,0x0805f178,,candidate,,
-0x58192,0x0805f192,,candidate,,
+0x58192,0x0805f192,spi2_exchange,rewritten,src/f103/spi.c,13
 0x58202,0x0805f202,,candidate,,
 0x582f4,0x0805f2f4,math_domain_error,rewritten,src/f103/numbers.c,1
 0x58300,0x0805f300,,candidate,,

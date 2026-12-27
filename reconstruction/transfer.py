@@ -90,6 +90,28 @@ def reads(pair, rng):
 			require(pair.original.cpu.mem_read(BUFFER, count) == payload)
 
 
+def exchange(pair):
+	# Both waits permit success on poll 501. No transfer follows a TX timeout.
+	for tx, rx in product((0, 1, 500, 501), repeat=2):
+		if tx == 501 and rx:
+			continue
+		status = [1]*tx
+		sent, received = tx < 501, tx < 501 and rx < 501
+		if sent:
+			status += [2] + [2]*rx
+		if received:
+			status.append(1)
+			pair.feed(DATA, [0x9ca5])
+		pair.feed(STATUS, status)
+		result = pair.call("spi2_exchange", 0x6d, results=1)
+		require(result == (0xa5 if received else 0))
+		traffic = [event for event in pair.original.events if event[1] == DATA]
+		expected = [("write", DATA, 2, 0x6d)] if sent else []
+		if received:
+			expected.append(("read", DATA, 2, 0x9ca5))
+		require(traffic == expected, tx, rx)
+
+
 def timeout(pair):
 	# Exhaust both busy loops, with one byte still outstanding.
 	pair.write(MODE, 1)
@@ -118,6 +140,7 @@ def verify(pair):
 	rng = Random(0x2483c)
 	pair.reset(rng.randbytes(65536))
 	registers(pair, rng)
+	exchange(pair)
 	modes(pair)
 	reads(pair, rng)
 	timeout(pair)

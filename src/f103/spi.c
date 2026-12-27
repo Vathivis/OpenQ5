@@ -42,6 +42,21 @@ int q5_spi_flag(uintptr_t spi, uint16_t mask) {
 	return (Q5_U16(spi + 8) & mask) != 0;
 }
 
+// 0x58192. The touch and temperature readers allow 501 polls per flag.
+static int ready(uint16_t flag) {
+	for (unsigned i = 0; i < 501; ++i)
+		if (q5_spi_flag(SPI2, flag))
+			return 1;
+	return 0;
+}
+
+uint8_t q5_spi2_exchange(uint8_t byte) {
+	if (!ready(2))
+		return 0;
+	q5_spi_send(SPI2, byte);
+	return ready(1) ? (uint8_t)q5_spi_receive(SPI2) : 0;
+}
+
 // 0x249ce
 void q5_spi_dma_mode(unsigned mode) {
 	if (Q5_U32(DMA_MODE) == mode)

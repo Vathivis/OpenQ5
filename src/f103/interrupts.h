@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+void q5_priority_group(uint32_t group);
+void q5_nvic_init(const uint8_t *config);
+void q5_vector_base(uint32_t base, uint32_t offset);
 int q5_exti_pending(uint32_t mask);
 void q5_exti_clear(uint32_t mask);
 void q5_enable_interrupts(void);

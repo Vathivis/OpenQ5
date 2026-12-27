@@ -56,6 +56,8 @@ ANCHORS = {
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
 		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
+		0x39644: 'priority_group', 0x3964e: 'nvic_init', 0x396ac: 'vector_base',
+		0x58192: 'spi2_exchange',
 		0xbb0c: 'file_write', 0xc4e0: 'file_seek', 0xae94: 'fat_file_info',
 		0xccf8: 'directory_open', 0xd18c: 'directory_read', 0xd4b8: 'fat_unlink',
 		0xdf84: 'fat_mkdir',
