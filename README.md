@@ -9,19 +9,19 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 938 | 736 | 650 |
+| [F103](docs/F103.csv) | 945 | 761 | 682 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **328,172 bytes** of instructions. Named functions cover 264,384 of these bytes. Functions with C rewrites cover 155,416. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **328,496 bytes** of instructions. Named functions cover 267,382 of these bytes. Functions with C rewrites cover 161,582. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 | F103 verification stage | Functions |
 | --- | ---: |
-| Identified by name | 736 |
-| C implementation in the shared build, including partial entries | 662 |
-| Partial implementations | 12 |
-| Complete rewrites with passing independent stock comparisons | 650 |
+| Identified by name | 761 |
+| C implementation in the shared build, including partial entries | 695 |
+| Partial implementations | 13 |
+| Complete rewrites with passing independent stock comparisons | 682 |
 | Called directly from stock code in the command tests | 60 |
 | Verified in a complete standalone application | 0 |
 
@@ -34,10 +34,11 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [command](src/f103/command.c) | 4 | 463 |
 | [command_input](src/f103/command_input.c) | 1 | 1,735 |
 | [command_notify](src/f103/command_notify.c) | 2 | 2 |
-| [config](src/f103/config.c) | 8 | 927 |
+| [config](src/f103/config.c) | 8 | 929 |
 | [correction](src/f103/correction.c) | 6 | 2,100 |
 | [dispatch](src/f103/dispatch.c) | 1 | 408 |
 | [display_actions](src/f103/display_actions.c) | 4 | 571 |
+| [display_assets](src/f103/display_assets.c) | 6 | 2,729 |
 | [display_bitmap](src/f103/display_bitmap.c) | 2 | 1,075 |
 | [display_catalog](src/f103/display_catalog.c) | 1 | 256 |
 | [display_choices](src/f103/display_choices.c) | 18 | 1,557 |
@@ -47,6 +48,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [display_encoding](src/f103/display_encoding.c) | 11 | 4,489 |
 | [display_fixed](src/f103/display_fixed.c) | 4 | 1,224 |
 | [display_grid](src/f103/display_grid.c) | 10 | 1,166 |
+| [display_home](src/f103/display_home.c) | 7 | 2,196 |
 | [display_layout](src/f103/display_layout.c) | 8 | 1,526 |
 | [display_level](src/f103/display_level.c) | 2 | 686 |
 | [display_lifecycle](src/f103/display_lifecycle.c) | 11 | 3,417 |
@@ -59,14 +61,14 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [display_proportional](src/f103/display_proportional.c) | 9 | 1,118 |
 | [display_rectangles](src/f103/display_rectangles.c) | 2 | 960 |
 | [display_refresh](src/f103/display_refresh.c) | 4 | 3,318 |
-| [display_start](src/f103/display_start.c) | 7 | 132 |
+| [display_start](src/f103/display_start.c) | 7 | 133 |
 | [display_storage](src/f103/display_storage.c) | 9 | 1,082 |
 | [display_text](src/f103/display_text.c) | 15 | 1,077 |
 | [display_titles](src/f103/display_titles.c) | 9 | 2,045 |
 | [display_touch](src/f103/display_touch.c) | 8 | 583 |
 | [display_visible](src/f103/display_visible.c) | 8 | 2,246 |
 | [display_widgets](src/f103/display_widgets.c) | 20 | 540 |
-| [display_windows](src/f103/display_windows.c) | 18 | 2,152 |
+| [display_windows](src/f103/display_windows.c) | 18 | 2,236 |
 | [dma](src/f103/dma.c) | 5 | 252 |
 | [double](src/f103/double.c) | 2 | 3,208 |
 | [epr](src/f103/epr.c) | 6 | 5,460 |
@@ -76,7 +78,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [format_float](src/f103/format_float.c) | 1 | 3,591 |
 | [format_output](src/f103/format_output.c) | 4 | 3,701 |
 | [gpio](src/f103/gpio.c) | 6 | 537 |
-| [interrupts](src/f103/interrupts.c) | 20 | 686 |
+| [interrupts](src/f103/interrupts.c) | 20 | 1,715 |
 | [kinematics](src/f103/kinematics.c) | 3 | 3,522 |
 | [lcd_bus](src/f103/lcd_bus.c) | 6 | 2,255 |
 | [lcd_setup](src/f103/lcd_setup.c) | 4 | 299 |
@@ -92,7 +94,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [nv](src/f103/nv.c) | 4 | 813 |
 | [position](src/f103/position.c) | 6 | 488 |
 | [pwm](src/f103/pwm.c) | 6 | 2,856 |
-| [report](src/f103/report.c) | 23 | 982 |
+| [report](src/f103/report.c) | 23 | 991 |
 | [runtime](src/f103/runtime.c) | 8 | 1,904 |
 | [sd_allocate](src/f103/sd_allocate.c) | 2 | 427 |
 | [sd_browser_page](src/f103/sd_browser_page.c) | 1 | 1,300 |
@@ -122,9 +124,11 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [single](src/f103/single.c) | 2 | 6,984 |
 | [single_runtime](src/f103/single_runtime.c) | 4 | 5,757 |
 | [spi](src/f103/spi.c) | 9 | 410 |
+| [startup](src/f103/startup.c) | 5 | 190 |
+| [systick_service](src/f103/systick_service.c) | 1 | 1,060 |
 | [thermal_adc](src/f103/thermal_adc.c) | 12 | 984 |
 | [thermal_channels](src/f103/thermal_channels.c) | 5 | 1,435 |
-| [thermal_control](src/f103/thermal_control.c) | 1 | 1,880 |
+| [thermal_control](src/f103/thermal_control.c) | 1 | 1,881 |
 | [thermal_extruders](src/f103/thermal_extruders.c) | 7 | 7,675 |
 | [thermal_notify](src/f103/thermal_notify.c) | 1 | 12 |
 | [thermal_periodic](src/f103/thermal_periodic.c) | 6 | 1,208 |
@@ -133,14 +137,19 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **60 rewri
 | [thermal_targets](src/f103/thermal_targets.c) | 4 | 1,738 |
 | [thermal_tune](src/f103/thermal_tune.c) | 1 | 114 |
 | [thermal_usage](src/f103/thermal_usage.c) | 2 | 576 |
-| [timers](src/f103/timers.c) | 18 | 556 |
+| [timer_setup](src/f103/timer_setup.c) | 5 | 241 |
+| [timers](src/f103/timers.c) | 18 | 620 |
 | [tool_control](src/f103/tool_control.c) | 4 | 1,098 |
+| [transfer_buffer](src/f103/transfer_buffer.c) | 1 | 1,867 |
 | [transfer_helpers](src/f103/transfer_helpers.c) | 4 | 4,980 |
+| [transfer_serial](src/f103/transfer_serial.c) | 6 | 1,484 |
+| [transfer_status](src/f103/transfer_status.c) | 1 | 675 |
 | [travel](src/f103/travel.c) | 4 | 1,468 |
-| **Total** | **650** | **208,355** |
+| **Total** | **682** | **219,987** |
 
 The totals exclude the following partial implementations.
 
+- [`q5_startup_constructors`](src/f103/startup.c) (16 comparisons). The third constructor leaves the mapped application. Serial setup is tested separately.
 - [`q5_ui_action`](src/f103/display_dispatch.c) (9,757 comparisons). Actions 1016 and 1017 leave the application. Direct edits take an explicit delta in C.
 - [`q5_pin_mode`](src/f103/gpio.c), [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (2,484 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O.
 - [`q5_receive_commands`](src/f103/command_input.c) (1,475 comparisons). The SD retry after a failed reopen or second short read leaves the mapped application.

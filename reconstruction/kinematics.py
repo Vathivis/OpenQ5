@@ -149,6 +149,11 @@ def geometry(pair, rng):
 
 
 def verify(pair):
+	with pair.intercept("buffer_write"):
+		verify_calls(pair)
+
+
+def verify_calls(pair):
 	rng = Random(0x1e580)
 	numbers(pair, rng)
 	ramps(pair, rng)

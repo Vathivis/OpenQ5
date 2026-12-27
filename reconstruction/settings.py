@@ -22,7 +22,7 @@ def configure(pair):
 
 
 def verify(pair):
-	with pair.intercept("nv_read", "nv_write"):
+	with pair.intercept("nv_read", "nv_write", "buffer_write"):
 		verify_mirror(pair)
 
 

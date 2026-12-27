@@ -97,6 +97,11 @@ def commands(pair, rng):
 
 
 def verify(pair):
+	with pair.intercept("buffer_write"):
+		verify_calls(pair)
+
+
+def verify_calls(pair):
 	rng = Random(0x26f54)
 	memory(pair, rng)
 	reverse(pair, rng)

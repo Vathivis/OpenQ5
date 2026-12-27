@@ -60,6 +60,7 @@ def attach(c, sections, entries, imports, offsets):
 	# in R2:R3. The formatter takes a callback in its own executable.
 	# The survey fixture completes relative moves.
 	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_relative_move",
+		"q5_construct_array", "q5_run_constructors",
 		"q5_double_equal", "q5_double_compare", "q5_double_reverse_compare", "q5_uint64_divmod",
 		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags",
 		"q5_format_send", "q5_format_fields", "q5_int64_divmod", "q5_periodic_service"}

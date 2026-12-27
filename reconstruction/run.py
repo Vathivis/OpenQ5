@@ -55,6 +55,8 @@ import display_print_test
 import display_dispatch_test
 import display_refresh_test
 import display_print_page_test
+import display_assets_test
+import display_home_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -92,6 +94,9 @@ import command_input
 import receiver
 import transfer
 import transfer_helpers
+import transfer_buffer
+import transfer_status
+import transfer_serial
 import dispatch
 import trigonometry
 import reports
@@ -115,6 +120,9 @@ import thermal_periodic_test
 import thermal_epr_test
 import thermal_settings_report_test
 import thermal_tool_test
+import thermal_timer_test
+import thermal_tick_test
+import startup_test
 import timers
 
 
@@ -199,9 +207,11 @@ def main():
 			thermal_report_test, thermal_usage_test, thermal_targets_test, thermal_control_test,
 			thermal_single_test, thermal_runtime_test, thermal_tune_test, thermal_extruders_test,
 			thermal_periodic_test, thermal_epr_test, thermal_settings_report_test, thermal_tool_test,
+			thermal_timer_test, thermal_tick_test, startup_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
 			format_float, format_fields, command_input, receiver, dispatch, transfer_helpers,
+			transfer_buffer, transfer_status, transfer_serial,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
@@ -213,7 +223,8 @@ def main():
 			display_storage_test, display_dirty_test, display_widgets_test, display_lifecycle_test,
 			display_visible_test, display_paint_test, display_start_test,
 			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test,
-			display_print_test, display_dispatch_test, display_refresh_test, display_print_page_test):
+			display_print_test, display_dispatch_test, display_refresh_test, display_print_page_test,
+			display_assets_test, display_home_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

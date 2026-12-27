@@ -129,6 +129,11 @@ def reset(pair, rng):
 
 
 def verify(pair):
+	with pair.intercept("buffer_write"):
+		verify_calls(pair)
+
+
+def verify_calls(pair):
 	rng = Random(0x35cf4)
 	prepare(pair, rng)
 	for flag, requested in product((0, 32, 255), (0, 1)):
@@ -140,6 +145,13 @@ def verify(pair):
 		pair.write(BED+3, control, 1)
 		pair.write(BED+0x20, pack("<f", gain))
 		pair.call("bed_integral_limits")
+	for gain, result in ((0x7f800001, 0x7f800001), (0x05000000, 0x7f800000)):
+		pair.write(CONFIG+0x75, 1, 1)
+		pair.write(BED+3, 1, 1)
+		pair.write(BED+0x18, bytes([160, 160]))
+		pair.write(BED+0x20, gain)
+		pair.call("bed_integral_limits")
+		require(all(pair.original.read(BED+i) == result for i in (0x2c, 0x30)))
 	with pair.intercept("update_kinematics", "select_extruder", "nv_read", "nv_write"):
 		load(pair, rng)
 		initialize(pair, rng)

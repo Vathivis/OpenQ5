@@ -150,6 +150,11 @@ def tools(pair, rng):
 
 
 def verify(pair):
+	with pair.intercept("buffer_write"):
+		verify_calls(pair)
+
+
+def verify_calls(pair):
 	rng = Random(0x2f9d8)
 	rates(pair, rng)
 	boundaries(pair, rng)

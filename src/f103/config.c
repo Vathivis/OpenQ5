@@ -8,6 +8,7 @@
 #include "services.h"
 #include "settings.h"
 #include "state.h"
+#include "thermal_channels.h"
 #include "travel.h"
 
 #define CONFIG_BYTE(offset) Q5_U8(Q5_CONFIG + (offset))
@@ -231,10 +232,8 @@ static void load_words(unsigned offset, uintptr_t destination, unsigned count) {
 
 // 0x2f7f0. Limit the bed controller's integral term only in PID mode.
 void q5_bed_integral_limits(void) {
-	if (CONFIG_BYTE(0x75) != 1 || Q5_U8(Q5_BED + 3) != 1 || Q5_F32(Q5_BED + 0x20) == 0)
-		return;
-	for (unsigned i = 0; i < 2; ++i)
-		Q5_F32(Q5_BED + 0x2c + 4*i) = (Q5_U8(Q5_BED + 0x18 + i) * 10.0f) / Q5_F32(Q5_BED + 0x20);
+	if (CONFIG_BYTE(0x75) == 1)
+		q5_heater_integral_limits(Q5_BED);
 }
 
 static void load_bed(void) {

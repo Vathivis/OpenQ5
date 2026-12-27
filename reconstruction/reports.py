@@ -30,6 +30,11 @@ def output(m):
 
 
 def verify(pair):
+	with pair.intercept("buffer_write"):
+		verify_calls(pair)
+
+
+def verify_calls(pair):
 	rng = Random(0x238d0)
 	pair.reset(rng.randbytes(65536))
 	for offset, length in product(range(4), (0, 1, 2, 3, 5, 15, 16, 97)):

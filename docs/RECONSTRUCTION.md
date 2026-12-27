@@ -279,3 +279,13 @@ The [settings report](../src/f103/settings_report.c) reads the configuration mir
 ## Panel events and print view
 
 The [panel action tests](../reconstruction/display_dispatch_test.py) supply the original edit delta in R4 and the C delta as a third argument. The queue tests use actions that do not depend on that register. Actions 1016 and 1017 stop at the application boundary and remain partial. The [refresh tests](../reconstruction/display_refresh_test.py) check page selection and the update of print values, including the final time label. The [print view tests](../reconstruction/display_print_page_test.py) cover button releases, file position, close failures and drawing through the window callbacks.
+
+## Startup, timers and serial output
+
+The [startup code](../src/f103/startup.c) sets the timer number and peripheral pointer in each of eight timer objects. Motion setup copies one configuration word and clears the low half of eight four-byte records. The tests compare the remaining bytes with the original input. The [constructor tables](ATLAS.md#f103-constructor-tables) use relative pointers. The tests run synthetic tables on both machines with native callback addresses. The stock constructor sequence stops before the first transfer outside the mapped application.
+
+The [timer tests](../reconstruction/thermal_timer_test.py) follow TIM4 setup through 64 interrupts to a heater update. The [tick tests](../reconstruction/thermal_tick_test.py) check both percentage updates, counter wrap and GPIO timeouts. The bed integral limits use the same arithmetic as the other heaters. Two regression cases check a signaling NaN and overflow during division.
+
+The [serial driver](../src/f103/transfer_serial.c) constructs two 48-byte port objects. Tests compare the register sequence, queue setup and shutdown. The [transfer buffer](../src/f103/transfer_buffer.c) recognizes complete lines, filters status messages and drops an overfull line. The [status tests](../reconstruction/transfer_status.py) supply complete synthetic records and simulate the UART response.
+
+The [home screen](../src/f103/display_home.c) draws tool values, bed readings, fan animation and status. The [image tests](../reconstruction/display_assets_test.py) use synthetic SPI data and palettes. They compare writes to both supported LCD controllers. The name buffer holds at most 51 characters plus a terminator. The C lookup stops when a name does not fit.

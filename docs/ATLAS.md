@@ -99,3 +99,9 @@ Numbers are integers. Offsets start at zero, and each end offset is exclusive. `
 | `coverage`, `ranges` | Byte counts and [start, end, classification] for the complete file |
 
 `anchor` identifies a project label. `vector` and `call` identify vector and decoded call targets. `pointer_push` and `bl_push` indicate a candidate from the initial scan. `branch_push` marks a branch to a possible prologue. Names describe inferred behavior. Keep the generated research files local.
+
+## F103 constructor tables
+
+The C runtime at file offset `0x72ef0` walks records from `0x72f60` to `0x72f90`. The first word of each record specifies a Thumb target relative to the address of that word. The handler returns the address of the next record. The records clear RAM, initialize data and start the constructors.
+
+The last handler at `0x72f90` supplies the word range `[0x730f0, 0x73100)` to `0x72fb0`. Use the same relative address rule for each word. The first two targets initialize timers at `0x2a694` and motion at `0x14c14`. The third target is outside the mapped application. The last target at `0x72e68` initializes both serial ports. At `0x72e88` and `0x72e9c` it calls the serial constructor at `0x2c9d8`. These calls confirm two entry points missing from the first index. The [startup tests](../reconstruction/startup_test.py) check the order up to the third transfer. The [serial tests](../reconstruction/transfer_serial.py) check the final target separately.

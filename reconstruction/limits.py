@@ -47,6 +47,11 @@ def switches(pair, rng):
 
 
 def verify(pair):
+	with pair.intercept("buffer_write"):
+		verify_calls(pair)
+
+
+def verify_calls(pair):
 	rng = Random(0x14c3c)
 	pair.reset(rng.randbytes(65536))
 	switches(pair, rng)
