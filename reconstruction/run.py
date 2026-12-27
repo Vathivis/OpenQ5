@@ -30,6 +30,10 @@ import sd_files
 import sd_names
 import sd_allocation
 import sd_open
+import sd_streams
+import sd_list
+import sd_remove
+import sd_mkdir
 import transfer
 import trigonometry
 import reports
@@ -81,6 +85,7 @@ def main():
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
 			transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
+			sd_streams, sd_list, sd_remove, sd_mkdir,
 			display_bus, display_shapes, display_images):
 		before = pair.counts.total()
 		suite.verify(pair)
