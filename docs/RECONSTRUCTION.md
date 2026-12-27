@@ -132,6 +132,10 @@ The [LCD tests](../reconstruction/display_bus.py) compare the sequence of comman
 
 The [bitmap tests](../reconstruction/display_images.py) use synthetic images, palettes and callbacks. They check packed samples, transparency, scaling and the order of pixel writes. At `0x5e86c` the original routine adds the incoming value in register R6 to the row. The [C interface](../src/f103/display_bitmap.h) takes that value as its last argument. The direct comparison supplies both inputs. The command replay keeps the original entry for callers that supply only R6. No test checks a physical panel or bus timing.
 
+The [text tests](../reconstruction/display_letters.py) use synthetic fonts and one-byte and two-byte encodings. They check alignment, clipping, callbacks, line breaks and cursor movement. The two window visibility calls are simulated. At `0x5eddc` a custom drawing target can leave a local rectangle without initial values. For this target with a separate clip the rewrite supplies an inverted rectangle. This combination has no verified result. The tests cover the normal target with a clip and the custom target without one.
+
+The [touch tests](../reconstruction/display_samples.py) supply SPI2 responses and check the sample filter, timing threshold and wake flag. The [mapping tests](../reconstruction/display_mapping.py) follow a simulated press through calibration and the movement threshold to a pointer record. The original code uses the previous valid position. The record stores the original callback address as data. These tests do not call it.
+
 ## Interrupt setup and shared SPI2 port
 
 The [interrupt tests](../reconstruction/ports.py) check all eight priority groups, enable and disable operations across register boundaries, and the vector table mask. The [SPI2 test](../reconstruction/transfer.py) checks the separate routine used by touch and temperature sampling. Each wait accepts a response on poll 501. A transmit timeout sends no byte. A receive timeout returns zero after the write. The serial memory reader uses a separate transfer routine.

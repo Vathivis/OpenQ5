@@ -25,6 +25,9 @@ import reload
 import display_bus
 import display_shapes
 import display_images
+import display_letters
+import display_samples
+import display_mapping
 import sd_blocks
 import sd_files
 import sd_names
@@ -86,7 +89,7 @@ def main():
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
 			transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir,
-			display_bus, display_shapes, display_images):
+			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
