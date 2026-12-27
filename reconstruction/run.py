@@ -11,6 +11,7 @@ import sys
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import atlas
+import arm_runtime
 from mesh_build import source, stock
 from build import compile_sources, link_test, OUT
 from machine import Comparison, require
@@ -117,6 +118,7 @@ def main():
 	if args.build_only:
 		return
 	sections, entries, imports = link_test(archive, owners)
+	print("PASS", arm_runtime.verify(sections), "ARM runtime comparisons", flush=True)
 	raw = stock(args.directory, source[0])
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)

@@ -38,6 +38,9 @@ def compile_sources():
 		obj = OUT/(src.stem + ".o")
 		zig("clang", *FLAGS, "-c", src, "-o", obj)
 		for name in symbols(ELFFile(BytesIO(obj.read_bytes()))):
+			# The ABI helper belongs in the archive, outside the stock function list.
+			if src.name == "aeabi.c" and name == "__aeabi_fcmpgt":
+				continue
 			if name in owners:
 				raise ValueError(f"Duplicate definition of {name}")
 			owners[name] = src

@@ -221,3 +221,9 @@ The [desktop startup test](../reconstruction/display_start_test.py) initializes 
 The [heater request tests](../reconstruction/thermal_targets_test.py) check limits, cancellation, standby, temperature waits and retraction with simulated time, temperature and movement. They include both signs of a nonnumeric floating-point value because a compiler comparison initially changed the auxiliary duty. No physical load is connected to these tests.
 
 The [usage tests](../reconstruction/thermal_usage_test.py) reproduce an accounting discrepancy. A stored 2.5 m and a session of 1.5 m produce a saved total of 4 m. The immediate report then adds the same session again and displays 5.50 m. The reconstruction retains this behavior for comparison.
+
+## ARM comparison support
+
+The pinned compiler runtime returned true for `NaN > 15.0f` in the linked ARM executable. This changed an auxiliary output in a heater test. The [ARM runtime specification](https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst) requires a false result for unordered operands in `__aeabi_fcmpgt`.
+
+The [library helper](../src/f103/aeabi.c) uses the single-precision bit patterns to compare ordered values. The [runtime test](../reconstruction/arm_runtime.py) calls the resolved symbol in the final test executable. It checks both signs of zero, finite extremes, subnormal numbers, infinities, both signs of NaN and random pairs. This support function and its tests are separate from the recovered firmware counts.
