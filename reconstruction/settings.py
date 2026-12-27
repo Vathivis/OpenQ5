@@ -2,6 +2,7 @@
 from random import Random
 
 from machine import require
+import reports
 
 MIRROR = 0x20009a28
 
@@ -18,12 +19,9 @@ def verify(pair):
 		# Deliberately disagree with the write. Stock leaves the mirror alone.
 		m.write(pointer, bytes([0xab])*count)
 
-	def info(m, pointer, *_):
-		m.events.append(("info", m.string(pointer)))
-
 	pair.mock("nv_write", write)
 	pair.mock("nv_read", read)
-	pair.mock("info_line", info)
+	reports.configure(pair, True)
 	hooks = [m.trace_writes(MIRROR, 2048) for m in pair.machines]
 	for content in [bytes(1100), bytes([255])*1100, *(rng.randbytes(1100) for _ in range(24))]:
 		pair.write(MIRROR, content)
@@ -46,6 +44,7 @@ def verify(pair):
 	for _ in range(2):
 		pair.call("mesh_reset")
 		require(pair.original.read(MIRROR+0x546, 100) == 0)
-		require(len(pair.original.events) == 1+25*3)
+		require(reports.output(pair.original) == b"Info:Resetting Z correction\n")
+		require(len(pair.original.events) == 3+25*3)
 	for m, hook in zip(pair.machines, hooks):
 		m.cpu.hook_del(hook)

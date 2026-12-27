@@ -1,6 +1,7 @@
 /* Q5 2.5 on F103. Offsets in comments refer to the unmodified file. */
 #include "settings.h"
 #include "services.h"
+#include "report.h"
 
 static volatile uint8_t *const mirror = (volatile uint8_t *)0x20009a28;
 

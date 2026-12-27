@@ -57,9 +57,16 @@ def link_test(archive, owners):
 	# A missing implementation must have an explicit service declaration.
 	declared = re.findall(r"\b(q5_\w+)\(", (SRC/"services.h").read_text(encoding="utf-8"))
 	imports = {name: IMPORTS + i*4 for i, name in enumerate(declared) if name not in owners}
+	# The Cortex-M3 has no hardware floating point. Use the compiler's
+	# ordinary runtime for arithmetic, never a call into the stock file.
+	runtime = OUT/"builtins.a"
+	zig("build-lib", Path(ziglang.__file__).parent/"lib/compiler_rt.zig",
+		"-target", "thumb-freestanding-eabi", "-mcpu", "cortex_m3", "-O", "ReleaseSmall",
+		"-ffunction-sections", "-fno-compiler-rt", "-femit-bin=" + str(runtime))
 	out = OUT/"compare.elf"
-	zig("ld.lld", "--fatal-warnings", "--entry=0", f"-Ttext={CODE:#x}", "--whole-archive", archive,
-		"--no-whole-archive", *(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
+	zig("ld.lld", "--fatal-warnings", "--entry=0", f"-Ttext={CODE:#x}", "--gc-sections",
+		*("-u" + k for k in sorted(owners)), archive, runtime,
+		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
 	names = symbols(elf)
 	entries = {name: names[name] & ~1 for name in owners}

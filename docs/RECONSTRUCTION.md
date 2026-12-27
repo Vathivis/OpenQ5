@@ -59,3 +59,9 @@ The harness maps peripheral registers as devices. A Unicorn 2.1.4 memory read ho
 [Serial transport](../src/f103/serial.c) implements two different receive queues. The console uses 96 bytes, with the write index first. USART1 uses 1,024 bytes with the read index first. Both reserve one slot and discard a new byte when full. After receiving a byte, the USART1 path sets PC7 even if the buffer is full. The USART3 vector uses the console at 0x2000ba5c.
 
 [The transport tests](../reconstruction/uart.py) supply sequences of register values. They check parity, overrun and framing errors, interrupt masks, a delayed transmitter, wraparound, full and empty queues, and the 9-bit data register. Both vector handlers run with the reconstructed queue code. No UART is opened.
+
+## Reports and numeric conversion
+
+[Reports](../src/f103/report.c) send text, integers, floats and arrays to the console or the alternate buffered service. The console sends CR then LF. The buffered service receives LF. [The message tests](../reconstruction/reports.py) compare the actual console register writes and the boundaries of each buffered request. The settings reset test now runs the same reporting code.
+
+[Number conversion](../src/f103/numbers.c) preserves the observed signed and unsigned saturation rules, including special float encodings. The test linker uses the compiler runtime supplied by the pinned Zig toolchain for ordinary software arithmetic on Cortex-M3. No compiler runtime function counts as an OpenQ5 rewrite. The application routines count only when a separate source function has its own comparison with the corresponding entry in the original file.

@@ -16,6 +16,7 @@ from build import compile_sources, link_test, OUT
 from machine import Comparison, require
 import progress
 import ports
+import reports
 import uart
 import settings
 import timers
@@ -54,7 +55,7 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	check_comparator(pair)
-	for suite in (settings, timers, ports, uart):
+	for suite in (settings, timers, ports, uart, reports):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
