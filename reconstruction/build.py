@@ -55,7 +55,7 @@ def compile_sources():
 
 def link_test(archive, owners):
 	# A missing implementation must have an explicit service declaration.
-	declared = [name for header in ("services.h", "sd_block_io.h")
+	declared = [name for header in ("services.h", "sd_block_io.h", "sd_name_io.h")
 		for name in re.findall(r"\b(q5_\w+)\(", (SRC/header).read_text(encoding="utf-8"))]
 	imports = {name: IMPORTS + i*4 for i, name in enumerate(declared) if name not in owners}
 	# The Cortex-M3 has no hardware floating point. Use the compiler's

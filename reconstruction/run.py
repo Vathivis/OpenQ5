@@ -23,6 +23,8 @@ import command_check
 import configuration
 import reload
 import sd_blocks
+import sd_files
+import sd_names
 import reports
 import uart
 import settings
@@ -48,11 +50,12 @@ def main():
 	parser.add_argument("directory", type=Path, nargs="?", help="Directory holding the original Q5.zip")
 	parser.add_argument("--build-only", action="store_true", help="Compile without any original files")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
+	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
-	if args.build_only and args.update:
-		parser.error("Updating the tracker requires the original image")
+	if args.build_only and (args.update or args.all_characters):
+		parser.error("Updating the tracker and testing characters require the original image")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
 	if args.build_only:
@@ -62,7 +65,14 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	check_comparator(pair)
-	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, kinematics, sd_blocks):
+	if args.all_characters:
+		# Keep optional checks separate so the public counts stay reproducible.
+		extra = Comparison(raw, index, sections, entries, imports)
+		for code in range(65536):
+			extra.call("fat_upper", code, results=1)
+		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
+	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, kinematics,
+			sd_blocks, sd_files, sd_names):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
@@ -76,7 +86,7 @@ def main():
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
-		startup_writes=startup, runs=flows),
+		startup_writes=startup, runs=flows, all_characters=args.all_characters),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	print("Verified", len(pair.counts), "functions in", pair.counts.total(), "comparisons")
 

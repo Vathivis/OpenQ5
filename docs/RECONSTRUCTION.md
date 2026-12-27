@@ -107,3 +107,7 @@ Seven more checks start at the settings initializer after board setup. In this o
 The [disk interface](../src/f103/sd_disk.c) accepts drives 1 and 2 for initialization and status. Only drive 1 transfers blocks. The [FAT code](../src/f103/sd_fat.c) handles two directory locks and a 512-byte sector window. The [tests](../reconstruction/sd_blocks.py) give the two emulators separate copies of the same simulated card. They check the result, memory, sector requests and data, including a FAT12 entry across a sector boundary.
 
 The first FAT write determines success. Stock ignores failures on the additional copies and the FAT32 information sector. The tests preserve this behavior. The caller must pass a nonnegative volume index. The tests use simulated block transfers and do not establish SD card timing.
+
+The [file tests](../reconstruction/sd_files.py) start with open files. They cover fragmented clusters, unaligned reads, end of file, dirty buffers, partial transfers and lock release after sync. The [path tests](../reconstruction/sd_names.py) compare short names, long names, case conversion, entry checksums and nested directories. They supply synthetic records for the external character table. The contents of a physical SPI chip remain unverified.
+
+Add `--all-characters` to the verification command to compare every 16-bit input to the uppercase routine. These 65,536 optional comparisons stay separate from the README counts.
