@@ -1,5 +1,5 @@
 """Use two independent Cortex-M3 machines for each comparison."""
-from collections import Counter
+from collections import Counter, deque
 
 import unicorn as uc
 from unicorn import arm_const as arm
@@ -33,6 +33,7 @@ class Machine:
 		u.mem_map(SRAM, 0x10000, uc.UC_PROT_READ | uc.UC_PROT_WRITE)
 		self.events = []
 		self.banks = {}
+		self.inputs = {}
 		for start, size in [(0x40000000, 0x24000), (0x42000000, 0x240000), (0xe000e000, 0x1000)]:
 			# A Unicorn 2.1.4 read hook on a predicated LDR can change its
 			# result at 0x2ab3a. Map the registers as devices instead.
@@ -50,7 +51,10 @@ class Machine:
 		self.initial = u.context_save()
 
 	def port_read(self, cpu, offset, size, start):
-		value = int.from_bytes(self.banks[start][offset:offset+size], "little")
+		if start + offset in self.inputs:
+			value = self.inputs[start + offset].popleft()
+		else:
+			value = int.from_bytes(self.banks[start][offset:offset+size], "little")
 		self.events.append(("read", start + offset, size, value))
 		return value
 
@@ -105,6 +109,8 @@ class Machine:
 			raise AssertionError(f"Fault at {u.reg_read(arm.UC_ARM_REG_PC):#x}") from error
 		require(u.reg_read(arm.UC_ARM_REG_PC) == EXIT, "Function did not return", hex(entry))
 		require(u.reg_read(arm.UC_ARM_REG_SP) == SP, "Stack pointer changed")
+		require(not any(self.inputs.values()), "Missing register reads", self.inputs)
+		self.inputs.clear()
 		require([u.reg_read(r) for r in REGS[4:12]] == registers[4:12], "Callee-saved registers")
 		return tuple(u.reg_read(reg) for reg in REGS[:results])
 
@@ -136,6 +142,11 @@ class Comparison:
 	def mock(self, name, handler):
 		for m in self.machines:
 			m.handlers["q5_" + name] = handler
+
+	def feed(self, address, values):
+		values = tuple(values)
+		for m in self.machines:
+			m.inputs[address] = deque(values)
 
 	def call(self, name, *args, results=0, limit=200000, masked=0):
 		key = "q5_" + name

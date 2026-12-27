@@ -53,3 +53,9 @@ The earlier [native C models](../recovered/q5.c) use simplified, logical inputs.
 The pin tests compare IDs 0–88 and the out-of-range guard at 90 and above. The original range check also accepts 89, where the port and mask are both zero. The C interface treats this unused slot as unconnected. Modes 0–6 have defined configurations. The interface ignores other modes because the original then uses uninitialized stack data. These cases are outside the equivalence claim.
 
 The harness maps peripheral registers as devices. A Unicorn 2.1.4 memory read hook on the original conditional load at 0x2ab3a changed a remap result. The regression case compares the instrumented result against the value from an independent run with no hooks. It checks that clearing selection 1 in 0xc2da9697 produces 0xcfda9696.
+
+## Serial transport
+
+[Serial transport](../src/f103/serial.c) implements two different receive queues. The console uses 96 bytes, with the write index first. USART1 uses 1,024 bytes with the read index first. Both reserve one slot and discard a new byte when full. After receiving a byte, the USART1 path sets PC7 even if the buffer is full. The USART3 vector uses the console at 0x2000ba5c.
+
+[The transport tests](../reconstruction/uart.py) supply sequences of register values. They check parity, overrun and framing errors, interrupt masks, a delayed transmitter, wraparound, full and empty queues, and the 9-bit data register. Both vector handlers run with the reconstructed queue code. No UART is opened.
