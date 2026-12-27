@@ -65,3 +65,9 @@ The harness maps peripheral registers as devices. A Unicorn 2.1.4 memory read ho
 [Reports](../src/f103/report.c) send text, integers, floats and arrays to the console or the alternate buffered service. The console sends CR then LF. The buffered service receives LF. [The message tests](../reconstruction/reports.py) compare the actual console register writes and the boundaries of each buffered request. The settings reset test now runs the same reporting code.
 
 [Number conversion](../src/f103/numbers.c) preserves the observed signed and unsigned saturation rules, including special float encodings. The test linker uses the compiler runtime supplied by the pinned Zig toolchain for ordinary software arithmetic on Cortex-M3. No compiler runtime function counts as an OpenQ5 rewrite. The application routines count only when a separate source function has its own comparison with the corresponding entry in the original file.
+
+## Endstops and travel limits
+
+[The limits module](../src/f103/limits.c) samples six switch inputs and the probe. A contact must appear on two consecutive samples. Release clears the stable bit immediately. The latched bits retain earlier contacts. When the Z minimum switch is enabled, its input supplies the probe bit. Otherwise the separate probe uses logical pin 32. The [cases](../reconstruction/limits.py) check short pulses, polarity, each switch combination, and both output paths. The trace includes the serial register writes for the original endstop report.
+
+The tests also exercise the three signed travel limits with each enable mask, both Z exceptions and the shared bypass flag. Separate cases check copying axis settings, fan startup duty, debug level changes and clearing target temperatures. The last check covers the in-memory target and duty values. It cannot establish physical heater shutdown.

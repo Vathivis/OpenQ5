@@ -1,10 +1,6 @@
 #include "report.h"
 #include "numbers.h"
-#include "registers.h"
-#include "serial.h"
-#include "services.h"
-
-#define BUFFERED Q5_U8(0x2000a22b)
+#include "report_io.h"
 
 unsigned q5_string_length(const char *text) {
 	unsigned count = 0;
@@ -40,18 +36,9 @@ void q5_print_string(const char *text) {
 	q5_print_text(text);
 }
 
-static void newline(void) {
-	if (BUFFERED) {
-		q5_buffer_write(2, "\n", 1);
-	} else {
-		q5_serial_byte(Q5_CONSOLE, '\r');
-		q5_serial_byte(Q5_CONSOLE, '\n');
-	}
-}
-
 void q5_output(const char *text) {
 	q5_print_text(text);
-	newline();
+	q5_newline();
 }
 
 void q5_config_line(const char *text) {
@@ -66,7 +53,7 @@ void q5_warning_text(const char *text) {
 
 void q5_warning_line(const char *text) {
 	q5_warning_text(text);
-	newline();
+	q5_newline();
 }
 
 void q5_info_line(const char *text) {
@@ -111,12 +98,12 @@ void q5_label_uint(const char *label, uint32_t value) {
 
 void q5_label_int_line(const char *label, int32_t value) {
 	q5_label_int(label, value);
-	newline();
+	q5_newline();
 }
 
 void q5_label_uint_line(const char *label, uint32_t value) {
 	q5_label_uint(label, value);
-	newline();
+	q5_newline();
 }
 
 void q5_config_int_line(const char *label, int32_t value) {
@@ -160,7 +147,7 @@ void q5_report_prefix(const char *label, float value, uint8_t precision) {
 
 void q5_report_suffix(const char *label, float value, uint8_t precision) {
 	q5_report_prefix(label, value, precision);
-	newline();
+	q5_newline();
 }
 
 void q5_config_float_line(const char *label, float value, uint8_t precision) {
@@ -174,5 +161,5 @@ void q5_report_array(const char *label, const float *values, unsigned count, uin
 		q5_print_text(" ");
 		q5_print_float(values[i], precision);
 	}
-	newline();
+	q5_newline();
 }
