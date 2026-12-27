@@ -56,6 +56,7 @@ ANCHORS = {
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
 		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
+		0x29c9c: 'fill_backward', 0x29ca4: 'pattern_backward', 0x24f70: 'clear_backward',
 		0x34b06: 'factory_reset',
 		0x26f6c: 'finish_command', 0x26fb0: 'echo_command', 0x2991c: 'print_command',
 		0x23ac0: 'clear_bytes', 0x24aac: 'fill_bytes', 0x24ab4: 'fill_pattern',

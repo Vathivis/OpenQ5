@@ -9,12 +9,12 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 920 | 343 | 283 |
+| [F103](docs/F103.csv) | 920 | 346 | 288 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **327,724 bytes** of instructions. Named functions cover 160,028 of these bytes. Functions with C rewrites cover 59,206. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **327,724 bytes** of instructions. Named functions cover 160,136 of these bytes. Functions with C rewrites cover 71,802. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewrites** in the stock application. They compare 130 commands, 10,156 motion segments and 48 simulated probe contacts across both tower calculation modes.
 
@@ -41,28 +41,30 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [numbers](src/f103/numbers.c) | 17 | 3,899 |
 | [position](src/f103/position.c) | 6 | 488 |
 | [report](src/f103/report.c) | 23 | 982 |
-| [runtime](src/f103/runtime.c) | 5 | 1,232 |
+| [runtime](src/f103/runtime.c) | 8 | 1,904 |
 | [sd_allocate](src/f103/sd_allocate.c) | 2 | 427 |
 | [sd_card](src/f103/sd_card.c) | 2 | 2,585 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 163 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
-| [sd_fat](src/f103/sd_fat.c) | 6 | 577 |
-| [sd_file](src/f103/sd_file.c) | 4 | 1,877 |
+| [sd_fat](src/f103/sd_fat.c) | 6 | 665 |
+| [sd_file](src/f103/sd_file.c) | 4 | 2,301 |
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
 | [sd_list](src/f103/sd_list.c) | 3 | 1,929 |
-| [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 269 |
+| [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 323 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 1,039 |
+| [sd_open](src/f103/sd_open.c) | 1 | 1,317 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
-| [sd_remove](src/f103/sd_remove.c) | 1 | 747 |
-| [sd_rename](src/f103/sd_rename.c) | 1 | 257 |
-| [sd_stream](src/f103/sd_stream.c) | 2 | 1,137 |
+| [sd_read](src/f103/sd_read.c) | 1 | 973 |
+| [sd_remove](src/f103/sd_remove.c) | 1 | 855 |
+| [sd_rename](src/f103/sd_rename.c) | 1 | 311 |
+| [sd_stream](src/f103/sd_stream.c) | 2 | 1,315 |
+| [sd_write](src/f103/sd_write.c) | 1 | 763 |
 | [serial](src/f103/serial.c) | 22 | 808 |
 | [settings](src/f103/settings.c) | 6 | 215 |
 | [spi](src/f103/spi.c) | 9 | 410 |
 | [timers](src/f103/timers.c) | 18 | 556 |
 | [travel](src/f103/travel.c) | 4 | 1,468 |
-| **Total** | **283** | **52,493** |
+| **Total** | **288** | **56,085** |
 <!-- /openq5:progress -->
 
 The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.

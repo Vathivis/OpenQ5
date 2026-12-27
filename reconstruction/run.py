@@ -43,6 +43,9 @@ import sd_rename
 import sd_card
 import sd_power
 import sd_init
+import sd_reads
+import sd_writes
+import sd_media
 import transfer
 import trigonometry
 import reports
@@ -71,7 +74,7 @@ def main():
 	parser.add_argument("--build-only", action="store_true", help="Compile without any original files")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
-	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full SD and MMC retry loops")
+	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card and DMA retry loops")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
@@ -95,11 +98,14 @@ def main():
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	if args.sd_retry_limits:
 		extra = Comparison(raw, index, sections, entries, imports)
-		sd_power.verify_limits(extra)
-		print("PASS", extra.counts.total(), "SD and MMC retry limits", flush=True)
+		for suite in (sd_power, sd_reads, sd_writes):
+			before = extra.counts.total()
+			suite.verify_limits(extra)
+			print("PASS", suite.__name__, extra.counts.total()-before, "retry limits", flush=True)
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
+			sd_reads, sd_writes, sd_media,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping):
 		before = pair.counts.total()
 		suite.verify(pair)

@@ -43,6 +43,22 @@ def memory(pair, rng):
 			require(pair.original.cpu.mem_read(DEST, length) == bytes(length))
 
 
+def reverse(pair, rng):
+	# A Unicorn write hook changes the conditional stores at 0x29cda.
+	# Use plain RAM for bounds and a separate mapped page for write order.
+	for alignment, length in product(range(4), (*range(36), 63, 64, 65, 92, 255, 512)):
+		at = DEST + alignment
+		word = rng.getrandbits(32)
+		pair.write(at-8, b"!"*(length+16))
+		pair.call("pattern_backward", at, length, word)
+		pair.call("fill_backward", at, length, word)
+		require(pair.original.cpu.mem_read(at-8, length+16) == b"!"*8 + bytes([word & 255])*length + b"!"*8)
+		pair.call("clear_backward", at, length)
+		require(pair.original.cpu.mem_read(at-8, length+16) == b"!"*8 + bytes(length) + b"!"*8)
+		pair.call("pattern_backward", 0x40008000 + alignment, length, word)
+		require(sum(event[2] for event in pair.original.events) == length)
+
+
 def packet(pair, fields, extra):
 	pair.write(COMMAND, pack("<5H2x5f2i3f", fields, extra, 61337, 220, 28,
 		-12.5, 0.125, 123.996, 0.123456, 4250, -2147483648, 177, -0.5, 345.75, -9.625))
@@ -83,4 +99,5 @@ def commands(pair, rng):
 def verify(pair):
 	rng = Random(0x26f54)
 	memory(pair, rng)
+	reverse(pair, rng)
 	commands(pair, rng)

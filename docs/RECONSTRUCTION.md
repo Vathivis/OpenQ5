@@ -144,6 +144,10 @@ The [rename tests](../reconstruction/sd_rename.py) move a directory with a file 
 
 The [power tests](../reconstruction/sd_power.py) check the order of SD and MMC commands and the final allowed poll. The [initialization tests](../reconstruction/sd_init.py) run the interrupt setup, card identification and bus width selection with simulated register responses. A type 3 card can continue on a narrow bus after an error. Add `--sd-retry-limits` to include the full reset and power negotiation loops. These extra comparisons run separately from the tracker counts.
 
+The [media tests](../reconstruction/sd_media.py) run the C filesystem and SDIO driver together. Each emulator has a separate card in memory. The cases include initialization, partial overwrites, FAT copies, directory changes, failures, reopening and readback. The [read](../reconstruction/sd_reads.py) and [write](../reconstruction/sd_writes.py) tests compare register traffic. The optional retry tests also cover the DMA and interrupt timeouts.
+
+**Stock behavior to review before release.** In the unaligned buffer path, successive 512-byte requests reuse the first sector. A simulated 1,024-byte write replaced the first sector with the second half of the source. Reading with an unaligned buffer returned the first sector twice. Both transfers reported their full length. The reconstruction retains this behavior for comparison. The tests use no physical media.
+
 ## External memory transfers
 
 The [SPI reader](../src/f103/spi.c) selects the external memory on PB12, sends command 3 and a 24-bit address, and uses polling for up to 32 bytes. Longer transfers can use [DMA](../src/f103/dma.c) channels 4 and 5. The [transfer tests](../reconstruction/transfer.py) compare the access width, value and sequence of each peripheral operation. They exercise both wait limits, a partial transfer and character conversion through the reader. The emulator supplies register responses. These tests check DMA setup and completion handling. They do not model bus timing or the physical DMA transfer.
@@ -167,3 +171,5 @@ The [interrupt tests](../reconstruction/ports.py) check all eight priority group
 The [command record](../src/f103/command.h) is 92 bytes wide. The original slot starts at `0x200024bc`. The [tests](../reconstruction/command_slots.py) check all 32 field bits individually, signed numbers, text, echo control and queue counters. They compare buffered output and direct UART output separately. A queued command at index zero wraps directly to index zero when consumed.
 
 The [memory routines](../src/f103/runtime.c) copy disjoint buffers and fill a byte range. The tests check the source and destination alignments and lengths on either side of the block boundaries. On the first 16-byte test, the compiler runtime generated a branch from `__aeabi_memcpy` to itself. The C routine now copies each block inline. The comparison linker also resolves that runtime symbol to `q5_copy_bytes` and verifies the address before testing.
+
+The backward fill tests compare plain RAM with guard bytes and then use a separate mapped page to record the order and width of writes. A Unicorn 2.1.4 RAM write hook can change the outcome of the conditional store at `0x29cda`. Plain RAM and the mapped page agree without that hook.
