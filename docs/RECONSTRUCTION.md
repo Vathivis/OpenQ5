@@ -112,6 +112,8 @@ The [file tests](../reconstruction/sd_files.py) start with open files. They cove
 
 Add `--all-characters` to the verification command to compare every 16-bit input to the uppercase routine. These 65,536 optional comparisons stay separate from the README counts.
 
+The [allocation tests](../reconstruction/sd_allocation.py) cover split FAT12 entries, wraparound, a full volume, directory growth and short name collisions. The [open tests](../reconstruction/sd_open.py) register simulated cards, mount a volume or the first partition, open files by name, read and close them. They also check creation and truncation. All sector writes go to in-memory copies.
+
 ## External memory transfers
 
 The [SPI reader](../src/f103/spi.c) selects the external memory on PB12, sends command 3 and a 24-bit address, and uses polling for up to 32 bytes. Longer transfers can use [DMA](../src/f103/dma.c) channels 4 and 5. The [transfer tests](../reconstruction/transfer.py) compare the access width, value and sequence of each peripheral operation. They exercise both wait limits, a partial transfer and character conversion through the reader. The emulator supplies register responses. These tests check DMA setup and completion handling. They do not model bus timing or the physical DMA transfer.

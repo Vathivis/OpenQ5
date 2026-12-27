@@ -56,6 +56,7 @@ ANCHORS = {
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
 		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
+		0x9f12: 'fat_allocate', 0xa540: 'fat_create_entry',
 		0x42bb4: 'spi_configure', 0x42bec: 'spi_enable', 0x42c00: 'spi_dma_request',
 		0x42c10: 'spi_send', 0x42c14: 'spi_receive', 0x42c18: 'spi_flag', 0x249ce: 'spi_dma_mode',
 		0x42c28: 'dma_reset', 0x42d18: 'dma_configure', 0x42d4e: 'dma_enable',
