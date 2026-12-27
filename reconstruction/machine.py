@@ -79,9 +79,10 @@ class Machine:
 			out.append(self.read(address + len(out), 1))
 		return bytes(out)
 
-	def run(self, entry, args, registers, results, limit):
+	def run(self, entry, args, registers, results, limit, masked):
 		u = self.cpu
 		u.context_restore(self.initial)
+		u.reg_write(arm.UC_ARM_REG_PRIMASK, masked)
 		self.events.clear()
 		u.reg_write(arm.UC_ARM_REG_SP, SP)
 		u.reg_write(arm.UC_ARM_REG_LR, EXIT | 1)
@@ -127,15 +128,17 @@ class Comparison:
 		for m in self.machines:
 			m.handlers["q5_" + name] = handler
 
-	def call(self, name, *args, results=0, limit=200000):
+	def call(self, name, *args, results=0, limit=200000, masked=0):
 		key = "q5_" + name
 		offset = self.offsets[key]
 		registers = [0x94600000 + i*0x41 + (self.counts[key] & 63) for i in range(13)]
 		a, b = self.machines
 		try:
-			expected = a.run(FLASH + offset, args, registers, results, limit)
-			actual = b.run(self.entries[key], args, registers, results, limit)
+			expected = a.run(FLASH + offset, args, registers, results, limit, masked)
+			actual = b.run(self.entries[key], args, registers, results, limit, masked)
 			require(actual == expected, "Return value", expected, actual)
+			require(a.cpu.reg_read(arm.UC_ARM_REG_PRIMASK) == b.cpu.reg_read(arm.UC_ARM_REG_PRIMASK),
+				"Interrupt mask")
 			if a.events != b.events:
 				raise AssertionError("Transaction", *difference(a.events, b.events))
 			before, after = (m.cpu.mem_read(SRAM, DATA) for m in self.machines)

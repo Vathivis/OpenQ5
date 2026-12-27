@@ -37,3 +37,11 @@ The checks establish agreement for these inputs. Timing, real interrupts, device
 [Settings code](../src/f103/settings.c) and [its cases](../reconstruction/settings.py) cover the checksum over 1,100 bytes, the excluded checksum byte, conditional refresh, 32-bit writes, and the original 25-cell reset. The tests capture EEPROM requests and the RAM value at each request. When a simulated read returns different data, the original code keeps the value it wrote in RAM. The reconstruction preserves this behavior. The reset case compares the message, all 25 writes, their readbacks and the order of the unaligned RAM stores.
 
 The earlier [native C models](../recovered/q5.c) use simplified, logical inputs. They remain useful as independent checks. The [earlier SD configuration work](COMMUNITY.md) is a separate experiment and does not change the original functions used here.
+
+## Timers and interrupts
+
+[Timers](../src/f103/timers.c) and [interrupts](../src/f103/interrupts.c) include the timer period conversion, all six TIM2–TIM7 update handlers, external interrupts and tick counters. The register names and IRQ numbers follow the [ST device header](https://github.com/STMicroelectronics/cmsis-device-f1/blob/master/Include/stm32f103xe.h). The [tests](../reconstruction/timers.py) compare ordered register accesses, callback dispatch and the final interrupt mask. They supply register values directly. They do not model elapsed wall time.
+
+- The TIM2 and TIM4 handlers acknowledge an enabled update before calling the stepper and PWM services. The other four handlers only acknowledge it. External interrupts 5–9 and 10–15 check just lines 5 and 11 respectively.
+- The timer uses 72 ticks per microsecond and a 16-bit divisor. The tests include the transition at 911 microseconds, the zero request and arithmetic wraparound. The emulator has divide-by-zero trapping disabled.
+- For a tick change from 0xffffffff to 0, the original difference function returns 0. The rewrite preserves this observed behavior. Changes to the time calculation belong in a separate patch.

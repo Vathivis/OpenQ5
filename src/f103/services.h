@@ -7,5 +7,8 @@
 void q5_nv_write(uint16_t offset, const void *data, unsigned count);
 void q5_nv_read(uint16_t offset, void *data, unsigned count);
 void q5_info_line(const char *text);
+void q5_stepper_timer(void);
+void q5_pwm_and_adc(void);
+void q5_systick_service(void);
 
 #endif

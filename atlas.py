@@ -56,6 +56,13 @@ ANCHORS = {
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
 		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
+		0x4d7fe: 'timer_enable', 0x4d812: 'timer_main_output', 0x4d828: 'timer_interrupt_enable',
+		0x4d860: 'timer_prescaler', 0x4d866: 'timer_period_preload',
+		0x4d87a: 'timer_preload_1', 0x4d888: 'timer_preload_2', 0x4d898: 'timer_preload_3', 0x4d8a6: 'timer_preload_4',
+		0x2a3ba: 'tim3_irq', 0x2a3f6: 'tim5_irq', 0x2a412: 'tim6_irq', 0x2a42e: 'tim7_irq',
+		0x4d8d0: 'exti_pending', 0x4d8e6: 'exti_clear', 0x2a468: 'exti1_irq', 0x2a44c: 'exti2_irq',
+		0x2a490: 'exti3_irq', 0x2a4ac: 'exti9_5_irq', 0x2a4c8: 'exti15_10_irq',
+		0x2a4e6: 'millis', 0x2a500: 'tick_count', 0x2a506: 'tick_difference', 0x22c9c: 'systick_service',
 	},
 	'F407': {
 		0x14220: 'dispatch_g', 0x15444: 'dispatch_m', 0x168d8: 'dispatch_command',
