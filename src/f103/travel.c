@@ -4,6 +4,7 @@
 #include "position.h"
 #include "report.h"
 #include "services.h"
+#include "single.h"
 #include "state.h"
 
 #define FLAGS Q5_U8(Q5_MOTION + 0x10d)
@@ -59,14 +60,14 @@ int q5_move_to_real(float x, float y, float z, float e, float feed, int optimize
 		else
 			Q5_CURRENT(i) = xyz[i];
 	}
-	q5_apply_rotation(Q5_OFFSET(0) + xyz[0], Q5_OFFSET(1) + xyz[1],
-		(Q5_OFFSET(2) + xyz[2]) + Q5_F32(0x20001cd4), xyz, xyz+1, xyz+2);
+	q5_apply_rotation(q5_float_add(Q5_OFFSET(0), xyz[0]), q5_float_add(Q5_OFFSET(1), xyz[1]),
+		q5_float_add(q5_float_add(Q5_OFFSET(2), xyz[2]), Q5_F32(0x20001cd4)), xyz, xyz+1, xyz+2);
 	for (unsigned i = 0; i < 3; ++i) {
-		float steps = Q5_STEPS_PER_MM(i) * xyz[i];
-		Q5_DESTINATION(i) = q5_float_to_int(q5_floor_float(steps + 0.5f));
+		float steps = q5_float_multiply(Q5_STEPS_PER_MM(i), xyz[i]);
+		Q5_DESTINATION(i) = q5_float_to_int(q5_floor_float(q5_float_add(steps, 0.5f)));
 	}
 	if (e != Q5_UNCHANGED && allow_extrusion())
-		Q5_DESTINATION(3) = q5_float_to_int(Q5_STEPS_PER_MM(3) * e);
+		Q5_DESTINATION(3) = q5_float_to_int(q5_float_multiply(Q5_STEPS_PER_MM(3), e));
 	if (feed != Q5_UNCHANGED)
 		FEED = feed;
 	if (Q5_U8(Q5_DERIVED + 0x7e) != 1) {
@@ -77,6 +78,53 @@ int q5_move_to_real(float x, float y, float z, float e, float feed, int optimize
 		return 1;
 	q5_warning_line("moveToReal / queueDeltaMove returns error");
 	return 0;
+}
+
+// 0x15a60. This move uses machine coordinates. Each requested coordinate
+// truncates to an integer step without applying the rotation matrix.
+int q5_move_to(float x, float y, float z, float e, float feed) {
+	float xyz[] = {x, y, z};
+	for (unsigned i = 0; i < 3; ++i) {
+		if (xyz[i] == Q5_UNCHANGED)
+			continue;
+		float mm = q5_float_add(Q5_OFFSET(i), xyz[i]);
+		if (i == 2)
+			mm = q5_float_add(mm, Q5_F32(0x20001cd4));
+		Q5_DESTINATION(i) = q5_float_to_int(q5_float_multiply(mm, Q5_STEPS_PER_MM(i)));
+	}
+	if (e != Q5_UNCHANGED)
+		Q5_DESTINATION(3) = q5_float_to_int(q5_float_multiply(Q5_STEPS_PER_MM(3), e));
+	if (feed != Q5_UNCHANGED)
+		FEED = feed;
+	if (Q5_U8(Q5_DERIVED + 0x7e) == 1) {
+		if (!q5_delta_queue(0, 1, 0)) {
+			q5_warning_line("moveTo / queueDeltaMove returns error");
+			return 0;
+		}
+	} else {
+		q5_survey_move(0, 1);
+	}
+	q5_update_current_position(0);
+	return 1;
+}
+
+// 0x16cf8. M402 without X, Y or Z restores all three axes. E is independent.
+void q5_restore_coordinates(int x, int y, int z, int e, float feed) {
+	if (Q5_F32(Q5_MOTION + 0x1e4) < 0)
+		return;
+	int all = (x | y | z) != 1;
+	int selected[] = {x, y, z};
+	float xyz[] = {Q5_UNCHANGED, Q5_UNCHANGED, Q5_UNCHANGED};
+	for (unsigned i = 0; i < 3; ++i) {
+		if (all || selected[i]) {
+			xyz[i] = Q5_F32(Q5_MOTION + 0x1d4 + 4*i);
+			Q5_LAST_MM(i) = xyz[i];
+		}
+	}
+	float extrusion = e ? Q5_F32(Q5_MOTION + 0x1e0) : Q5_UNCHANGED;
+	q5_move_to_real(xyz[0], xyz[1], xyz[2], extrusion, feed, 1);
+	FEED = Q5_F32(Q5_MOTION + 0x1e4);
+	q5_update_current_position(0);
 }
 
 // 0x1c8a8. Relative displacements arrive as signed step counts.

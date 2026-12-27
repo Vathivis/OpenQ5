@@ -319,3 +319,13 @@ The [stepper interrupt](../src/f103/stepper_timer.c) selects the [delta](../src/
 ## Transfer input and panel data
 
 The [receiver](../src/f103/transfer_receive.c) handles split headers, command lines and file uploads. The [DMA and polling tests](../reconstruction/transfer_poll.py) check channel 5, queue saturation, incomplete data and cleanup after a timeout. Simulated file transfers include reopening the files and checking their contents. The [heater page](../src/f103/display_heat.c) and [QR layout](../src/f103/display_qr_grid.c) use synthetic readings, messages and data. A 21 by 21 grid leaves 208 cells for payload bits.
+
+## Application entry and print recovery
+
+The [application entry](../src/f103/application.c) reads eight 256-byte EEPROM blocks. It uses the panel identifier and the byte at SPI offset `0x104e` to select the touch range. The [startup tests](../reconstruction/application_test.py) check both orientations of panels 9341, 8989, 1505 and 8552, plus an unknown identifier. They check both serial ports, touch argument order and the menu override. Values `0xa7` and `0xa8` select print recovery. Twelve cases run from reset to the application exit with simulated constructors and device services.
+
+The [startup file reader](../src/f103/sd_resume_file.c) reads up to 100 bytes. The first match for each key supplies up to ten characters. A successful open sets the scan marker even if the read fails. C adds a terminator after the 100-byte buffer. The original does not define the bytes that follow a full unterminated record. The [tests](../reconstruction/sd_resume_file.py) include three linked restores and a simulated EEPROM bus.
+
+## Arc moves and display output
+
+The [arc code](../src/f103/arc_move.c) uses the recovered angle, length and segment routines. Separate [move tests](../reconstruction/saved_move_test.py) check the move target and the restoration of saved coordinates. The [display encoder](../src/f103/display_qr.c) has complete comparisons for 21 by 21 cells. For larger inputs the tests stop before grid placement. This entry remains partial.

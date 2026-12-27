@@ -35,7 +35,7 @@ class Machine:
 		self.events = []
 		self.banks = {}
 		self.inputs = {}
-		for start, size in [(0x40000000, 0x24000), (0x42000000, 0x240000), (0xe000e000, 0x1000)]:
+		for start, size in [(0x40000000, 0x24000), (0x42000000, 0x241000), (0xe000e000, 0x1000)]:
 			# A Unicorn 2.1.4 read hook on a predicated LDR can change its
 			# result at 0x2ab3a. Map the registers as devices instead.
 			self.banks[start] = bytearray(size)
