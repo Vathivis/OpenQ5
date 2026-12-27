@@ -31,9 +31,13 @@ class Machine:
 		self.cpu = u = uc.Uc(uc.UC_ARCH_ARM, uc.UC_MODE_THUMB | uc.UC_MODE_MCLASS)
 		u.ctl_set_cpu_model(arm.UC_CPU_ARM_CORTEX_M3)
 		u.mem_map(SRAM, 0x10000, uc.UC_PROT_READ | uc.UC_PROT_WRITE)
+		self.events = []
+		self.banks = {}
 		for start, size in [(0x40000000, 0x24000), (0x42000000, 0x240000), (0xe000e000, 0x1000)]:
-			u.mem_map(start, size, uc.UC_PROT_READ | uc.UC_PROT_WRITE)
-			self.trace(start, size)
+			# A Unicorn 2.1.4 read hook on a predicated LDR can change its
+			# result at 0x2ab3a. Map the registers as devices instead.
+			self.banks[start] = bytearray(size)
+			u.mmio_map(start, size, self.port_read, start, self.port_write, start)
 		first = min(sections)
 		limit = max(a + len(data) for a, data in sections.items())
 		u.mem_map(first, (limit-first+4095) & ~4095, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
@@ -42,20 +46,23 @@ class Machine:
 		u.mem_map(IMPORTS, 4096, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
 		for name, address in calls.items():
 			u.hook_add(uc.UC_HOOK_CODE, self.service, name, address, address)
-		self.events = []
 		self.handlers = {}
 		self.initial = u.context_save()
 
-	def trace(self, start, size, reads=True):
-		kind = uc.UC_HOOK_MEM_WRITE | (uc.UC_HOOK_MEM_READ if reads else 0)
-		return self.cpu.hook_add(kind, self.access, None, start, start + size - 1)
+	def port_read(self, cpu, offset, size, start):
+		value = int.from_bytes(self.banks[start][offset:offset+size], "little")
+		self.events.append(("read", start + offset, size, value))
+		return value
+
+	def port_write(self, cpu, offset, size, value, start):
+		self.banks[start][offset:offset+size] = value.to_bytes(size, "little")
+		self.events.append(("write", start + offset, size, value))
+
+	def trace_writes(self, start, size):
+		return self.cpu.hook_add(uc.UC_HOOK_MEM_WRITE, self.access, None, start, start + size - 1)
 
 	def access(self, cpu, kind, address, size, value, user):
-		if kind == uc.UC_MEM_READ:
-			value = int.from_bytes(cpu.mem_read(address, size), "little")
-			self.events.append(("read", address, size, value))
-		else:
-			self.events.append(("write", address, size, value & ((1 << (size*8))-1)))
+		self.events.append(("write", address, size, value & ((1 << (size*8))-1)))
 
 	def service(self, cpu, pc, size, name):
 		if name not in self.handlers:
@@ -119,6 +126,8 @@ class Comparison:
 		for m in self.machines:
 			m.write(SRAM, ram)
 			m.handlers.clear()
+			for bank in m.banks.values():
+				bank[:] = bytes(len(bank))
 
 	def write(self, address, value, size=4):
 		for m in self.machines:

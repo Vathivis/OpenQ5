@@ -45,3 +45,11 @@ The earlier [native C models](../recovered/q5.c) use simplified, logical inputs.
 - The TIM2 and TIM4 handlers acknowledge an enabled update before calling the stepper and PWM services. The other four handlers only acknowledge it. External interrupts 5–9 and 10–15 check just lines 5 and 11 respectively.
 - The timer uses 72 ticks per microsecond and a 16-bit divisor. The tests include the transition at 911 microseconds, the zero request and arithmetic wraparound. The emulator has divide-by-zero trapping disabled.
 - For a tick change from 0xffffffff to 0, the original difference function returns 0. The rewrite preserves this observed behavior. Changes to the time calculation belong in a separate patch.
+
+## Clock tree and GPIO
+
+[Clock selection](../src/f103/clocks.c) reads the PLL and bus divider fields. The [cases](../reconstruction/ports.py) supply the initial divider tables at 0x20002840. [GPIO](../src/f103/gpio.c) maps 89 logical pins, configures input pulls and output modes, and initializes PB6 and PB7 for EEPROM access. Pin 32 maps to PA11. The tests cover the register descriptions, including ports that may have no physical pin on a particular package.
+
+The pin tests compare IDs 0–88 and the out-of-range guard at 90 and above. The original range check also accepts 89, where the port and mask are both zero. The C interface treats this unused slot as unconnected. Modes 0–6 have defined configurations. The interface ignores other modes because the original then uses uninitialized stack data. These cases are outside the equivalence claim.
+
+The harness maps peripheral registers as devices. A Unicorn 2.1.4 memory read hook on the original conditional load at 0x2ab3a changed a remap result. The regression case compares the instrumented result against the value from an independent run with no hooks. It checks that clearing selection 1 in 0xc2da9697 produces 0xcfda9696.

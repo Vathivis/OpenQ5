@@ -31,7 +31,7 @@ def verify(pair):
 				pair.call("timer_interrupt_enable", base, mask, enabled)
 			pair.call("timer_interrupt_clear", base, mask)
 	pair.write(state+4, base)
-	hooks = [m.trace(state, 16, reads=False) for m in pair.machines]
+	hooks = [m.trace_writes(state, 16) for m in pair.machines]
 	intervals = [0, 1, 2, 909, 910, 911, 1000, 1820, 1821, 65535, 1000000, 0x80000000,
 		59651414, 59652323, 59652324, 0xffffffff]
 	for us in intervals + [rng.randrange(500000) for _ in range(200)]:
