@@ -6,6 +6,7 @@
 enum { Q5_SUBNORMAL = -2, Q5_NORMAL, Q5_ZERO, Q5_INFINITY, Q5_NAN };
 
 int q5_float_class(float value);
+float q5_float_multiply(float a, float b);
 double q5_float_to_double(float value);
 float q5_double_to_float(double value);
 float q5_int_to_float(int32_t value);

@@ -86,6 +86,8 @@ The acceleration routine computes start and finish rates and limits the two ramp
 
 The [angle functions](../src/f103/angles.c) reduce radians by multiples of π/2 and evaluate sine or cosine. The [comparisons](../reconstruction/trigonometry.py) use the exact return bits. A cosine close to 1 exposed a difference of one bit at −1.6406785417686667 × 10⁻⁵ radians. The [double arithmetic functions](../src/f103/double.c) preserve how the original library combines low bits when subtracting numbers with very different exponents. The tests include both signs, subnormal values, infinities, and inputs near the limit for integer angle reduction.
 
+The geometry update at 0x152f0 computes the coordinates of the towers, minimum and maximum travel, acceleration in steps, the correction range and the limit at the top center. It selects the format of the squared rod lengths from the first adjusted rod and the unadjusted diameter. The tests vary both sides of the 65,535-step threshold. They assume the top center is reachable. If that first tower value is absent, the original uses an uninitialized stack word and the C code starts from zero.
+
 ## G-code comparisons
 
 The [command test](../reconstruction/command_check.py) starts two emulators with the same verified stock file and initial RAM. The reference runs the original code. In the second emulator, calls to reconstructed functions go to the separately linked ARM library. The test records the actual entry counts under `runs` in `build/reconstruction/results.json`. A call between two compiled C functions does not count as another redirection.
@@ -100,7 +102,7 @@ The [F103 configuration code](../src/f103/config.c) derives settings from the RA
 
 The [configuration tests](../reconstruction/configuration.py) compare the order, location, length and contents of EEPROM transfers, RAM mirror updates, and the watchdog store for each extruder. They vary the bed flag, tool count, geometry mode and reset argument. The command comparison also uses the new configuration and probe routines during setup and the save routine during M500. These functions use a simulated EEPROM interface.
 
-The [reload tests](../reconstruction/reload.py) cover settings versions 0 through 17 and 255. They check matrix fallback and reset, selection of extruder records, the bed integral limits and the four M206 data types at valid offsets. The direct cases intercept the final kinematics update and tool selection. The command runs use those original services and the rewritten M206 and M501 functions together. M502 still uses the stock factory reset handler.
+The [reload tests](../reconstruction/reload.py) cover settings versions 0 through 17 and 255. They check matrix fallback and reset, selection of extruder records, the bed integral limits and the four M206 data types at valid offsets. The direct cases intercept the final kinematics update and tool selection. The command runs use the reconstructed geometry update, M206 and M501 together, then move with the restored acceleration. Tool selection and the M502 factory reset handler still use the original code.
 
 Seven more checks start at the settings initializer after board setup. In this one-extruder fixture, valid version 16 settings cause no writes. A missing marker with a matching checksum causes 118 writes. An incorrect checksum causes 169. The extra writes include a second call to the probe defaults routine. The tests compare the RAM and simulated EEPROM after each case. They do not execute the board reset vector.
 

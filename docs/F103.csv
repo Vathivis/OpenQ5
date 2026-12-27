@@ -66,7 +66,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x150a4,0x0801c0a4,,candidate,,
 0x15256,0x0801c256,set_fan_duty,rewritten,src/f103/limits.c,56
 0x152a6,0x0801c2a6,report_printer_mode,rewritten,src/f103/limits.c,10
-0x152f0,0x0801c2f0,update_kinematics,named,,
+0x152f0,0x0801c2f0,update_kinematics,rewritten,src/f103/kinematics.c,260
 0x159a8,0x0801c9a8,stop_machine,named,,
 0x15a60,0x0801ca60,,candidate,,
 0x15c0c,0x0801cc0c,,candidate,,
@@ -103,7 +103,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x1a534,0x08021534,z_correction,rewritten,src/f103/correction.c,1872
 0x1a6a4,0x080216a4,mesh_edit,rewritten,src/f103/correction.c,144
 0x1a7f0,0x080217f0,mesh_list,rewritten,src/f103/correction.c,4
-0x1aaf0,0x08021af0,,candidate,,
+0x1aaf0,0x08021af0,float_multiply,rewritten,src/f103/numbers.c,656
 0x1abc8,0x08021bc8,,candidate,,
 0x1ac4c,0x08021c4c,float_to_int,rewritten,src/f103/numbers.c,330
 0x1ac90,0x08021c90,probe_move,named,,

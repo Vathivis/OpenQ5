@@ -32,6 +32,12 @@ def conversions(pair, rng):
 
 
 def arithmetic(pair, rng):
+	singles = (0, 1, 0x7fffff, 0x800000, 0x3f800000, 0x7f7fffff, 0x7f800000, 0x7fc00000)
+	for x, y, a, b in product(singles, singles, (0, 1 << 31), (0, 1 << 31)):
+		pair.call("float_multiply", x | a, y | b, results=1)
+	for _ in range(400):
+		pair.call("float_multiply", rng.getrandbits(32), rng.getrandbits(32), results=1)
+
 	def both(left, right):
 		for operation in ("double_add", "double_subtract"):
 			pair.call(operation, left & 0xffffffff, left >> 32, right & 0xffffffff, right >> 32, results=2)

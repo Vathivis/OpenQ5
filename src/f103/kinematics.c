@@ -1,4 +1,5 @@
 #include "kinematics.h"
+#include "angles.h"
 #include "correction.h"
 #include "numbers.h"
 #include "report.h"
@@ -101,4 +102,116 @@ void q5_plan_ramps(uintptr_t move) {
 	Q5_U16(move + 0x17e) = down;
 	Q5_U16(move + 0x17c) = up;
 	Q5_U32(move) = flags | 1;
+}
+
+// 0x152f0. EEPROM fields for the delta geometry are packed at odd addresses.
+static float calibration(unsigned offset) {
+	struct __attribute__((packed)) Scalar { float value; };
+	return ((const volatile struct Scalar *)(Q5_MIRROR + offset))->value;
+}
+
+static int16_t segment_rate(unsigned offset) {
+	struct __attribute__((packed)) Rate { int16_t value; };
+	int16_t rate = ((const volatile struct Rate *)(Q5_MIRROR + offset))->value;
+	return rate < 15 ? 15 : rate;
+}
+
+static int32_t tower_component(double radius, double radians, double steps, unsigned phase) {
+	double component = radius * q5_sine_phase(radians, phase);
+	return q5_double_to_int(q5_floor_double(q5_double_add(steps * component, 0.5)));
+}
+
+static void tower_geometry(float scale) {
+	float radius = Q5_F32(Q5_MOTION + 0x148);
+	uint32_t rods[3];
+	for (unsigned i = 0; i < 3; ++i) {
+		double effective = radius + calibration(0x391 + 4*i);
+		double angle = (double)calibration(0x385 + 4*i) * 0x1.921fb54442d18p+1 / 180;
+		TOWER_X(i) = tower_component(effective, angle, scale, 1);
+		TOWER_Y(i) = tower_component(effective, angle, scale, 0);
+	}
+	for (unsigned i = 0; i < 3; ++i) {
+		float length = calibration(0x371) + calibration(0x3a5 + 4*i);
+		rods[i] = q5_float_to_uint(length * scale);
+		Q5_U32(ROD_SQUARED(i)) = rods[i];
+	}
+	// The stock range check uses the first rod and the unadjusted radius.
+	if (rods[0] >= 65535 || 2.0f*radius*scale > 65534.0f) {
+		Q5_MOTION_FLAGS |= 128;
+		for (unsigned i = 0; i < 3; ++i)
+			Q5_F32(ROD_SQUARED(i)) = (float)rods[i] * (float)rods[i];
+	} else {
+		Q5_MOTION_FLAGS &= ~128;
+		for (unsigned i = 0; i < 3; ++i)
+			Q5_U32(ROD_SQUARED(i)) = rods[i] * rods[i];
+	}
+	float printable = calibration(0x39d);
+	Q5_F32(Q5_MOTION + 0x144) = printable * printable;
+
+	int32_t top[] = {0, 0, (int32_t)Q5_MAX_STEPS(2)};
+	int32_t towers[3] = {0};
+	q5_delta_towers(top, towers);
+	Q5_I32(Q5_MOTION + 0x134) = towers[0];
+	Q5_MAX_STEPS(0) = Q5_MAX_STEPS(1) = Q5_MAX_STEPS(2);
+	MIN_TOWER = q5_float_to_int(Q5_F32(Q5_DERIVED + 0x64) * scale);
+}
+
+static float minimum_speed(unsigned axis) {
+	float print = Q5_F32(Q5_MOTION + 0x4c + 4*axis);
+	float travel = Q5_F32(Q5_MOTION + 0x5c + 4*axis);
+	float acceleration = print < travel ? travel : print;
+	return q5_float_multiply(q5_sqrt_single(2.0f / (Q5_STEPS_PER_MM(axis)*acceleration)), acceleration);
+}
+
+void q5_update_kinematics(void) {
+	if (Q5_U8(Q5_DERIVED + 0x7e) == 1) {
+		Q5_U16(Q5_MOTION + 0x11a) = segment_rate(0x379);
+		Q5_U16(Q5_MOTION + 0x118) = segment_rate(0x37b);
+	}
+	int delta = Q5_U8(Q5_CONFIG + 4) == 3;
+	float z_scale = Q5_STEPS_PER_MM(2);
+	if (delta) {
+		// In delta mode the three towers use the Z settings.
+		static const uint8_t fields[] = {0x4c, 0x2c, 0xbc, 0xac, 0x5c};
+		for (unsigned i = 0; i < sizeof(fields); ++i) {
+			uintptr_t first = Q5_MOTION + fields[i];
+			Q5_U32(first + 4) = Q5_U32(first) = Q5_U32(first + 8);
+		}
+		Q5_MAX_STEPS(2) = q5_float_to_int(Q5_F32(Q5_MOTION + 0x1a4) * z_scale);
+	}
+	for (unsigned i = 0; i < 3; ++i) {
+		float start = Q5_F32(Q5_MOTION + 0x198 + 8*i);
+		if (!delta) {
+			float length = Q5_F32(Q5_MOTION + 0x194 + 8*i);
+			Q5_MAX_STEPS(i) = q5_float_to_int((length + start)*Q5_STEPS_PER_MM(i));
+		}
+		Q5_MIN_STEPS(i) = q5_float_to_int(start * Q5_STEPS_PER_MM(i));
+	}
+	if (delta) {
+		tower_geometry(z_scale);
+		for (unsigned i = 0; i < 3; ++i)
+			Q5_MIN_STEPS(i) = 0;
+	}
+	for (unsigned i = 0; i < 4; ++i) {
+		float scale = Q5_STEPS_PER_MM(i);
+		Q5_MM_PER_STEP(i) = 1.0f / scale;
+		Q5_U32(Q5_MOTION + 0x6c + 4*i) = q5_float_to_uint(Q5_F32(Q5_MOTION + 0x4c + 4*i)*scale);
+		Q5_U32(Q5_MOTION + 0x7c + 4*i) = q5_float_to_uint(Q5_F32(Q5_MOTION + 0x5c + 4*i)*scale);
+	}
+	Q5_F32(Q5_MOTION + 0x174) = minimum_speed(0);
+	Q5_F32(Q5_MOTION + 0x178) = minimum_speed(2);
+	if (delta) {
+		float radius = Q5_I32(Q5_CONFIG + 0x158);
+		Q5_I32(Q5_MOTION + 8) = q5_float_to_int((radius * (2*z_scale)) * 0.25f);
+		Q5_I32(Q5_MOTION + 12) = q5_float_to_int(radius*z_scale);
+	} else {
+		for (unsigned i = 0; i < 2; ++i) {
+			float scale = Q5_STEPS_PER_MM(i);
+			Q5_I32(Q5_MOTION + 0x10 + 8*i) = q5_float_to_int(scale*180*0.25f);
+			Q5_I32(Q5_MOTION + 0x14 + 8*i) = q5_float_to_int(scale*10);
+		}
+	}
+	Q5_I32(Q5_MOTION + 0x20) = q5_double_to_int(0.5 * z_scale);
+	Q5_I32(Q5_MOTION + 0x24) = q5_float_to_int(400 * z_scale);
+	Q5_MOTION_FLAGS &= ~2;
 }

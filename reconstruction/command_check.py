@@ -1,5 +1,6 @@
 """Compare stock commands with calls redirected to the independent ARM library in emulation."""
 from collections import Counter
+from struct import pack, unpack_from
 
 import unicorn as uc
 from unicorn import arm_const as arm
@@ -105,6 +106,13 @@ def drive(raw, sections, entries, imports, offsets, single):
 	b = Replay(raw, single, (sections, entries, imports, offsets))
 	counts = b.counts
 	compare_state(a, b, "startup")
+	# Supply a separate print and travel acceleration for each axis.
+	# The startup tests also exercise the original zero-acceleration case.
+	for c in (a, b):
+		acceleration = (800, 800, 800, 1000, 1200, 1200, 1200, 1000)
+		steps = [v*(367 if i%4 == 3 else 80) for i, v in enumerate(acceleration)]
+		c.cpu.mem_write(D+0x4c, pack("<8f", *acceleration))
+		c.cpu.mem_write(D+0x6c, pack("<8I", *steps))
 	tests = ["M115", "M500", "G28", "M119", "G33", "G33 L0", "G33 X0 Y0 Z0.05",
 		"M323 S0", "M323 S1", "G92 X1.2 Y-2.25", "M114", "G92 X0 Y0"]
 	tests += [cmd for _, cmd in commands(FIXTURE)]
@@ -112,7 +120,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 	# Run the survey and motion fixture first, while the initial mode is active.
 	tests += ["G33 L0", "G33 R0", "G33 L0", "G28", "G32 S2", "M500", "M501",
 		"M206 T0 P105 S16", "M206 T1 P893 S20", "M206 T2 P125 S0", "M206 T3 P808 X18",
-		"M501", "M114", "M502"]
+		"M501", "G28", "G90", "G1 X12 Y-7 Z20 F4500", "G1 X0 Y0 Z20", "M114", "M502"]
 	total = contacts = queued = 0
 	in_fixture = True
 	for command in tests:
@@ -138,10 +146,14 @@ def drive(raw, sections, entries, imports, offsets, single):
 			require(b.read(E+0x546, "25i") == (0,)*25, "Mesh not reset")
 		if command == "G32 S2":
 			require(len(b.contacts) == 3, "Missing plane measurements")
+		if command == "G1 X12 Y-7 Z20 F4500":
+			require(b.queue and all(unpack_from("<I", move, 0x180)[0] > 0 for move in b.queue),
+				"No acceleration after reload")
 		total += len(b.segments)
 		contacts += len(b.contacts)
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
 		"derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
+		"update_kinematics",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

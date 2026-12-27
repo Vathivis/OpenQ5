@@ -1,6 +1,7 @@
 /* Configuration and EEPROM defaults for the stock F103 application. */
 #include "config.h"
 #include "interrupts.h"
+#include "kinematics.h"
 #include "numbers.h"
 #include "position.h"
 #include "report.h"

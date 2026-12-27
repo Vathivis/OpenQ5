@@ -18,6 +18,20 @@ int q5_float_class(float value) {
 	return Q5_NORMAL;
 }
 
+// 0x1aaf0. The sign of an invalid product depends on the operand signs.
+float q5_float_multiply(float a, float b) {
+	uint32_t x = bits_of(a) & 0x7fffffffu;
+	uint32_t y = bits_of(b) & 0x7fffffffu;
+	if (x > 0x7f800000u || y > 0x7f800000u ||
+			(x == 0x7f800000u && !y) || (y == 0x7f800000u && !x)) {
+		uint32_t word = UINT32_MAX ^ ((bits_of(a) ^ bits_of(b)) & 0x80000000u);
+		float result;
+		__builtin_memcpy(&result, &word, sizeof(result));
+		return result;
+	}
+	return a*b;
+}
+
 double q5_float_to_double(float value) {
 	if (q5_float_class(value) != Q5_NAN)
 		return (double)value;

@@ -4,6 +4,8 @@ from random import Random
 from struct import pack, unpack
 
 from bed import FLAGS, MOTION, setup
+from configuration import CONFIG, DERIVED
+from settings import MIRROR
 from machine import require
 import reports
 from leveling import TOWERS, ROD_SQUARED
@@ -106,8 +108,49 @@ def towers(pair, rng):
 				require(move(pair, 0, 0, 3) == (reason == " hit floor"))
 
 
+def geometry(pair, rng):
+	setup(pair, rng)
+	pair.write(CACHE, bytes(12))
+	for k, mode in enumerate((0, 3, 4, 5, *([3]*240))):
+		pair.write(CONFIG+4, mode, 1)
+		pair.write(CONFIG+0x158, rng.randint(55, 92))
+		pair.write(DERIVED+0x7e, int(mode >= 3), 1)
+		pair.write(DERIVED+0x64, pack("<f", 15))
+		pair.write(FLAGS, (k & 1)*128 | 2, 1)
+		pair.write(MOTION+0x28, k % 2, 1)
+		pair.write(MOTION+0x14c, 0)
+		scale = rng.choice((80, 80.125, 160, 320, 400))
+		pair.write(MOTION+0x2c, pack("<4f", 77, 89, scale, 367))
+		pair.write(MOTION+0x4c, pack("<8f", *(rng.randint(100, 8000) for _ in range(8))))
+		pair.write(MOTION+0x194, pack("<6f", 200, -100, 205, -102.5, 210, 0.125))
+		pair.write(MOTION+0x148, pack("<f", rng.uniform(95, 110)))
+		pair.write(MIRROR+0x379, pack("<hh", rng.choice((-1, 0, 12, 15, 70, 180)), rng.randint(-10, 160)))
+		pair.write(MIRROR+0x371, pack("<f", 215))
+		angles = [degree + rng.uniform(-5, 5) for degree in (210, 330, 90)]
+		pair.write(MIRROR+0x385, pack("<7f", *angles, *(rng.uniform(-1, 1) for _ in range(3)), 105))
+		pair.write(MIRROR+0x3a5, pack("<3f", *(rng.uniform(-1, 1) for _ in range(3))))
+		pair.call("update_kinematics", limit=600000)
+		require(not pair.original.read(FLAGS, 1) & 2)
+		if mode == 3:
+			require(bool(pair.original.read(FLAGS, 1) & 128) == (scale >= 320))
+		if mode >= 3:
+			require(pair.original.read(MOTION+0x118, 2) >= 15)
+	# The radius and the first rod select the storage format separately.
+	# Keep all three rods above the tower radius for the center transform.
+	pair.write(MOTION+0x34, pack("<f", 256))
+	pair.write(MIRROR+0x391, bytes(12))
+	pair.write(MIRROR+0x3a5, bytes(12))
+	for rod, diameter in product((65533, 65534, 65535, 65536), (62000, 65534, 65535, 65536)):
+		pair.write(MIRROR+0x371, pack("<f", rod/256))
+		pair.write(MOTION+0x148, pack("<f", diameter/512))
+		pair.call("update_kinematics", limit=600000)
+		require(bool(pair.original.read(FLAGS, 1) & 128) == (max(rod, diameter) >= 65535))
+		require(all(pair.original.read(MOTION+0x188+4*i) == 0 for i in range(3)))
+
+
 def verify(pair):
 	rng = Random(0x1e580)
 	numbers(pair, rng)
 	ramps(pair, rng)
 	towers(pair, rng)
+	geometry(pair, rng)
