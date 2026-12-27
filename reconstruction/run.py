@@ -25,6 +25,7 @@ import reload
 import sd_blocks
 import sd_files
 import sd_names
+import transfer
 import reports
 import uart
 import settings
@@ -72,7 +73,7 @@ def main():
 			extra.call("fat_upper", code, results=1)
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, kinematics,
-			sd_blocks, sd_files, sd_names):
+			transfer, sd_blocks, sd_files, sd_names):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

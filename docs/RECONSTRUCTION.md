@@ -111,3 +111,7 @@ The first FAT write determines success. Stock ignores failures on the additional
 The [file tests](../reconstruction/sd_files.py) start with open files. They cover fragmented clusters, unaligned reads, end of file, dirty buffers, partial transfers and lock release after sync. The [path tests](../reconstruction/sd_names.py) compare short names, long names, case conversion, entry checksums and nested directories. They supply synthetic records for the external character table. The contents of a physical SPI chip remain unverified.
 
 Add `--all-characters` to the verification command to compare every 16-bit input to the uppercase routine. These 65,536 optional comparisons stay separate from the README counts.
+
+## External memory transfers
+
+The [SPI reader](../src/f103/spi.c) selects the external memory on PB12, sends command 3 and a 24-bit address, and uses polling for up to 32 bytes. Longer transfers can use [DMA](../src/f103/dma.c) channels 4 and 5. The [transfer tests](../reconstruction/transfer.py) compare the access width, value and sequence of each peripheral operation. They exercise both wait limits, a partial transfer and character conversion through the reader. The emulator supplies register responses. These tests check DMA setup and completion handling. They do not model bus timing or the physical DMA transfer.
