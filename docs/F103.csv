@@ -117,9 +117,9 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x20634,0x08027634,,candidate,,
 0x209b0,0x080279b0,step_delta_queue,named,,
 0x21528,0x08028528,step_linear_queue,named,,
-0x2235c,0x0802935c,,candidate,,
+0x2235c,0x0802935c,float_to_double,rewritten,src/f103/numbers.c,188
 0x223cc,0x080293cc,,candidate,,
-0x22578,0x08029578,,candidate,,
+0x22578,0x08029578,double_to_float,rewritten,src/f103/numbers.c,245
 0x22608,0x08029608,,candidate,,
 0x22614,0x08029614,,candidate,,
 0x22618,0x08029618,,candidate,,
@@ -169,8 +169,8 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x24e64,0x0802be64,,candidate,,
 0x24e70,0x0802be70,,candidate,,
 0x24e90,0x0802be90,,candidate,,
-0x24ec4,0x0802bec4,,candidate,,
-0x24ed8,0x0802bed8,,candidate,,
+0x24ec4,0x0802bec4,int_to_float,rewritten,src/f103/numbers.c,188
+0x24ed8,0x0802bed8,uint_to_float,rewritten,src/f103/numbers.c,188
 0x24edc,0x0802bedc,,candidate,,
 0x24ef8,0x0802bef8,,candidate,,
 0x24f18,0x0802bf18,,candidate,,
@@ -325,8 +325,8 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x31414,0x08038414,float_class,rewritten,src/f103/numbers.c,330
 0x31440,0x08038440,,candidate,,
 0x3153c,0x0803853c,,candidate,,
-0x31560,0x08038560,,candidate,,
-0x31648,0x08038648,,candidate,,
+0x31560,0x08038560,double_add,rewritten,src/f103/double.c,1604
+0x31648,0x08038648,double_subtract,rewritten,src/f103/double.c,1604
 0x317c8,0x080387c8,sqrt_double,rewritten,src/f103/numbers.c,184
 0x318b8,0x080388b8,,candidate,,
 0x318ec,0x080388ec,,candidate,,
@@ -360,8 +360,8 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x37fd4,0x0803efd4,,candidate,,
 0x3810c,0x0803f10c,store_mesh_cell,rewritten,src/f103/settings.c,25
 0x3811c,0x0803f11c,sqrt_single,rewritten,src/f103/numbers.c,184
-0x38190,0x0803f190,,candidate,,
-0x381a4,0x0803f1a4,,candidate,,
+0x38190,0x0803f190,int_to_double,rewritten,src/f103/numbers.c,188
+0x381a4,0x0803f1a4,uint_to_double,rewritten,src/f103/numbers.c,188
 0x381a8,0x0803f1a8,,candidate,,
 0x381c0,0x0803f1c0,,candidate,,
 0x3823c,0x0803f23c,,candidate,,
@@ -369,7 +369,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x3827c,0x0803f27c,,candidate,,
 0x38464,0x0803f464,,candidate,,
 0x384bc,0x0803f4bc,,candidate,,
-0x384ec,0x0803f4ec,,candidate,,
+0x384ec,0x0803f4ec,sine_phase,rewritten,src/f103/angles.c,2328
 0x38918,0x0803f918,floor_double,rewritten,src/f103/numbers.c,184
 0x38978,0x0803f978,float_to_uint,rewritten,src/f103/numbers.c,330
 0x3899c,0x0803f99c,floor_float,rewritten,src/f103/numbers.c,330
@@ -682,7 +682,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x5878c,0x0805f78c,nv_int32,rewritten,src/f103/settings.c,42
 0x587b8,0x0805f7b8,nv_float,rewritten,src/f103/settings.c,42
 0x587e4,0x0805f7e4,,candidate,,
-0x58810,0x0805f810,,candidate,,
+0x58810,0x0805f810,reduce_angle,rewritten,src/f103/angles.c,579
 0x58974,0x0805f974,,candidate,,
 0x58a68,0x0805fa68,,candidate,,
 0x58b54,0x0805fb54,,candidate,,
@@ -784,7 +784,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x5f46c,0x0806646c,,candidate,,
 0x5f540,0x08066540,,candidate,,
 0x5f566,0x08066566,,candidate,,
-0x5f5b2,0x080665b2,,candidate,,
+0x5f5b2,0x080665b2,truncate_double,rewritten,src/f103/angles.c,100
 0x5f630,0x08066630,,candidate,,
 0x5f7d8,0x080667d8,,candidate,,
 0x5f828,0x08066828,,candidate,,

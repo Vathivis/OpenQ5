@@ -18,6 +18,44 @@ int q5_float_class(float value) {
 	return Q5_NORMAL;
 }
 
+double q5_float_to_double(float value) {
+	if (q5_float_class(value) != Q5_NAN)
+		return (double)value;
+	uint64_t word = UINT64_C(0xffffffff00000000);
+	double result;
+	__builtin_memcpy(&result, &word, sizeof(result));
+	return result;
+}
+
+float q5_double_to_float(double value) {
+	uint64_t bits;
+	__builtin_memcpy(&bits, &value, sizeof(bits));
+	uint32_t high = (bits >> 32) & 0x7fffffff;
+	if (high < 0x7ff00000u)
+		return (float)value;
+	// Only the high 20 fraction bits distinguish NaN from infinity here.
+	uint32_t word = high > 0x7ff00000u ? UINT32_MAX : 0x7f800000u | ((bits >> 32) & 0x80000000u);
+	float result;
+	__builtin_memcpy(&result, &word, sizeof(result));
+	return result;
+}
+
+float q5_int_to_float(int32_t value) {
+	return (float)value;
+}
+
+float q5_uint_to_float(uint32_t value) {
+	return (float)value;
+}
+
+double q5_int_to_double(int32_t value) {
+	return (double)value;
+}
+
+double q5_uint_to_double(uint32_t value) {
+	return (double)value;
+}
+
 uint32_t q5_float_to_uint(float value) {
 	uint32_t bits = bits_of(value);
 	if (bits >> 31)

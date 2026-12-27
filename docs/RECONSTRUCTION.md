@@ -84,6 +84,8 @@ The [tower transform](../src/f103/kinematics.c) recalculates correction on a cha
 
 The acceleration routine computes start and finish rates and limits the two ramps on short segments. Cases exercise the two bypass flags, an already calculated segment, rates at and above the requested peak and short and long moves. If twice the acceleration wraps to zero, the original division routine at 0x38a18 returns the dividend. Comparing the queue after G33 exposed this case. Direct tests use both 0 and 0x80000000. Square-root tests include signed zero, subnormal inputs, overflow limits and the math error value stored at 0x200028b0.
 
+The [angle functions](../src/f103/angles.c) reduce radians by multiples of π/2 and evaluate sine or cosine. The [comparisons](../reconstruction/trigonometry.py) use the exact return bits. A cosine close to 1 exposed a difference of one bit at −1.6406785417686667 × 10⁻⁵ radians. The [double arithmetic functions](../src/f103/double.c) preserve how the original library combines low bits when subtracting numbers with very different exponents. The tests include both signs, subnormal values, infinities, and inputs near the limit for integer angle reduction.
+
 ## G-code comparisons
 
 The [command test](../reconstruction/command_check.py) starts two emulators with the same verified stock file and initial RAM. The reference runs the original code. In the second emulator, calls to reconstructed functions go to the separately linked ARM library. The test records the actual entry counts under `runs` in `build/reconstruction/results.json`. A call between two compiled C functions does not count as another redirection.
