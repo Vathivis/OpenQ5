@@ -55,6 +55,7 @@ ANCHORS = {
 		0x2ebf8: 'assign_adc_channels', 0x2ed10: 'manage_heaters',
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
+		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
 	},
 	'F407': {
 		0x14220: 'dispatch_g', 0x15444: 'dispatch_m', 0x168d8: 'dispatch_command',

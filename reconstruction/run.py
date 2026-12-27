@@ -1,0 +1,67 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
+# ///
+"""Build OpenQ5 from source and compare function behavior against a local Q5.zip."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+
+import atlas
+from mesh_build import source, stock
+from build import compile_sources, link_test, OUT
+from machine import Comparison, require
+import progress
+import settings
+
+
+def check_comparator(pair):
+	"""A single changed input byte must cause a return mismatch before results count."""
+	pair.rewrite.write(settings.MIRROR, 1, 1)
+	try:
+		pair.call("settings_checksum", results=1)
+	except AssertionError as mismatch:
+		cause = mismatch.__cause__
+		if cause is None or cause.args != ("Return value", (0,), (1,)):
+			raise
+	else:
+		raise AssertionError("Missed the checksum control")
+	pair.reset()
+
+
+def main():
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("directory", type=Path, nargs="?", help="Directory holding the original Q5.zip")
+	parser.add_argument("--build-only", action="store_true", help="Compile without any original files")
+	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
+	args = parser.parse_args()
+	if not args.build_only and not args.directory:
+		parser.error("Supply a directory with Q5.zip or use --build-only")
+	if args.build_only and args.update:
+		parser.error("Updating the tracker requires the original image")
+	archive, owners = compile_sources()
+	print("Built", archive, len(owners), "functions", flush=True)
+	if args.build_only:
+		return
+	sections, entries, imports = link_test(archive, owners)
+	raw = stock(args.directory, source[0])
+	index = atlas.analyze(raw, "F103")
+	pair = Comparison(raw, index, sections, entries, imports)
+	check_comparator(pair)
+	for suite in (settings,):
+		before = pair.counts.total()
+		suite.verify(pair)
+		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
+	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
+	other = atlas.analyze(stock(args.directory, source[1]), "F407")
+	progress.sync(progress.render([index, other], owners, pair.counts), args.update)
+	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts),
+		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
+	print("Verified", len(pair.counts), "functions in", pair.counts.total(), "comparisons")
+
+
+if __name__ == "__main__":
+	main()

@@ -6,7 +6,32 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 ## Reconstruction progress
 
-The [firmware index](docs/ATLAS.md) finds 910 possible function starts on F103. We have named 103 of them. Seven [C models](recovered/q5.c) reproduce selected calculations. The [comparison tests](recovered_test.py) check these calculations against the original ARM code. A partial calculation does not count as a complete function.
+<!-- openq5:progress -->
+| Board and function list | Candidate functions | Recovered names | Tested C rewrites |
+| --- | ---: | ---: | ---: |
+| [F103](docs/F103.csv) | 910 | 105 | 6 |
+| [F407](docs/F407.csv) | 1,553 | 22 | 0 |
+
+Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
+
+| F103 source | Rewrites | Comparisons |
+| --- | ---: | ---: |
+| [settings](src/f103/settings.c) | 6 | 215 |
+| **Total** | **6** | **215** |
+<!-- /openq5:progress -->
+
+The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.
+
+## Build and verify the reconstruction
+
+Run these commands from the repository root with [uv](https://docs.astral.sh/uv/). The first command builds the ARM library from source alone. The second runs the comparisons and checks the tracker. Supply your own matching Q5.zip in the example directory.
+
+```powershell
+uv run --python 3.13 reconstruction/run.py --build-only
+uv run --python 3.13 reconstruction/run.py C:\firmware
+```
+
+The output is `build/reconstruction/libopenq5.a`. It cannot boot a printer. Read [how to reconstruct and test a function](docs/RECONSTRUCTION.md) for the comparison rules, test limits and tracker update command.
 
 ## Earlier patch experiments
 

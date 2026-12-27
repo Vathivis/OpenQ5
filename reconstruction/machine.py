@@ -1,0 +1,148 @@
+"""Use two independent Cortex-M3 machines for each comparison."""
+from collections import Counter
+
+import unicorn as uc
+from unicorn import arm_const as arm
+
+from build import IMPORTS
+
+FLASH = 0x08007000
+SRAM = 0x20000000
+SP = SRAM + 0xff00
+EXIT = IMPORTS + 0xff0
+DATA = 0xf000
+REGS = [getattr(arm, "UC_ARM_REG_R" + str(i)) for i in range(13)]
+
+
+def require(condition, *details):
+	if not condition:
+		raise AssertionError(*details)
+
+
+def difference(left, right):
+	for i, (a, b) in enumerate(zip(left, right)):
+		if a != b:
+			return i, a, b
+	return min(len(left), len(right)), len(left), len(right)
+
+
+class Machine:
+	def __init__(self, sections, calls):
+		self.cpu = u = uc.Uc(uc.UC_ARCH_ARM, uc.UC_MODE_THUMB | uc.UC_MODE_MCLASS)
+		u.ctl_set_cpu_model(arm.UC_CPU_ARM_CORTEX_M3)
+		u.mem_map(SRAM, 0x10000, uc.UC_PROT_READ | uc.UC_PROT_WRITE)
+		for start, size in [(0x40000000, 0x24000), (0x42000000, 0x240000), (0xe000e000, 0x1000)]:
+			u.mem_map(start, size, uc.UC_PROT_READ | uc.UC_PROT_WRITE)
+			self.trace(start, size)
+		first = min(sections)
+		limit = max(a + len(data) for a, data in sections.items())
+		u.mem_map(first, (limit-first+4095) & ~4095, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
+		for address, data in sections.items():
+			u.mem_write(address, data)
+		u.mem_map(IMPORTS, 4096, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
+		for name, address in calls.items():
+			u.hook_add(uc.UC_HOOK_CODE, self.service, name, address, address)
+		self.events = []
+		self.handlers = {}
+		self.initial = u.context_save()
+
+	def trace(self, start, size, reads=True):
+		kind = uc.UC_HOOK_MEM_WRITE | (uc.UC_HOOK_MEM_READ if reads else 0)
+		return self.cpu.hook_add(kind, self.access, None, start, start + size - 1)
+
+	def access(self, cpu, kind, address, size, value, user):
+		if kind == uc.UC_MEM_READ:
+			value = int.from_bytes(cpu.mem_read(address, size), "little")
+			self.events.append(("read", address, size, value))
+		else:
+			self.events.append(("write", address, size, value & ((1 << (size*8))-1)))
+
+	def service(self, cpu, pc, size, name):
+		if name not in self.handlers:
+			raise AssertionError("Unexpected external call", name)
+		args = [cpu.reg_read(r) for r in REGS[:4]]
+		result = self.handlers[name](self, *args)
+		if result is not None:
+			cpu.reg_write(REGS[0], result)
+		cpu.reg_write(arm.UC_ARM_REG_PC, cpu.reg_read(arm.UC_ARM_REG_LR))
+
+	def write(self, address, value, size=4):
+		self.cpu.mem_write(address, value if isinstance(value, bytes) else value.to_bytes(size, "little"))
+
+	def read(self, address, size=4):
+		return int.from_bytes(self.cpu.mem_read(address, size), "little")
+
+	def string(self, address):
+		out = bytearray()
+		while self.read(address + len(out), 1):
+			require(len(out) < 4096, "Unterminated string")
+			out.append(self.read(address + len(out), 1))
+		return bytes(out)
+
+	def run(self, entry, args, registers, results, limit):
+		u = self.cpu
+		u.context_restore(self.initial)
+		self.events.clear()
+		u.reg_write(arm.UC_ARM_REG_SP, SP)
+		u.reg_write(arm.UC_ARM_REG_LR, EXIT | 1)
+		for reg, value in zip(REGS, registers):
+			u.reg_write(reg, value)
+		for reg, value in zip(REGS[:4], args):
+			u.reg_write(reg, value & 0xffffffff)
+		for i, value in enumerate(args[4:]):
+			self.write(SP+4*i, value & 0xffffffff)
+		try:
+			u.emu_start(entry | 1, EXIT, count=limit)
+		except uc.UcError as error:
+			raise AssertionError(f"Fault at {u.reg_read(arm.UC_ARM_REG_PC):#x}") from error
+		require(u.reg_read(arm.UC_ARM_REG_PC) == EXIT, "Function did not return", hex(entry))
+		require(u.reg_read(arm.UC_ARM_REG_SP) == SP, "Stack pointer changed")
+		require([u.reg_read(r) for r in REGS[4:12]] == registers[4:12], "Callee-saved registers")
+		return tuple(u.reg_read(reg) for reg in REGS[:results])
+
+
+class Comparison:
+	def __init__(self, raw, index, sections, entries, imports):
+		self.offsets = {"q5_" + f["name"]: f["entry"] for f in index["functions"] if f["name"]}
+		require(not (entries.keys() - self.offsets.keys()), "Unknown rewrite", entries.keys() - self.offsets.keys())
+		self.entries = entries
+		self.counts = Counter()
+		# Do not map the opaque prefix. No original code or data is mapped in the rewrite machine.
+		self.original = Machine({FLASH+0x8000: raw[0x8000:]}, {k: FLASH+self.offsets[k] for k in imports})
+		self.rewrite = Machine(sections, imports)
+		self.machines = self.original, self.rewrite
+		self.reset()
+
+	def reset(self, ram=bytes(65536)):
+		require(len(ram) == 65536)
+		for m in self.machines:
+			m.write(SRAM, ram)
+			m.handlers.clear()
+
+	def write(self, address, value, size=4):
+		for m in self.machines:
+			m.write(address, value, size)
+
+	def mock(self, name, handler):
+		for m in self.machines:
+			m.handlers["q5_" + name] = handler
+
+	def call(self, name, *args, results=0, limit=200000):
+		key = "q5_" + name
+		offset = self.offsets[key]
+		registers = [0x94600000 + i*0x41 + (self.counts[key] & 63) for i in range(13)]
+		a, b = self.machines
+		try:
+			expected = a.run(FLASH + offset, args, registers, results, limit)
+			actual = b.run(self.entries[key], args, registers, results, limit)
+			require(actual == expected, "Return value", expected, actual)
+			if a.events != b.events:
+				raise AssertionError("Transaction", *difference(a.events, b.events))
+			before, after = (m.cpu.mem_read(SRAM, DATA) for m in self.machines)
+			if before != after:
+				i, old, new = difference(before, after)
+				raise AssertionError("RAM difference", hex(SRAM+i), old, new)
+		except Exception as error:
+			raise AssertionError(name, hex(offset), self.counts[key], [hex(i) for i in args], error) from error
+		self.counts[key] += 1
+		return expected[0] if results == 1 else expected

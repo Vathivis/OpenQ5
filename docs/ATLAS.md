@@ -47,7 +47,7 @@ For example, the F103 G33 case calls the wrapper at 0x1973e. Its instruction at 
 | Candidate function entries | 910 | 1,553 |
 | Entries with a matching Ghidra start | 910 | 1,553 |
 | Additional Ghidra starts | 14 | 18 |
-| Named function entries | 103 | 22 |
+| Named function entries | [Live tracker](../README.md#reconstruction-progress) | 22 |
 | RAM labels | 73 | 4 |
 | Basic blocks | 29,227 | 24,352 |
 | Bounded branch tables | 32 | 13 |

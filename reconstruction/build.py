@@ -1,0 +1,73 @@
+"""Build the reconstructed sources without an original image or vendor library."""
+from io import BytesIO
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from elftools.elf.elffile import ELFFile
+import ziglang
+
+OUT = Path("build/reconstruction")
+SRC = Path("src/f103")
+# Test-only memory. Neither region is an installation address on the board.
+CODE = 0x08100000
+IMPORTS = 0x08180000
+FLAGS = (
+	"--target=thumbv7m-none-eabi", "-mcpu=cortex-m3", "-mthumb", "-mfloat-abi=soft",
+	"-isystem", Path(ziglang.__file__).parent/"lib/include",
+	"-std=c11", "-Oz", "-ffreestanding", "-fno-builtin", "-ffp-contract=off",
+	"-munaligned-access", "-fno-stack-protector", "-fno-unwind-tables",
+	"-fno-asynchronous-unwind-tables", "-Wall", "-Wextra", "-Werror", "-Wmissing-prototypes"
+)
+
+
+def zig(*args):
+	subprocess.run([sys.executable, "-m", "ziglang", *args], check=True)
+
+
+def symbols(elf):
+	return {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()
+		if s["st_info"]["bind"] == "STB_GLOBAL" and s["st_shndx"] != "SHN_UNDEF"}
+
+
+def compile_sources():
+	OUT.mkdir(parents=True, exist_ok=True)
+	objects, owners = [], {}
+	for src in sorted(SRC.glob("*.c")):
+		obj = OUT/(src.stem + ".o")
+		zig("clang", *FLAGS, "-c", src, "-o", obj)
+		for name in symbols(ELFFile(BytesIO(obj.read_bytes()))):
+			if name in owners:
+				raise ValueError(f"Duplicate definition of {name}")
+			owners[name] = src
+		objects.append(obj)
+	if not owners:
+		raise ValueError("No ARM source files")
+	# Build a fresh archive so removed sources cannot survive in it.
+	archive = OUT/"libopenq5.a"
+	temp = OUT/"new.a"
+	temp.unlink(missing_ok=True)
+	zig("ar", "rcsD", temp, *objects)
+	temp.replace(archive)
+	return archive, owners
+
+
+def link_test(archive, owners):
+	# A missing implementation must have an explicit service declaration.
+	declared = re.findall(r"\b(q5_\w+)\(", (SRC/"services.h").read_text(encoding="utf-8"))
+	imports = {name: IMPORTS + i*4 for i, name in enumerate(declared) if name not in owners}
+	out = OUT/"compare.elf"
+	zig("ld.lld", "--fatal-warnings", "--entry=0", f"-Ttext={CODE:#x}", "--whole-archive", archive,
+		"--no-whole-archive", *(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
+	elf = ELFFile(BytesIO(out.read_bytes()))
+	names = symbols(elf)
+	entries = {name: names[name] & ~1 for name in owners}
+	sections = {}
+	for section in elf.iter_sections():
+		if section["sh_flags"] & 2 and section.data_size:
+			start = section["sh_addr"]
+			if not CODE <= start < start + section.data_size <= IMPORTS or section["sh_flags"] & 1:
+				raise ValueError(f"Unexpected test section {section.name} at {start:#x}")
+			sections[start] = section.data()
+	return sections, entries, imports

@@ -35,7 +35,7 @@ uv run --python 3.13 decompile.py C:\firmware C:\tools\ghidra_12.0.4_PUBLIC --bo
 | `memory.json`, `static.ram` | Check initialized ranges. Unwritten alignment gaps use the test fill value. |
 | `headless.log` | Inspect warnings, analysis results and script failures. |
 
-The local 12.0.4 analysis produced 924 F103 function listings and 1,571 F407 listings. Ghidra matched all 910 F103 and 1,553 F407 candidate starts in the independent index. The analysis identified 14 and 18 additional starts respectively. Only 103 F103 functions and 22 F407 functions have descriptive project names.
+The local 12.0.4 analysis produced 924 F103 function listings and 1,571 F407 listings. Ghidra matched all 910 F103 and 1,553 F407 candidate starts in the independent index. The analysis identified 14 and 18 additional starts respectively. The [tracker](../README.md#reconstruction-progress) lists the current names and verified rewrites.
 
 An earlier run with named functions first missed 23 requested F103 starts and 42 F407 starts. [decompile.py](../decompile.py) now visits likely tail call targets before the caller. For example, the F103 branch at `0x19348` leads to a separate register save at `0x19958`. The new export keeps all prior starts. This order gives a separate listing for each candidate. It cannot prove the true function boundaries. A tool can mistake data for code, split a routine or miss an indirect call. Review the instructions and callers before using a recovered type, argument or control path.
 

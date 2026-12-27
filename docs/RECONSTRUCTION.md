@@ -1,0 +1,39 @@
+# Rebuild the Q5 application from source
+
+We are reconstructing the F103 application first. The [F103](F103.csv) and [F407](F407.csv) lists refer to the unmodified Q5 2.5 files. Each row gives the physical file offset, flash address and current status. The [index](ATLAS.md) estimates function boundaries from control flow. It can miss functions or split one function into several entries. A project name describes our interpretation of the code.
+
+## What runs today
+
+The C files in [src/f103](../src/f103) compile together into a freestanding Cortex-M3 library. The compiler and archiver need no files from FLSUN. An archive can contain unresolved calls. [services.h](../src/f103/services.h) describes the external functions that the tests can simulate. A complete printer application still needs the rest of the firmware, startup code, device initialization and an independent board test.
+
+| Command from the repository root | Result |
+| --- | --- |
+| `uv run --python 3.13 reconstruction/run.py --build-only` | Compile the library in `build/reconstruction/libopenq5.a` |
+| `uv run --python 3.13 reconstruction/run.py C:\firmware` | Build, compare with the original code and check the README and CSV files |
+| `uv run --python 3.13 reconstruction/run.py C:\firmware --update` | Regenerate the tracker after all comparisons pass |
+
+Use your own Q5.zip with both matching images. Replace `C:\firmware` with its directory. The tool checks both hashes before it publishes counts. Use `--offline` after `uv run` once the dependencies are cached. Run one reconstruction build at a time. The comparison ELF uses addresses chosen only for the emulator. Never install it.
+
+## What qualifies as a rewrite
+
+1. Trace the entry, callers, return paths and memory accesses in the original application. Use [the local analysis guide](PATCHING.md) to check the instructions when the decompiler is ambiguous.
+2. Give the entry a descriptive name in [atlas.py](../atlas.py). Confirm that the offset is a function entry. Keep separate board addresses.
+3. Write the function in C. Prefix the project name with `q5_`. Preserve the argument order, data widths, side effects and return value. Keep helper functions local to the module.
+4. Add comparison cases under [reconstruction](../reconstruction) and register the suite in [run.py](../reconstruction/run.py). Check normal operation, boundary values and observed failure paths. Exercise each exported function directly, even if another function calls it.
+5. Run with `--update`. Review the changes to the README and the two CSV files. Run again without that option to detect stale counts. Commit the sources, cases and tracker together. Keep the original archive, firmware images, generated listings, private calibration data and build products local.
+
+The tracker uses the compiled symbol table and successful calls, so helper functions, partial models, generated C listings and stubs cannot increase the rewrite count. Two entry points with the same implementation count separately only if each has its own original address, public function and test cases.
+
+## How a comparison works
+
+[The comparison runner](../reconstruction/machine.py) creates two separate Cortex-M3 machines. One executes original instructions from the known F103 application. The opaque prefix stays unmapped. The other executes the newly compiled code without access to any original instructions or data. The test linker assigns simulated external calls to a separate address range.
+
+Both machines receive matching inputs. Each call must return within an instruction limit, restore its stack pointer and preserve R4 through R11. The tests compare declared return registers, the first 60 KiB of RAM, accesses to modeled peripheral registers and the selected external calls in order. The top 4 KiB of RAM is reserved for test stacks. Different compiler stack layouts are permitted. Test cases can also trace the order and width of specific RAM writes.
+
+The checks establish agreement for these inputs. Timing, real interrupts, device behavior, untested paths and physical clearances still need independent validation. A project label alone says nothing about test coverage.
+
+## Settings and the original mesh
+
+[Settings code](../src/f103/settings.c) and [its cases](../reconstruction/settings.py) cover the checksum over 1,100 bytes, the excluded checksum byte, conditional refresh, 32-bit writes, and the original 25-cell reset. The tests capture EEPROM requests and the RAM value at each request. When a simulated read returns different data, the original code keeps the value it wrote in RAM. The reconstruction preserves this behavior. The reset case compares the message, all 25 writes, their readbacks and the order of the unaligned RAM stores.
+
+The earlier [native C models](../recovered/q5.c) use simplified, logical inputs. They remain useful as independent checks. The [earlier SD configuration work](COMMUNITY.md) is a separate experiment and does not change the original functions used here.
