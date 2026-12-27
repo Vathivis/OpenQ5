@@ -345,3 +345,19 @@ The command tests count stock calls redirected into a C function separately from
 ## Serial commands and SPI writes
 
 The [main loop queues](../src/f103/sd_loop_queue.c) handle saved scripts, manual leveling points and the separate G333 sequence. The [SPI tests](../reconstruction/sd_spi_setup.py) verify page boundaries, address wrap and a simulated readback. An aligned transfer of an exact multiple of 256 bytes sends a final empty page program command. The original also sends one for a zero-byte request. The test uses simulated registers and does not program any storage.
+
+## Printer setup and the main loop
+
+The [printer setup](../src/f103/printer_setup.c) configures the step, direction, enable and switch pins. The tests stop before the external call at `0x16ad4`. They check the remaining application code separately from `0x16ad8`. The [main loop](../src/f103/sd_main_loop.c) also has separate tests for the code after the external scan and recording calls. These tests compare recovery file writes, pause requests, command processing and the next loop iteration. Both functions remain partial.
+
+## G33 survey and probe measurements
+
+The [survey](../src/f103/survey.c) starts at the highest Y row. A rectangular grid needs 25 measurements. Delta geometry needs 21. It calculates the four corner values in the order 0, 20, 4 and 24. Each measurement goes directly to the unaligned settings table at offset `0x546`. A failed measurement leaves the earlier writes in place and correction disabled.
+
+The [survey tests](../reconstruction/survey_test.py) check all 46 possible failure positions across the two geometries. Separate [probe tests](../reconstruction/probe_test.py) check repeated contacts up to 127 samples. The [result tests](../reconstruction/probe_result_test.py) check the reported position and measurement arithmetic. Switch inputs and motion completion are simulated.
+
+## Cartesian motion and panel controls
+
+The [Cartesian queue](../src/f103/cartesian_queue.c) uses the recovered single-precision multiplication for ramp calculations. The [tests](../reconstruction/thermal_cartesian_test.py) include 20 short moves with simulated TIM2 interrupts. For an inconsistent geometry setting the original reads a fifth distance from stack memory. The comparison supplies those bytes explicitly. This case does not establish a default value on a printer.
+
+Separate checks cover the configuration report, leveling point selection, height controls, diagnostic screens and temperature targets. The two unsigned conversion tails use the intermediate registers of their callers. They have direct tests and are excluded from general command redirection.

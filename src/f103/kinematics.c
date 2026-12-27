@@ -86,8 +86,11 @@ void q5_plan_ramps(uintptr_t move) {
 		return;
 	float scale = Q5_F32(move + 0x4c);
 	uint32_t peak = Q5_U32(move + 0x188);
-	uint32_t start = q5_float_to_uint((Q5_F32(move + 0x58) * scale) * peak);
-	uint32_t finish = q5_float_to_uint((Q5_F32(move + 0x5c) * scale) * peak);
+	float rate = q5_uint_to_float(peak);
+	float end_ratio = q5_float_multiply(Q5_F32(move + 0x5c), scale);
+	float start_ratio = q5_float_multiply(Q5_F32(move + 0x58), scale);
+	uint32_t start = q5_float_to_uint(q5_float_multiply(start_ratio, rate));
+	uint32_t finish = q5_float_to_uint(q5_float_multiply(rate, end_ratio));
 	Q5_U32(move + 0x18c) = start;
 	Q5_U32(move + 0x190) = finish;
 	uint32_t acceleration = Q5_U32(move + 0x180);

@@ -50,14 +50,14 @@ def stop_at_request(pair, sites, saved=8, frame=152):
 
 
 @contextmanager
-def continuation(pair, name, offset, local, registers, saved=8):
+def continuation(pair, name, offset, local, registers, saved=8, frame=152):
 	"""Run one private block with independent inputs. Keep its original owner."""
 	def start(cpu, pc, size, data):
 		require(cpu.reg_read(arm.UC_ARM_REG_SP) == SP, "New continuation fixture")
 		for i in range(saved):
 			pair.original.write(SP-4*(saved+1-i), cpu.reg_read(REGS[4+i]))
 		pair.original.write(SP-4, cpu.reg_read(arm.UC_ARM_REG_LR))
-		cpu.reg_write(arm.UC_ARM_REG_SP, SP-152)
+		cpu.reg_write(arm.UC_ARM_REG_SP, SP-frame)
 		for index, value in registers.items():
 			cpu.reg_write(REGS[index], value)
 

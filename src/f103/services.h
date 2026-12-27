@@ -8,6 +8,7 @@ int q5_main(void);
 void q5_spi_init(void);
 void q5_config_init(void);
 void q5_printer_setup(void);
+void q5_home_delta(void);
 void q5_main_loop(void);
 void q5_buffer_write(unsigned channel, const void *data, unsigned count);
 void q5_stepper_timer(void);
