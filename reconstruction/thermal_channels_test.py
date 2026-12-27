@@ -74,6 +74,13 @@ def verify(pair):
 			pair.write(BED + 0x20, pack("<f", gain))
 			pair.write(BED + 0x2c, rng.randbytes(8))
 			pair.call("heater_integral_limits", BED)
+		# Transfer the raw word to avoid quieting a signaling NaN on the host.
+		for gain, result in ((0x7f800001, 0x7f800001), (0x05000000, 0x7f800000)):
+			pair.write(BED+3, 1, 1)
+			pair.write(BED+0x18, bytes([160, 160]))
+			pair.write(BED+0x20, gain)
+			pair.call("heater_integral_limits", BED)
+			require(all(pair.original.read(BED+offset) == result for offset in (0x2c, 0x30)))
 	finally:
 		for m, a in zip(pair.machines, hooks):
 			m.cpu.hook_del(a)

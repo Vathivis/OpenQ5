@@ -249,3 +249,21 @@ The [feedback test](../reconstruction/thermal_control_test.py) sends synthetic r
 The [single-precision tests](../reconstruction/thermal_runtime_test.py) check division, equality and both comparison orders. A biased exponent of 254 can produce infinity in the original division routine. The [double-precision tests](../reconstruction/numeric_convert.py) include every exponent and check the integer quotient and remainder. The C interfaces return flags as data. The C division helper stores the remainder through a pointer. These interfaces are excluded from stock command redirects. The optional `--arithmetic-limits` checks also cover single-precision addition, subtraction, division and comparisons.
 
 The [output tests](../reconstruction/format_output.py) compare the writer callback, byte count, padding and integer formatting. The [digit layout tests](../reconstruction/format_digits.py) cover fixed and exponential notation and decimal and hexadecimal exponents. The [text bindings](../src/f103/display_text_bindings.h) map the known method tables to C callbacks. The display tests use synthetic fonts and compare the output through the LCD bus.
+
+## Serial and SD command reception
+
+The [receiver](../src/f103/command_input.c) shares the field parser with the script reader. It checks the pending slot before it consumes a byte. A colon ends a primary serial command outside a comment. The auxiliary ring waits for a NUL or line break. The stock decimal reader saturates at a signed limit before the receiver compares the low 16 bits of line numbers. The [receiver tests](../reconstruction/receiver.py) cover split commands, a wrapped ring, repeated line numbers, the resend budget, two timeout thresholds, error reporting and the M999 exception to a pending fatal message.
+
+The two entries for the immediate M112 notification consist of a branch and a return. The receiver can also queue that command. An acknowledgment only means that the receiver handled the line. It gives no evidence that the motors or heaters have stopped.
+
+The SD tests write and read a synthetic print file on FAT12, FAT16 and FAT32 media. A move crosses a sector boundary. The receiver must publish the move, a display message and a homing command in order. A separate test checks file completion, the resume marker, operator messages and output changes. A short read and a byte of `0xff` both leave the stock sentinel unchanged. The recovery tests check remount, reopen and seek. If the file cannot reopen or the next read fails, the comparison ends at the application call site `0x28ed2`. The external call remains unresolved.
+
+## Pin and heater limits
+
+The pin routines accept an index below 90 in the original code. The table contains 89 usable entries numbered 0 through 88. At index 89 the port and mask are zero. The [boundary checks](../reconstruction/ports.py) stop the original before the clock change or port access and confirm that the C guard leaves peripherals alone. The six routines remain partial in the tracker.
+
+The two [integral limits](../src/f103/thermal_channels.c) use the recovered single-precision division. Regression tests compare the exact results for a signaling NaN and a very small gain. The [autotune tests](../reconstruction/thermal_tune_test.py) check completion, timeout, overshoot, cycle limits, and optional saving with simulated inputs. The [extruder tests](../reconstruction/thermal_extruders_test.py) check channel initialization, sensor setup and step and direction outputs. The tests do not send commands to a printer.
+
+## Print screen and text output
+
+The [print screen](../src/f103/display_print.c) updates time, tool and bed labels, progress and the event queue. A measured temperature with a fractional part of at least one half can cause the firmware to add one to the stored reading before it prints the value. The [formatter](../src/f103/format.c) handles the variable argument list, writer return value and final terminator. The optional arithmetic tests also run 15,000 extra output cases.

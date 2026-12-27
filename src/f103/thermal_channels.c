@@ -1,4 +1,5 @@
 #include "thermal_channels.h"
+#include "single_runtime.h"
 #include "state.h"
 
 #define TOOLS ((int8_t)Q5_U8(Q5_CONFIG + 0x74))
@@ -153,8 +154,9 @@ void q5_heater_integral_limits(uintptr_t heater) {
 	if (Q5_U8(heater + 3) == 1) {
 		float gain = Q5_F32(heater + 0x20);
 		if (gain != 0) {
-			Q5_F32(heater + 0x2c) = Q5_U8(heater + 0x18)*10.0f / gain;
-			Q5_F32(heater + 0x30) = Q5_U8(heater + 0x19)*10.0f / Q5_F32(heater + 0x20);
+			// Stock division preserves signaling NaNs and overflows one exponent earlier.
+			Q5_F32(heater + 0x2c) = q5_float_divide(Q5_U8(heater + 0x18)*10.0f, gain);
+			Q5_F32(heater + 0x30) = q5_float_divide(Q5_U8(heater + 0x19)*10.0f, Q5_F32(heater + 0x20));
 		}
 	}
 }

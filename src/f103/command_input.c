@@ -1,13 +1,27 @@
 #include "command.h"
 #include "command_io.h"
+#include "command_queue.h"
+#include "display_navigation.h"
+#include "display_pointer.h"
+#include "display_print.h"
+#include "gpio.h"
+#include "interrupts.h"
 #include "numbers.h"
 #include "numeric_input.h"
 #include "report.h"
+#include "report_io.h"
+#include "runtime.h"
+#include "sd_block_io.h"
+#include "sd_open.h"
+#include "sd_print_state.h"
+#include "sd_receiver_io.h"
+#include "sd_remove.h"
+#include "sd_stream.h"
 #include "state.h"
 
-#define TEXT_IN_USE Q5_U8(0x20002445)
-#define FORMAT_ERRORS Q5_U8(0x20002448)
-#define LINE_NUMBER Q5_U32(0x200024b0)
+#define TEXT_IN_USE Q5_COMMAND_QUEUE->text_in_use
+#define FORMAT_ERRORS Q5_COMMAND_QUEUE->errors
+#define LINE_NUMBER Q5_COMMAND_QUEUE->line_number
 
 enum {
 	HAS_M = 2, HAS_G = 4, HAS_TOOL = 0x200,
@@ -163,4 +177,247 @@ void q5_ascii_command(const char *text) {
 			}
 		}
 	} while (current);
+}
+
+// Serial input uses one shared slot and one last accepted line number.
+// The second ring stores its read cursor before its write cursor.
+#define AUX_QUEUE ((Q5ReceiveQueue *)0x20008810)
+#define INPUT Q5_COMMAND_QUEUE
+
+static void resend(void) {
+	q5_serial_discard(Q5_CONSOLE);
+	INPUT->length = 0;
+	INPUT->resends = 14;
+	q5_newline();
+	q5_label_uint_line("Resend:", INPUT->last_line + 1);
+	q5_output("ok");
+}
+
+static void check_idle(uint32_t now) {
+	uint32_t age = now - INPUT->last_data;
+	if ((INPUT->resends >= 0 || INPUT->length) && age > 200) {
+		resend();
+		INPUT->last_data = now;
+	} else if (!INPUT->pending && age > 1000) {
+		q5_output("wait");
+		INPUT->last_data = now;
+		if (INPUT->waits < 6)
+			++INPUT->waits;
+	}
+}
+
+static int accept_number(void) {
+	uint32_t expected = INPUT->last_line + 1;
+	uint32_t received = INPUT->line_number;
+	if ((uint16_t)expected == (uint16_t)received) {
+		INPUT->last_line = received;
+		return 1;
+	}
+	// The repeat window and the next-number test use only the low halfword.
+	if ((uint16_t)(INPUT->last_line - received) >= 40) {
+		if (INPUT->resends < 0) {
+			if (Q5_DEBUG & 4) {
+				q5_label_uint("Error:expected line ", expected);
+				q5_label_uint_line(" got ", received);
+			}
+			resend();
+			return 0;
+		}
+		--INPUT->resends;
+	}
+	INPUT->length = 0;
+	q5_label_uint_line("skip ", received);
+	q5_output("ok");
+	return 0;
+}
+
+static void publish(void) {
+	INPUT->tail = 0;
+	++INPUT->pending;
+}
+
+static void serial_line(void) {
+	Q5Command *cmd = INPUT->slots + INPUT->tail;
+	if (!parse_fields(cmd, INPUT->line, 0)) {
+		resend();
+		return;
+	}
+	if ((cmd->fields & HAS_M) && cmd->m == 110) {
+		INPUT->last_line = INPUT->line_number;
+		q5_output("ok");
+	} else {
+		if ((cmd->fields & HAS_M) && cmd->m == 112)
+			q5_m112_notify();
+		if ((cmd->fields & 1) && !accept_number())
+			return;
+		if (INPUT->fatal && !((cmd->fields & HAS_M) && cmd->m == 999)) {
+			q5_print_text("fatal:");
+			q5_print_text(INPUT->fatal);
+			q5_output(" Printer stopped and heaters disabled due to this error. Fix error and restart with M999.");
+		} else {
+			publish();
+		}
+		q5_label_uint_line("ok ", INPUT->line_number);
+	}
+	INPUT->resends = -1;
+	INPUT->length = 0;
+}
+
+static int serial_character(uint8_t byte, int primary) {
+	unsigned index = INPUT->length;
+	INPUT->line[index] = byte;
+	INPUT->length = index + 1;
+	if (!index && !byte) {
+		INPUT->length = 0;
+		return 0;
+	}
+	if (!byte || byte == '\n' || byte == '\r' || (primary && !INPUT->comment && byte == ':')) {
+		INPUT->line[index] = 0;
+		INPUT->comment = 0;
+		if (!index) {
+			INPUT->length = 0;
+			return 0;
+		}
+		serial_line();
+		return 1;
+	}
+	if (byte == ';')
+		INPUT->comment = 1;
+	if (INPUT->comment)
+		INPUT->length = index;
+	if (primary && INPUT->length == sizeof(INPUT->line)) {
+		resend();
+		return 1;
+	}
+	return 0;
+}
+
+static int serial_input(uint32_t now) {
+	if (!q5_serial_available(Q5_CONSOLE))
+		check_idle(now);
+	while (q5_serial_available(Q5_CONSOLE) && INPUT->length < sizeof(INPUT->line)) {
+		INPUT->waits = 0;
+		BUFFERED = 0;
+		INPUT->last_data = now;
+		if (serial_character(q5_serial_read(Q5_CONSOLE), 1))
+			return 1;
+	}
+	BUFFERED = INPUT->waits >= 6;
+	if (BUFFERED) {
+		while (INPUT->length < sizeof(INPUT->line)) {
+			unsigned read = AUX_QUEUE->head;
+			if (read == AUX_QUEUE->tail)
+				break;
+			uint8_t byte = AUX_QUEUE->bytes[read];
+			AUX_QUEUE->head = (read + 1) % Q5_RX_CAPACITY;
+			if (serial_character(byte, 0))
+				return 1;
+		}
+	}
+	return 0;
+}
+
+static void finish_file(Q5PrintState *job) {
+	job->active = 0;
+	q5_output("Done printing file");
+	INPUT->length = INPUT->comment = 0;
+	uint8_t marker = 0xa9;
+	q5_nv_write(0x44c, &marker, 1);
+	Q5_U8(Q5_MIRROR + 0x44c) = marker;
+	q5_print_text("mks Done");
+	q5_newline();
+	Q5_U8(0x20009a24) = 0;
+	if (Q5_U8(Q5_CONFIG + 0xf8) == 1) {
+		Q5_U8(Q5_CONFIG + 0xf8) = 0;
+		q5_gpio_clear(0x40010800, 8);
+	}
+	q5_fat_unlink((const char *)0x20001ce0);
+	if (Q5_U8(0x2000a22c + 0x1d8) == 1)
+		Q5_U8(0x2000a22c + 0x1d8) = 0;
+}
+
+static int read_file_byte(Q5PrintState *job, uint8_t *byte) {
+	uint32_t count = 0;
+	uint32_t data = UINT32_MAX;
+	q5_file_read(&job->file, &data, 1, &count);
+	// A byte of 0xff leaves the sentinel unchanged, just like a short read.
+	if (data == UINT32_MAX) {
+		if (!job->active)
+			goto cancelled;
+		q5_file_close(&job->file);
+		q5_sd_init();
+		q5_volume_register(1, &job->volume);
+		if (q5_file_open(&job->file, (const char *)0x20002268, 1))
+			goto unavailable;
+		q5_clear_backward(INPUT->line, sizeof(INPUT->line));
+		q5_file_seek(&job->file, job->position - INPUT->length);
+		INPUT->length = 0;
+		q5_file_read(&job->file, &data, 1, &count);
+		if (data == UINT32_MAX)
+			goto unavailable;
+		if (!job->active)
+			goto cancelled;
+	}
+	*byte = data;
+	return 1;
+
+cancelled:
+	INPUT->comment = INPUT->length = 0;
+	return 0;
+
+unavailable:
+	q5_idle_service();
+	q5_touch_map();
+	q5_gui_pump();
+	q5_poll_ui_event();
+	// The next call at 0x28ed2 leaves the mapped application. Stop here.
+	return 0;
+}
+
+static void file_input(Q5PrintState *job) {
+	if (!job->active || job->active >= 100 || INPUT->length)
+		return;
+	while (job->position < job->size && INPUT->length < sizeof(INPUT->line)) {
+		INPUT->last_data = q5_millis();
+		uint8_t byte;
+		if (!read_file_byte(job, &byte))
+			return;
+		++job->position;
+		unsigned length = INPUT->length + 1;
+		INPUT->line[length-1] = byte;
+		INPUT->length = length;
+		if (byte == '\n' || byte == '\r' || (!INPUT->comment && byte == ':')) {
+			INPUT->line[length-1] = 0;
+		} else if (job->position == job->size || length >= sizeof(INPUT->line)-1) {
+			INPUT->line[length - (byte == ':')] = 0;
+		} else {
+			if (byte == ';')
+				INPUT->comment = 1;
+			if (INPUT->comment)
+				--INPUT->length;
+			continue;
+		}
+		INPUT->comment = 0;
+		if (length == 1) {
+			INPUT->length = 0;
+			continue;
+		}
+		Q5Command *cmd = INPUT->slots + INPUT->tail;
+		if (parse_fields(cmd, INPUT->line, 1))
+			publish();
+		INPUT->length = 0;
+		if (job->active == 2)
+			job->active = 0;
+		return;
+	}
+	finish_file(job);
+}
+
+// 0x27924. A pending command owns both the slot and its text buffer.
+void q5_receive_commands(void) {
+	if (INPUT->pending || (INPUT->text_in_use && INPUT->pending))
+		return;
+	INPUT->text_in_use = 0;
+	if (!serial_input(q5_millis()))
+		file_input(Q5_PRINT_STATE);
 }

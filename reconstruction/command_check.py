@@ -57,7 +57,8 @@ def attach(c, sections, entries, imports, offsets):
 	# The survey fixture completes relative moves.
 	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_relative_move",
 		"q5_double_equal", "q5_double_compare", "q5_double_reverse_compare", "q5_uint64_divmod",
-		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags", "q5_format_send"}
+		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags",
+		"q5_format_send", "q5_format_fields"}
 	for name in sorted(entries.keys() - external - PARTIAL.keys() - special):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)

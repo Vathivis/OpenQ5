@@ -3,7 +3,36 @@ from itertools import product
 from random import Random
 import struct
 
-from machine import require
+from unicorn import arm_const as arm
+from machine import DATA, EXIT, FLASH, REGS, SP, SRAM, require
+
+
+def check_missing_pin(pair):
+	"""Inspect descriptor 89 before the first invalid port access or clock change."""
+	cases = (
+		("pin_mode", 1, 0x0f360, 0x20202020), ("output_mode", 1, 0x381da, 0x20202020),
+		("pin_write", 1, 0x0f3da, 0), ("pin_write", 0, 0x0f3de, 0),
+		("write_output", 1, 0x38252, 0), ("write_output", 0, 0x38256, 0),
+		("pin_read", 0, 0x2ab1a, 0), ("read_input", 0, 0x2ab1a, 0),
+	)
+	for name, value, stop, argument in cases:
+		pair.reset()
+		key = "q5_" + name
+		u = pair.original.cpu
+		u.context_restore(pair.original.initial)
+		u.reg_write(arm.UC_ARM_REG_SP, SP)
+		u.reg_write(arm.UC_ARM_REG_LR, EXIT | 1)
+		u.reg_write(REGS[0], 89)
+		u.reg_write(REGS[1], value)
+		u.emu_start((FLASH + pair.offsets[key]) | 1, FLASH + stop, count=40)
+		require(u.reg_read(arm.UC_ARM_REG_PC) == FLASH + stop, name)
+		require(u.reg_read(REGS[0]) == argument and u.reg_read(REGS[1]) == (1 if argument else 0))
+		# The C entry rejects this index and leaves the peripheral banks alone.
+		result = pair.rewrite.run(pair.entries[key], (89, value), [0]*13, 1, 100, 0)
+		require(not pair.rewrite.events and u.mem_read(SRAM, DATA) == pair.rewrite.cpu.mem_read(SRAM, DATA))
+		if name in ("pin_read", "read_input"):
+			require(result == (0,))
+	pair.reset()
 
 
 def interrupts(pair):

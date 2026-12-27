@@ -51,6 +51,7 @@ import display_fixed_test
 import display_proportional_test
 import display_encoding_test
 import display_layout_test
+import display_print_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -82,7 +83,10 @@ import numeric_decimal
 import numeric_convert
 import format_output
 import format_digits
+import format_float
+import format_fields
 import command_input
+import receiver
 import transfer
 import trigonometry
 import reports
@@ -100,6 +104,8 @@ import thermal_targets_test
 import thermal_control_test
 import thermal_single_test
 import thermal_runtime_test
+import thermal_tune_test
+import thermal_extruders_test
 import timers
 
 
@@ -145,11 +151,15 @@ def main():
 	display_bus.check_comparator(pair)
 	thermal_sensor_test.check_absent(pair)
 	print("PASS missing sensor table boundaries", flush=True)
+	ports.check_missing_pin(pair)
+	print("PASS missing pin descriptor boundaries", flush=True)
 	if args.arithmetic_limits:
 		extra = Comparison(raw, index, sections, entries, imports)
 		numeric_arithmetic.verify_limits(extra)
 		numeric_decimal.verify_limits(extra)
-		print("PASS", extra.counts.total(), "binary64 arithmetic and input cases", flush=True)
+		format_float.verify_limits(extra)
+		format_fields.verify_limits(extra)
+		print("PASS", extra.counts.total(), "binary64 arithmetic and text cases", flush=True)
 		before = extra.counts.total()
 		thermal_single_test.verify_extended(extra)
 		thermal_runtime_test.verify_extended(extra)
@@ -173,9 +183,10 @@ def main():
 	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
 			thermal_report_test, thermal_usage_test, thermal_targets_test, thermal_control_test,
-			thermal_single_test, thermal_runtime_test, numeric_locale, numeric_integer, numeric_digits,
+			thermal_single_test, thermal_runtime_test, thermal_tune_test, thermal_extruders_test,
+			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
-			command_input,
+			format_float, format_fields, command_input, receiver,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
@@ -186,7 +197,8 @@ def main():
 			display_navigation_test, display_grid_test, display_choices_test, display_titles_test,
 			display_storage_test, display_dirty_test, display_widgets_test, display_lifecycle_test,
 			display_visible_test, display_paint_test, display_start_test,
-			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test):
+			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test,
+			display_print_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

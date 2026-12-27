@@ -23,14 +23,14 @@ CALLS = dict(TITLE_CALLS, text_encoding_default=0, text_encoding_file=0, clear_a
 
 
 @contextmanager
-def stop_at_request(pair, sites, saved=8):
+def stop_at_request(pair, sites, saved=8, frame=152):
 	"""End the original comparison at the application BL. Never run the target."""
 	m = pair.original
 	hits = []
 
 	def stop(cpu, pc, size, data):
 		require(size == 4 and cpu.reg_read(REGS[0]) == FILE, "Request argument")
-		require(cpu.reg_read(arm.UC_ARM_REG_SP) == SP-152, "Request frame")
+		require(cpu.reg_read(arm.UC_ARM_REG_SP) == SP-frame, "Request frame")
 		hits.append(pc-FLASH)
 		# Unwind the stock frame for the comparator, without resuming the page.
 		for i in range(saved):

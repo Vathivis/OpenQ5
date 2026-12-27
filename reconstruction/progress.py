@@ -11,6 +11,9 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
+	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O."
+		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
+	"q5_receive_commands": "The SD retry after a failed reopen or second short read leaves the mapped application.",
 	"q5_browser_event": "Two directory scan calls are external. The event tests check their boundaries and separate continuations.",
 	"q5_browser_page": "The directory scan leaves the application. Setup and the continuation have separate tests.",
 	"q5_dialog_event": "Confirm actions for dialog types 1 and 2 leave the mapped application.",
@@ -103,9 +106,15 @@ def render(indexes, owners, counts, flows):
 	for path, functions in sorted(by_module.items()):
 		lines.append(f"| [{Path(path).stem}]({path}) | {len(functions)} | {sum(n for _, n in functions):,} |")
 	lines += [f"| **Total** | **{len(complete)}** | **{sum(counts[k] for k in complete):,}** |"]
+	gaps = defaultdict(list)
 	for name, reason in PARTIAL.items():
-		lines += ["", f"Partial work excluded from these totals includes [`{name}`]({owners[name].as_posix()}) "
-			f"with {counts[name]:,} comparisons. {reason}"]
+		gaps[reason].append(name)
+	if gaps:
+		lines += ["", "The totals exclude the following partial implementations.", ""]
+	for reason, names in gaps.items():
+		links = ", ".join(f"[`{name}`]({owners[name].as_posix()})" for name in names)
+		tests = sum(counts[name] for name in names)
+		lines.append(f"- {links} ({tests:,} comparisons). {reason}")
 	lines.append(END)
 	readme = Path("README.md")
 	text = readme.read_text(encoding="utf-8")

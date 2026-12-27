@@ -9,19 +9,19 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 938 | 663 | 602 |
+| [F103](docs/F103.csv) | 938 | 681 | 618 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **328,172 bytes** of instructions. Named functions cover 234,428 of these bytes. Functions with C rewrites cover 140,058. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **328,172 bytes** of instructions. Named functions cover 247,190 of these bytes. Functions with C rewrites cover 145,614. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 | F103 verification stage | Functions |
 | --- | ---: |
-| Identified by name | 663 |
-| C implementation in the shared build, including partial entries | 606 |
-| Partial implementations | 4 |
-| Complete rewrites with passing independent stock comparisons | 602 |
+| Identified by name | 681 |
+| C implementation in the shared build, including partial entries | 629 |
+| Partial implementations | 11 |
+| Complete rewrites with passing independent stock comparisons | 618 |
 | Called directly from stock code in the command tests | 58 |
 | Verified in a complete standalone application | 0 |
 
@@ -31,11 +31,12 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **58 rewri
 | --- | ---: | ---: |
 | [angles](src/f103/angles.c) | 3 | 3,007 |
 | [clocks](src/f103/clocks.c) | 6 | 311 |
-| [command](src/f103/command.c) | 4 | 452 |
+| [command](src/f103/command.c) | 4 | 463 |
 | [command_input](src/f103/command_input.c) | 1 | 1,735 |
+| [command_notify](src/f103/command_notify.c) | 2 | 2 |
 | [config](src/f103/config.c) | 8 | 927 |
 | [correction](src/f103/correction.c) | 6 | 2,100 |
-| [display_actions](src/f103/display_actions.c) | 4 | 451 |
+| [display_actions](src/f103/display_actions.c) | 4 | 571 |
 | [display_bitmap](src/f103/display_bitmap.c) | 2 | 1,075 |
 | [display_catalog](src/f103/display_catalog.c) | 1 | 256 |
 | [display_choices](src/f103/display_choices.c) | 18 | 1,557 |
@@ -51,6 +52,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **58 rewri
 | [display_navigation](src/f103/display_navigation.c) | 36 | 1,366 |
 | [display_paint](src/f103/display_paint.c) | 11 | 1,406 |
 | [display_pointer](src/f103/display_pointer.c) | 7 | 783 |
+| [display_print](src/f103/display_print.c) | 9 | 1,586 |
 | [display_progress](src/f103/display_progress.c) | 8 | 1,673 |
 | [display_proportional](src/f103/display_proportional.c) | 9 | 1,118 |
 | [display_start](src/f103/display_start.c) | 7 | 131 |
@@ -64,9 +66,11 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **58 rewri
 | [dma](src/f103/dma.c) | 5 | 252 |
 | [double](src/f103/double.c) | 2 | 3,208 |
 | [extruder](src/f103/extruder.c) | 3 | 440 |
+| [format](src/f103/format.c) | 2 | 2,162 |
 | [format_digits](src/f103/format_digits.c) | 1 | 3,989 |
+| [format_float](src/f103/format_float.c) | 1 | 3,591 |
 | [format_output](src/f103/format_output.c) | 4 | 3,701 |
-| [gpio](src/f103/gpio.c) | 12 | 3,021 |
+| [gpio](src/f103/gpio.c) | 6 | 537 |
 | [interrupts](src/f103/interrupts.c) | 18 | 674 |
 | [kinematics](src/f103/kinematics.c) | 3 | 3,522 |
 | [lcd_bus](src/f103/lcd_bus.c) | 6 | 2,255 |
@@ -91,13 +95,13 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **58 rewri
 | [sd_card](src/f103/sd_card.c) | 2 | 2,585 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 163 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
-| [sd_fat](src/f103/sd_fat.c) | 6 | 853 |
-| [sd_file](src/f103/sd_file.c) | 4 | 3,079 |
+| [sd_fat](src/f103/sd_fat.c) | 6 | 856 |
+| [sd_file](src/f103/sd_file.c) | 4 | 3,091 |
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
 | [sd_list](src/f103/sd_list.c) | 3 | 1,929 |
 | [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 323 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 1,697 |
+| [sd_open](src/f103/sd_open.c) | 1 | 1,706 |
 | [sd_position](src/f103/sd_position.c) | 1 | 1,456 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
 | [sd_read](src/f103/sd_read.c) | 1 | 973 |
@@ -105,7 +109,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **58 rewri
 | [sd_rename](src/f103/sd_rename.c) | 1 | 311 |
 | [sd_reopen](src/f103/sd_reopen.c) | 1 | 258 |
 | [sd_scan](src/f103/sd_scan.c) | 1 | 1,161 |
-| [sd_stream](src/f103/sd_stream.c) | 2 | 1,375 |
+| [sd_stream](src/f103/sd_stream.c) | 2 | 1,378 |
 | [sd_write](src/f103/sd_write.c) | 1 | 763 |
 | [serial](src/f103/serial.c) | 22 | 808 |
 | [settings](src/f103/settings.c) | 6 | 218 |
@@ -113,24 +117,27 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **58 rewri
 | [single_runtime](src/f103/single_runtime.c) | 4 | 5,757 |
 | [spi](src/f103/spi.c) | 9 | 410 |
 | [thermal_adc](src/f103/thermal_adc.c) | 12 | 984 |
-| [thermal_channels](src/f103/thermal_channels.c) | 5 | 1,199 |
+| [thermal_channels](src/f103/thermal_channels.c) | 5 | 1,435 |
 | [thermal_control](src/f103/thermal_control.c) | 1 | 1,880 |
+| [thermal_extruders](src/f103/thermal_extruders.c) | 7 | 7,674 |
 | [thermal_notify](src/f103/thermal_notify.c) | 1 | 12 |
 | [thermal_pwm](src/f103/thermal_pwm.c) | 1 | 2,297 |
 | [thermal_report](src/f103/thermal_report.c) | 3 | 868 |
 | [thermal_targets](src/f103/thermal_targets.c) | 4 | 1,736 |
+| [thermal_tune](src/f103/thermal_tune.c) | 1 | 114 |
 | [thermal_usage](src/f103/thermal_usage.c) | 2 | 576 |
 | [timers](src/f103/timers.c) | 18 | 556 |
 | [travel](src/f103/travel.c) | 4 | 1,468 |
-| **Total** | **602** | **177,065** |
+| **Total** | **618** | **190,104** |
 
-Partial work excluded from these totals includes [`q5_browser_event`](src/f103/sd_browser_event.c) with 2,214 comparisons. Two directory scan calls are external. The event tests check their boundaries and separate continuations.
+The totals exclude the following partial implementations.
 
-Partial work excluded from these totals includes [`q5_browser_page`](src/f103/sd_browser_page.c) with 662 comparisons. The directory scan leaves the application. Setup and the continuation have separate tests.
-
-Partial work excluded from these totals includes [`q5_dialog_event`](src/f103/display_actions.c) with 812 comparisons. Confirm actions for dialog types 1 and 2 leave the mapped application.
-
-Partial work excluded from these totals includes [`q5_read_temperature`](src/f103/thermal_sensor.c) with 3,753 comparisons. Six sensor types reference missing tables. The comparison stops before the address-zero load.
+- [`q5_pin_mode`](src/f103/gpio.c), [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (2,484 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O.
+- [`q5_receive_commands`](src/f103/command_input.c) (1,474 comparisons). The SD retry after a failed reopen or second short read leaves the mapped application.
+- [`q5_browser_event`](src/f103/sd_browser_event.c) (2,214 comparisons). Two directory scan calls are external. The event tests check their boundaries and separate continuations.
+- [`q5_browser_page`](src/f103/sd_browser_page.c) (662 comparisons). The directory scan leaves the application. Setup and the continuation have separate tests.
+- [`q5_dialog_event`](src/f103/display_actions.c) (812 comparisons). Confirm actions for dialog types 1 and 2 leave the mapped application.
+- [`q5_read_temperature`](src/f103/thermal_sensor.c) (3,753 comparisons). Six sensor types reference missing tables. The comparison stops before the address-zero load.
 <!-- /openq5:progress -->
 
 The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.

@@ -1,11 +1,11 @@
-#include "command.h"
+#include "command_queue.h"
 #include "report.h"
 #include "report_io.h"
 #include "state.h"
 
-#define HEAD Q5_U8(0x20002440)
-#define PENDING Q5_U8(0x20002447)
-#define COMMANDS ((Q5Command *)0x200024bc)
+#define HEAD Q5_COMMAND_QUEUE->head
+#define PENDING Q5_COMMAND_QUEUE->pending
+#define COMMANDS Q5_COMMAND_QUEUE->slots
 
 Q5Command *q5_peek_command(void) {
 	return PENDING ? COMMANDS + HEAD : NULL;

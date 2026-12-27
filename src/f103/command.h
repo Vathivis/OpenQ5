@@ -25,6 +25,8 @@ _Static_assert(offsetof(Q5Command, from_script) == 0x59, "script flag offset");
 _Static_assert(sizeof(Q5Command) == 0x5c, "command slot size");
 
 Q5Command *q5_peek_command(void);
+void q5_m112_notify(void);
+void q5_m112_callback(void);
 void q5_ascii_command(const char *text);
 void q5_print_command(const Q5Command *command);
 void q5_echo_command(const Q5Command *command);

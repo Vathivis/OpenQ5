@@ -2,6 +2,7 @@
 #define OPENQ5_DISPLAY_DIALOG_IO_H
 
 #include <stdint.h>
+#include "format.h"
 
 void q5_menu_clear(void);
 int q5_caption_create(int x, int y, int width, int height, int parent, unsigned flags, int align, int id, const uint8_t *text);
@@ -15,6 +16,5 @@ void q5_progress_value(int handle, int value);
 void q5_progress_text(int handle, const uint8_t *text);
 void q5_caption_font(int handle, uintptr_t font);
 void q5_button_align(int handle, int align);
-int q5_format(uint8_t *output, const uint8_t *format, ...);
 
 #endif
