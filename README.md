@@ -9,12 +9,12 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 920 | 478 | 380 |
+| [F103](docs/F103.csv) | 920 | 488 | 392 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **327,724 bytes** of instructions. Named functions cover 201,230 of these bytes. Functions with C rewrites cover 88,954. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **327,724 bytes** of instructions. Named functions cover 202,280 of these bytes. Functions with C rewrites cover 98,126. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewrites** in the stock application. They compare 130 commands, 10,156 motion segments and 48 simulated probe contacts across both tower calculation modes.
 
@@ -27,7 +27,8 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [correction](src/f103/correction.c) | 6 | 2,100 |
 | [display_actions](src/f103/display_actions.c) | 4 | 451 |
 | [display_bitmap](src/f103/display_bitmap.c) | 2 | 1,075 |
-| [display_choices](src/f103/display_choices.c) | 18 | 1,549 |
+| [display_catalog](src/f103/display_catalog.c) | 1 | 256 |
+| [display_choices](src/f103/display_choices.c) | 18 | 1,557 |
 | [display_dialog](src/f103/display_dialog.c) | 4 | 222 |
 | [display_draw](src/f103/display_draw.c) | 23 | 4,434 |
 | [display_grid](src/f103/display_grid.c) | 10 | 1,166 |
@@ -35,6 +36,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [display_navigation](src/f103/display_navigation.c) | 36 | 1,306 |
 | [display_pointer](src/f103/display_pointer.c) | 7 | 783 |
 | [display_text](src/f103/display_text.c) | 15 | 1,055 |
+| [display_titles](src/f103/display_titles.c) | 9 | 2,045 |
 | [display_touch](src/f103/display_touch.c) | 8 | 583 |
 | [display_windows](src/f103/display_windows.c) | 18 | 1,928 |
 | [dma](src/f103/dma.c) | 5 | 252 |
@@ -53,25 +55,27 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [sd_card](src/f103/sd_card.c) | 2 | 2,585 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 163 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
-| [sd_fat](src/f103/sd_fat.c) | 6 | 665 |
-| [sd_file](src/f103/sd_file.c) | 4 | 2,301 |
+| [sd_fat](src/f103/sd_fat.c) | 6 | 671 |
+| [sd_file](src/f103/sd_file.c) | 4 | 2,397 |
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
 | [sd_list](src/f103/sd_list.c) | 3 | 1,929 |
 | [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 323 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 1,317 |
+| [sd_open](src/f103/sd_open.c) | 1 | 1,341 |
+| [sd_position](src/f103/sd_position.c) | 1 | 1,456 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
 | [sd_read](src/f103/sd_read.c) | 1 | 973 |
 | [sd_remove](src/f103/sd_remove.c) | 1 | 855 |
 | [sd_rename](src/f103/sd_rename.c) | 1 | 311 |
-| [sd_stream](src/f103/sd_stream.c) | 2 | 1,315 |
+| [sd_scan](src/f103/sd_scan.c) | 1 | 1,161 |
+| [sd_stream](src/f103/sd_stream.c) | 2 | 1,321 |
 | [sd_write](src/f103/sd_write.c) | 1 | 763 |
 | [serial](src/f103/serial.c) | 22 | 808 |
 | [settings](src/f103/settings.c) | 6 | 215 |
 | [spi](src/f103/spi.c) | 9 | 410 |
 | [timers](src/f103/timers.c) | 18 | 556 |
 | [travel](src/f103/travel.c) | 4 | 1,468 |
-| **Total** | **380** | **63,400** |
+| **Total** | **392** | **68,458** |
 
 Partial work excluded from these totals includes [`q5_dialog_event`](src/f103/display_actions.c) with 812 comparisons. Confirm actions for dialog types 1 and 2 leave the mapped application.
 <!-- /openq5:progress -->

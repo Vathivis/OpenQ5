@@ -181,3 +181,9 @@ The [window tests](../reconstruction/display_events.py) follow touch samples thr
 The [leveling menu](../src/f103/display_level.c) and [confirmation actions](../src/f103/display_actions.c) use simulated printer services where needed. Tests compare requested operations, parameters and changes to RAM. They also check the home command, grid choices and language selection. No command goes to a printer.
 
 Two confirmation paths in `q5_dialog_event` leave the application. The tests omit confirmation for dialog types 1 and 2. The function list marks this entry as partial. Its comparisons and code bytes do not contribute to the total for complete functions.
+
+## Print recovery and screen titles
+
+The [recovery tests](../reconstruction/sd_position.py) use synthetic saved positions, heater targets and file offsets. Marker `0xa8` keeps the current coordinates. On a two-heater setup the firmware uses the first heater again for the second display value. The [restart scan](../src/f103/sd_scan.c) keeps the position before the last queued command. It ignores the seek return value. The tests verify both the return code and the file error bit when a simulated read fails.
+
+The [language selector](../src/f103/display_catalog.c) sets 50 shared label pointers and up to 161 additional pointers. The tests compare the changed and untouched slots for every selector. The C table represents resource offsets. It preserves the final pointer values with a different order of writes to ordinary RAM. File name and title tests use synthetic strings. No language pack or font is included.

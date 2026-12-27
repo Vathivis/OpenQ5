@@ -37,6 +37,7 @@ import display_confirm
 import display_navigation_test
 import display_grid_test
 import display_choices_test
+import display_titles_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -53,6 +54,8 @@ import sd_init
 import sd_reads
 import sd_writes
 import sd_media
+import sd_position
+import sd_scan
 import transfer
 import trigonometry
 import reports
@@ -112,10 +115,10 @@ def main():
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
-			sd_reads, sd_writes, sd_media,
+			sd_reads, sd_writes, sd_media, sd_position, sd_scan,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping,
 			display_events, display_leveling, display_prompts, display_confirm,
-			display_navigation_test, display_grid_test, display_choices_test):
+			display_navigation_test, display_grid_test, display_choices_test, display_titles_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
