@@ -9,12 +9,12 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 910 | 252 | 189 |
+| [F103](docs/F103.csv) | 915 | 283 | 220 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **323,356 bytes** of instructions. Named functions cover 134,650 of these bytes. Functions with C rewrites cover 31,918. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **323,366 bytes** of instructions. Named functions cover 137,990 of these bytes. Functions with C rewrites cover 35,258. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewrites** in the stock application. They compare 122 commands, 10,156 motion segments and 48 simulated probe contacts across both tower calculation modes.
 
@@ -24,11 +24,14 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [clocks](src/f103/clocks.c) | 6 | 311 |
 | [config](src/f103/config.c) | 7 | 747 |
 | [correction](src/f103/correction.c) | 6 | 2,100 |
+| [display_bitmap](src/f103/display_bitmap.c) | 2 | 1,075 |
+| [display_draw](src/f103/display_draw.c) | 23 | 4,434 |
 | [dma](src/f103/dma.c) | 5 | 252 |
 | [double](src/f103/double.c) | 2 | 3,208 |
 | [gpio](src/f103/gpio.c) | 9 | 1,733 |
 | [interrupts](src/f103/interrupts.c) | 13 | 344 |
 | [kinematics](src/f103/kinematics.c) | 3 | 3,522 |
+| [lcd_bus](src/f103/lcd_bus.c) | 6 | 2,255 |
 | [limits](src/f103/limits.c) | 12 | 2,918 |
 | [numbers](src/f103/numbers.c) | 17 | 3,899 |
 | [position](src/f103/position.c) | 6 | 488 |
@@ -44,7 +47,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [settings](src/f103/settings.c) | 6 | 215 |
 | [spi](src/f103/spi.c) | 8 | 397 |
 | [timers](src/f103/timers.c) | 18 | 556 |
-| **Total** | **189** | **29,258** |
+| **Total** | **220** | **37,022** |
 <!-- /openq5:progress -->
 
 The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.
@@ -54,8 +57,8 @@ The [firmware index](docs/ATLAS.md) also contains functions that still need anal
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/). The first command builds the ARM library from source alone. The second runs the comparisons and checks the tracker. Supply your own matching Q5.zip in the example directory.
 
 ```powershell
-uv run --python 3.13 reconstruction/run.py --build-only
-uv run --python 3.13 reconstruction/run.py C:\firmware
+uv run --python 3.15.3 reconstruction/run.py --build-only
+uv run --python 3.15.3 reconstruction/run.py C:\firmware
 ```
 
 The output is `build/reconstruction/libopenq5.a`. It cannot boot a printer. Read [how to reconstruct and test a function](docs/RECONSTRUCTION.md) for the comparison rules, test limits and tracker update command.
@@ -79,8 +82,8 @@ Set `grid` to an integer from 5 through 10. Remove the `rim` line for equal radi
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/). Replace `C:\firmware` with the folder that contains the original archive.
 
 ```powershell
-uv run --python 3.13 community.py C:\firmware
-uv run --python 3.13 community.py --preview --config Q5.CFG
+uv run --python 3.15.3 community.py C:\firmware
+uv run --python 3.15.3 community.py --preview --config Q5.CFG
 ```
 
 The first command builds and tests the patch. After you edit the config, the second command runs the new survey in the emulator without recompiling. Open `build/community/probes.svg` for the plot or `build/community/probes.csv` for the move order. Neither command accesses your printer or card.
@@ -94,8 +97,8 @@ The patch limits the downward probe search. A fatal probe error skips the recove
 Run the full offline suite from the repository root. The second command checks the saved results against the current source, configuration, firmware and reports.
 
 ```powershell
-uv run --python 3.13 preflight.py C:\firmware
-uv run --python 3.13 preflight.py --check
+uv run --python 3.15.3 preflight.py C:\firmware
+uv run --python 3.15.3 preflight.py --check
 ```
 
 Read [the verification report](docs/VERIFICATION.md) for the limits of these tests and the optional Ghidra and print checks. The suite writes the current step, result and file hashes to `build/community/preflight.json`. It does not create an update file for the printer. Run one build at a time in each directory.
@@ -121,16 +124,16 @@ Read [the verification report](docs/VERIFICATION.md) for the limits of these tes
 
 ## Build the 2.6 GRID10 experiment
 
-Run `uv run --python 3.13 grid10.py C:\firmware` with the directory containing the matching Q5.zip. The script rebuilds the F103 GRID9 baseline, tests the new F103 image and writes `build/GRID10/Robin_nano.bin` after the checks pass. It does not write to the printer or card. The separate GRID9 and TEST9 builds remain unchanged.
+Run `uv run --python 3.15.3 grid10.py C:\firmware` with the directory containing the matching Q5.zip. The script rebuilds the F103 GRID9 baseline, tests the new F103 image and writes `build/GRID10/Robin_nano.bin` after the checks pass. It does not write to the printer or card. The separate GRID9 and TEST9 builds remain unchanged.
 
 See [GRID10 coverage and tests](docs/GRID10.md) for the probe positions, calibration procedure, storage format, limits and performance.
 
 ## Run the offline tests
 
-Use [uv](https://docs.astral.sh/uv/) with Python 3.13. Put your own matching `Q5.zip` in a separate directory. Run this command from the project root and replace the example directory with that directory.
+Use [uv](https://docs.astral.sh/uv/) with Python 3.15.3. Put your own matching `Q5.zip` in a separate directory. Run this command from the project root and replace the example directory with that directory.
 
 ```powershell
-uv run --python 3.13 verify.py C:\firmware
+uv run --python 3.15.3 verify.py C:\firmware
 ```
 
 The script pins its dependencies. Use `--offline` after the packages and Python are in the local cache. The verified host is Windows x64. The test rebuilds both 2.6 images, checks their hashes and runs the ARM tests. It then builds the F103 experiment, runs the native arithmetic checks and generates [the benchmark](docs/BENCHMARK.md) in `build/benchmark.md`.
@@ -142,7 +145,7 @@ The test writes local artifacts only. It does not open a serial port or write an
 [The motion replay guide](docs/REPLAY.md) describes the supported commands and pass criteria. The main test includes both a nonuniform map test and a flat control. To replay a file after the build, run the following command.
 
 ```powershell
-uv run --python 3.13 gcode_replay.py C:\firmware fixtures/moves.gcode --trace
+uv run --python 3.15.3 gcode_replay.py C:\firmware fixtures/moves.gcode --trace
 ```
 
 This runs the firmware's own ASCII parser and delta queue in emulation. The test stops at the first mismatch. A single tower step counts as a failure when the inputs match. Generated traces stay in the ignored build directory.
@@ -152,7 +155,7 @@ This runs the firmware's own ASCII parser and delta queue in emulation. The test
 After a verified build, use two saved text reports with one complete G33 list each. Supply a 5×5 report followed by a fresh automatic 9×9 report. The last two arguments are X and Y in mm.
 
 ```powershell
-uv run --python 3.13 replay.py C:\firmware private\old.txt private\new.txt -52 -44
+uv run --python 3.15.3 replay.py C:\firmware private\old.txt private\new.txt -52 -44
 ```
 
 The script reconstructs the step values and checks the firmware output at every node. It checks all four calculated corners and compares the two correction routines at Z = 0.2 mm. The output is a commanded correction. A physical nozzle gap also depends on the surface, calibration and motion.

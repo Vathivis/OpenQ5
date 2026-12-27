@@ -22,6 +22,9 @@ import kinematics
 import command_check
 import configuration
 import reload
+import display_bus
+import display_shapes
+import display_images
 import sd_blocks
 import sd_files
 import sd_names
@@ -69,6 +72,7 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	check_comparator(pair)
+	display_bus.check_comparator(pair)
 	if args.all_characters:
 		# Keep optional checks separate so the public counts stay reproducible.
 		extra = Comparison(raw, index, sections, entries, imports)
@@ -76,7 +80,8 @@ def main():
 			extra.call("fat_upper", code, results=1)
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
-			transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open):
+			transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
+			display_bus, display_shapes, display_images):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

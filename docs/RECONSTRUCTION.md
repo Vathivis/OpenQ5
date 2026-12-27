@@ -8,9 +8,9 @@ The C files in [src/f103](../src/f103) compile together into a freestanding Cort
 
 | Command from the repository root | Result |
 | --- | --- |
-| `uv run --python 3.13 reconstruction/run.py --build-only` | Compile the library in `build/reconstruction/libopenq5.a` |
-| `uv run --python 3.13 reconstruction/run.py C:\firmware` | Build, compare with the original code and check the README and CSV files |
-| `uv run --python 3.13 reconstruction/run.py C:\firmware --update` | Regenerate the tracker after all comparisons pass |
+| `uv run --python 3.15.3 reconstruction/run.py --build-only` | Compile the library in `build/reconstruction/libopenq5.a` |
+| `uv run --python 3.15.3 reconstruction/run.py C:\firmware` | Build, compare with the original code and check the README and CSV files |
+| `uv run --python 3.15.3 reconstruction/run.py C:\firmware --update` | Regenerate the tracker after all comparisons pass |
 
 Use your own Q5.zip with both matching images. Replace `C:\firmware` with its directory. The tool checks both hashes before it publishes counts. Use `--offline` after `uv run` once the dependencies are cached. Run one reconstruction build at a time. The comparison ELF uses addresses chosen only for the emulator. Never install it.
 
@@ -121,3 +121,9 @@ The [allocation tests](../reconstruction/sd_allocation.py) cover split FAT12 ent
 ## External memory transfers
 
 The [SPI reader](../src/f103/spi.c) selects the external memory on PB12, sends command 3 and a 24-bit address, and uses polling for up to 32 bytes. Longer transfers can use [DMA](../src/f103/dma.c) channels 4 and 5. The [transfer tests](../reconstruction/transfer.py) compare the access width, value and sequence of each peripheral operation. They exercise both wait limits, a partial transfer and character conversion through the reader. The emulator supplies register responses. These tests check DMA setup and completion handling. They do not model bus timing or the physical DMA transfer.
+
+## Display
+
+The [LCD tests](../reconstruction/display_bus.py) compare the sequence of command and data transfers for eight panel IDs. A deliberate ID mismatch must produce a different command. The original software accepts coordinates up to and including (320, 240). The [drawing tests](../reconstruction/display_shapes.py) check clipping, reversed ranges, color conversion, inversion and window restoration. They include the write just before the color array when mode bit 2 is set.
+
+The [bitmap tests](../reconstruction/display_images.py) use synthetic images, palettes and callbacks. They check packed samples, transparency, scaling and the order of pixel writes. At `0x5e86c` the original routine adds the incoming value in register R6 to the row. The [C interface](../src/f103/display_bitmap.h) takes that value as its last argument. The direct comparison supplies both inputs. The command replay keeps the original entry for callers that supply only R6. No test checks a physical panel or bus timing.

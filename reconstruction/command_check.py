@@ -45,7 +45,8 @@ def attach(c, sections, entries, imports, offsets):
 		cpu.reg_write(arm.UC_ARM_REG_PC, entries[name] | 1)
 	# The controller fixture supplies the EEPROM, UART and probe switch.
 	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops"}
-	for name in sorted(entries.keys() - external):
+	# The original bitmap callback takes its row bias in r6. Our C API makes it explicit.
+	for name in sorted(entries.keys() - external - {"q5_display_bitmap"}):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)
 	for name in sorted(external):

@@ -5,13 +5,13 @@ Use the index to trace a command to its handler and find other users of a functi
 ## Find a patch site
 
 ```powershell
-uv run --python 3.13 atlas.py C:\firmware
-uv run --python 3.13 atlas.py C:\firmware --find G33
-uv run --python 3.13 atlas.py C:\firmware --board F103 --find survey_entry
-uv run --python 3.13 atlas.py C:\firmware --board F103 --find 0x147c4
-uv run --python 3.13 atlas.py C:\firmware --board F103 --find remaining_probe_steps
-uv run --python 3.13 atlas.py C:\firmware --board F103 --find 0x20002080
-uv run --python 3.13 atlas_test.py C:\firmware
+uv run --python 3.15.3 atlas.py C:\firmware
+uv run --python 3.15.3 atlas.py C:\firmware --find G33
+uv run --python 3.15.3 atlas.py C:\firmware --board F103 --find survey_entry
+uv run --python 3.15.3 atlas.py C:\firmware --board F103 --find 0x147c4
+uv run --python 3.15.3 atlas.py C:\firmware --board F103 --find remaining_probe_steps
+uv run --python 3.15.3 atlas.py C:\firmware --board F103 --find 0x20002080
+uv run --python 3.15.3 atlas_test.py C:\firmware
 ```
 
 The first command writes `F103.json` and `F407.json`. Use `--board` to select one image. Each run reads the stock image again. Use `--offline` after `uv run` if Python and the packages are in the local cache.
@@ -41,6 +41,8 @@ For example, the F103 G33 case calls the wrapper at 0x1973e. Its instruction at 
 
 ## Scope and evidence
 
+The table records the initial comparison with Ghidra 12.0.4. The [live tracker](../README.md#reconstruction-progress) counts new entries as we recover them. New entries can divide an existing block or expose additional instructions.
+
 | Measurement | F103 | F407 |
 | --- | ---: | ---: |
 | Image bytes | 472,082 | 350,888 |
@@ -56,6 +58,8 @@ For example, the F103 G33 case calls the wrapper at 0x1973e. Its instruction at 
 | Vector, literal and branch table bytes | 14,264 | 12,191 |
 | Bytes excluded as opaque | 32,464 | 0 |
 | Other unclassified bytes | 101,998 | 89,707 |
+
+The F103 display tests confirmed five more starts. Ghidra had already separated the color conversion at `0x5f8f6`. The branch at `0x4f45a` follows a separate tail branch. The Thumb pointers at `0x72ec4` and `0x72ec8` refer to `0x58b68` and `0x58b6c`. The latter branches to a short mask function at `0x5f90c`. The original Ghidra list did not separate those four starts. Each has a direct test against the original instructions.
 
 The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
 

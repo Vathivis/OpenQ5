@@ -5,11 +5,11 @@ Keep the original archive outside Git. Run all commands at the repository root. 
 ## Locate the behavior
 
 ```powershell
-uv run --python 3.13 atlas.py C:\firmware --find G33
-uv run --python 3.13 atlas.py C:\firmware --board F103 --find file_open
-uv run --python 3.13 atlas_test.py C:\firmware
-uv run --python 3.13 startup.py C:\firmware
-uv run --python 3.13 legacy.py C:\firmware
+uv run --python 3.15.3 atlas.py C:\firmware --find G33
+uv run --python 3.15.3 atlas.py C:\firmware --board F103 --find file_open
+uv run --python 3.15.3 atlas_test.py C:\firmware
+uv run --python 3.15.3 startup.py C:\firmware
+uv run --python 3.15.3 legacy.py C:\firmware
 ```
 
 [The index](ATLAS.md) records candidate function starts, direct calls, branch tables, literal loads and unresolved edges. The tests execute the stock command selectors before the case bodies. [Startup reconstruction](MEMORY.md) runs only the static data initialization. The [legacy lookup model](LEGACY.md) is a separate implementation checked against stock ARM results. These steps do not need Ghidra.
@@ -19,7 +19,7 @@ uv run --python 3.13 legacy.py C:\firmware
 Use [Ghidra 12.0.4](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.0.4_build) with a JDK. The tested host used Windows x64, Java 21 and Python 3.13. Supply the extracted Ghidra directory that contains `support/analyzeHeadless.bat`. Omit `--board` to process both images.
 
 ```powershell
-uv run --python 3.13 decompile.py C:\firmware C:\tools\ghidra_12.0.4_PUBLIC --board F103
+uv run --python 3.15.3 decompile.py C:\firmware C:\tools\ghidra_12.0.4_PUBLIC --board F103
 ```
 
 [decompile.py](../decompile.py) checks the selected stock image, regenerates the index and reconstructs initial RAM. Every run creates a separate local project under `build/ghidra/`. It leaves earlier project edits intact. [Q5Seed.java](../ghidra/Q5Seed.java) loads the initial RAM, marks the unresolved F103 prefix as data, and separates command case labels from function entries. [Q5Export.java](../ghidra/Q5Export.java) exports one listing with an index. The driver checks that each row points to the correct address and line.
@@ -35,7 +35,7 @@ uv run --python 3.13 decompile.py C:\firmware C:\tools\ghidra_12.0.4_PUBLIC --bo
 | `memory.json`, `static.ram` | Check initialized ranges. Unwritten alignment gaps use the test fill value. |
 | `headless.log` | Inspect warnings, analysis results and script failures. |
 
-The local 12.0.4 analysis produced 924 F103 function listings and 1,571 F407 listings. Ghidra matched all 910 F103 and 1,553 F407 candidate starts in the independent index. The analysis identified 14 and 18 additional starts respectively. The [tracker](../README.md#reconstruction-progress) lists the current names and verified rewrites.
+The first local 12.0.4 analysis produced 924 F103 function listings and 1,571 F407 listings. Ghidra matched the initial 910 F103 and 1,553 F407 candidate starts. It found 14 and 18 additional starts respectively. See the [index comparison](ATLAS.md#scope-and-evidence) for later changes and the [tracker](../README.md#reconstruction-progress) for the current names and verified rewrites.
 
 An earlier run with named functions first missed 23 requested F103 starts and 42 F407 starts. [decompile.py](../decompile.py) now visits likely tail call targets before the caller. For example, the F103 branch at `0x19348` leads to a separate register save at `0x19958`. The new export keeps all prior starts. This order gives a separate listing for each candidate. It cannot prove the true function boundaries. A tool can mistake data for code, split a routine or miss an indirect call. Review the instructions and callers before using a recovered type, argument or control path.
 
@@ -69,6 +69,6 @@ The G33 dispatch has separate branches for listing, reset, point edits and surve
 3. Keep the coordinate calculation and its inverse in [community.h](../community.h). Verify each point with an independent reference. The current frame and seven-bit storage limit the grid to 100 samples.
 4. For a new call site, identify argument registers, displaced instructions, other incoming branches, literals, alignment and the return address. Add a named Thumb adapter in [hooks.S](../hooks.S). Give each replacement a specific slot and a size limit in the layout. Use the actual target ABI. A slot in F103 conveys no information about F407.
 5. [mesh_build.py](../mesh_build.py) retains an old F103 reference convention. For physical offsets at or above `0x19000`, convert to reference offsets by subtracting the negative delta once. The linker converts back. Use physical offsets in the index, documentation, flash checks and Ghidra. New entries in `FILE_API` currently precede this threshold.
-6. Run `uv run --python 3.13 preflight.py C:\firmware`. Check the occupied ranges and exported symbols in `build/community/verified.json`. This run also checks the previous patch hashes. See [the verification report](VERIFICATION.md) for the optional independent emulator, print replay and remaining hardware tests.
+6. Run `uv run --python 3.15.3 preflight.py C:\firmware`. Check the occupied ranges and exported symbols in `build/community/verified.json`. This run also checks the previous patch hashes. See [the verification report](VERIFICATION.md) for the optional independent emulator, print replay and remaining hardware tests.
 
 Do not run simultaneous builds from the same directory. The historical builders share object files and a linker script. Keep the source and tests in Git. Review source provenance and choose distribution terms before a public release.
