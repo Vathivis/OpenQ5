@@ -237,3 +237,15 @@ The [number reader](../src/f103/numeric_decimal.c) handles decimal and hexadecim
 ## LCD setup and fonts
 
 The [LCD tests](../reconstruction/lcd_setup_test.py) check eight recognized controller IDs and the fallback. They compare the bus transactions for probing, reset, orientation and startup. These tests cannot check timing on a physical screen. The [fixed](../reconstruction/display_fixed_test.py) and [proportional](../reconstruction/display_proportional_test.py) font tests use synthetic glyphs. They check cursor updates, clipping, flash reads and pixel writes. An invalid external character clears 32 bytes at the address in R7. The C entry takes that address as its second parameter. Direct tests supply a scratch buffer. The command replay keeps the original callback.
+
+## Heater control
+
+The [heater loop](../src/f103/thermal_control.c) samples each channel and refreshes the watchdog. It keeps a four-sample history for the controller. A channel under tuning skips normal power control. The temperature bounds and the checks for loss of thermal contact share an error counter. The direct tests cover its transition from ten errors to a latched fault, a good sample, elapsed time across counter wrap, notifications and shutdown.
+
+The [feedback test](../reconstruction/thermal_control_test.py) sends synthetic readings through the filter and sensor conversion. It compares both controllers and continues through 512 PWM service calls after the fault. The emulator supplies the register banks. This test checks software behavior only.
+
+## Arithmetic and output
+
+The [single-precision tests](../reconstruction/thermal_runtime_test.py) check division, equality and both comparison orders. A biased exponent of 254 can produce infinity in the original division routine. The [double-precision tests](../reconstruction/numeric_convert.py) include every exponent and check the integer quotient and remainder. The C interfaces return flags as data. The C division helper stores the remainder through a pointer. These interfaces are excluded from stock command redirects. The optional `--arithmetic-limits` checks also cover single-precision addition, subtraction, division and comparisons.
+
+The [output tests](../reconstruction/format_output.py) compare the writer callback, byte count, padding and integer formatting. The [digit layout tests](../reconstruction/format_digits.py) cover fixed and exponential notation and decimal and hexadecimal exponents. The [text bindings](../src/f103/display_text_bindings.h) map the known method tables to C callbacks. The display tests use synthetic fonts and compare the output through the LCD bus.

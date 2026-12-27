@@ -23,9 +23,11 @@ typedef struct {
 	unsigned (*size)(const uint8_t *);
 } Encoding;
 
+#include "display_text_bindings.h"
+
 typedef void (*Observer)(unsigned);
 #define FONT (*(const Font *volatile *)(Q5_DRAW + 0x18))
-#define ENCODING (*(const Encoding *volatile *)(Q5_DRAW + 0x1c))
+#define ENCODING display_encoding(Q5_U32(Q5_DRAW + 0x1c))
 #define ORIGIN Q5_U16(Q5_DRAW + 0x20)
 #define X Q5_U16(Q5_DRAW + 0x22)
 #define Y Q5_U16(Q5_DRAW + 0x24)
@@ -40,7 +42,7 @@ int q5_text_position(int x, int y) {
 }
 
 static void glyph(unsigned code) {
-	FONT->draw(code);
+	display_glyph(FONT->draw, code);
 	Observer observe = *(Observer volatile *)0x2000ce48;
 	if (observe)
 		observe(code);
@@ -69,7 +71,7 @@ int q5_text_spacing(void) {
 }
 
 int q5_character_width(unsigned code) {
-	return FONT->width(code);
+	return display_width(FONT->width, code);
 }
 
 unsigned q5_next_character(const uint8_t **cursor) {
@@ -89,7 +91,7 @@ unsigned q5_text_bytes(const uint8_t *text, unsigned count) {
 int q5_line_length(const uint8_t *text, int limit) {
 	if (!text)
 		return 0;
-	const LineOps *line = FONT->line;
+	const LineOps *line = display_lines(FONT->line);
 	if (line)
 		return line->length(text, limit);
 	int length = 0;
@@ -105,7 +107,7 @@ int q5_line_length(const uint8_t *text, int limit) {
 int q5_line_width(const uint8_t *text, int count) {
 	if (!text)
 		return 0;
-	const LineOps *line = FONT->line;
+	const LineOps *line = display_lines(FONT->line);
 	if (line)
 		return line->width(text, count);
 	int width = 0;
@@ -122,7 +124,7 @@ static void draw_run(const uint8_t *text, int count, const int16_t *bounds) {
 	const int16_t *clip = (const int16_t *)Q5_U32(Q5_DRAW + 0x10);
 	if (clip && !q5_rect_overlaps(clip, bounds))
 		return;
-	const LineOps *line = FONT->line;
+	const LineOps *line = display_lines(FONT->line);
 	if (line) {
 		line->draw(text, count);
 		return;

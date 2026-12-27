@@ -52,8 +52,12 @@ def attach(c, sections, entries, imports, offsets):
 	# The controller fixture supplies the EEPROM, UART and probe switch.
 	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops"}
 	# C takes explicit parameters for the original r6 bitmap bias and r7 glyph buffer.
-	# Double equality reports Z in stock. The survey fixture completes relative moves.
-	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_double_equal", "q5_relative_move"}
+	# Original comparisons return flags. Unsigned division leaves the remainder
+	# in R2:R3. The formatter takes a callback in its own executable.
+	# The survey fixture completes relative moves.
+	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_relative_move",
+		"q5_double_equal", "q5_double_compare", "q5_double_reverse_compare", "q5_uint64_divmod",
+		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags", "q5_format_send"}
 	for name in sorted(entries.keys() - external - PARTIAL.keys() - special):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)

@@ -3,7 +3,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x096b8,0x080106b8,resume_position,rewritten,src/f103/sd_position.c,1456,passed,yes,,
 0x0977c,0x0801077c,resume_reopen,rewritten,src/f103/sd_reopen.c,258,passed,yes,,0x254cc 0x26952
 0x0994c,0x0801094c,resume_print,rewritten,src/f103/sd_scan.c,1161,passed,yes,,0x27924
-0x09a2c,0x08010a2c,,candidate,,,,,,0x22efc 0x29d04
+0x09a2c,0x08010a2c,,candidate,,,,,,
 0x09b24,0x08010b24,,candidate,,,,,,
 0x09b94,0x08010b94,fat_check_lock,rewritten,src/f103/sd_fat.c,75,passed,yes,,
 0x09c02,0x08010c02,fat_take_lock,rewritten,src/f103/sd_fat.c,82,passed,yes,,
@@ -32,7 +32,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x0efe4,0x08015fe4,init_adc_history,rewritten,src/f103/thermal_adc.c,30,passed,yes,,
 0x0f04e,0x0801604e,,candidate,,,,,,
 0x0f050,0x08016050,stepper_timer,named,,,,,,0x188d0 0x209b0 0x21528 0x22608 0x22614
-0x0f0cc,0x080160cc,pwm_and_adc,rewritten,src/f103/thermal_pwm.c,1657,passed,yes,,
+0x0f0cc,0x080160cc,pwm_and_adc,rewritten,src/f103/thermal_pwm.c,2297,passed,yes,,
 0x0f344,0x08016344,pin_mode,rewritten,src/f103/gpio.c,644,passed,yes,,
 0x0f3c2,0x080163c2,pin_write,rewritten,src/f103/gpio.c,276,passed,yes,,
 0x0f3e2,0x080163e2,pin_read,rewritten,src/f103/gpio.c,276,passed,yes,,
@@ -42,20 +42,20 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x0fcd0,0x08016cd0,nv_send_byte,rewritten,src/f103/nv.c,256,passed,yes,,
 0x0fd88,0x08016d88,nv_receive_byte,rewritten,src/f103/nv.c,513,passed,yes,,
 0x0fea4,0x08016ea4,,candidate,,,,,,0x23a94
-0x10354,0x08017354,,candidate,,,,,,0x113cc 0x12acc 0x16b18 0x18c68 0x2264c 0x2283e 0x24e90 0x26952 0x26ed0 0x27924 0x2c1e8 0x2ce28 0x2d13c 0x2d1b4 0x2d6f0 0x2dd78 0x2e1ae 0x2e5e4 0x2eadc 0x2ed10
-0x107b0,0x080177b0,periodic_service,named,,,,,,0x18c68 0x2283e 0x2c1e8 0x2dd78 0x2ed10
-0x10860,0x08017860,wait_motion,named,,,,,,0x18c68 0x2283e 0x26ed0 0x27924 0x2c1e8 0x2dd78 0x2ed10
-0x10b8e,0x08017b8e,report_position,rewritten,src/f103/travel.c,48,passed,yes,20,0x1abc8
+0x10354,0x08017354,,candidate,,,,,,0x113cc 0x12acc 0x16b18 0x18c68 0x2264c 0x2283e 0x24e90 0x26952 0x26ed0 0x27924 0x2c1e8 0x2ce28 0x2d13c 0x2d1b4 0x2d6f0 0x2dd78 0x2e1ae 0x2e5e4
+0x107b0,0x080177b0,periodic_service,named,,,,,,0x18c68 0x2283e 0x2c1e8 0x2dd78
+0x10860,0x08017860,wait_motion,named,,,,,,0x18c68 0x2283e 0x26ed0 0x27924 0x2c1e8 0x2dd78
+0x10b8e,0x08017b8e,report_position,rewritten,src/f103/travel.c,48,passed,yes,20,
 0x10cf8,0x08017cf8,report_temperature,rewritten,src/f103/thermal_report.c,288,passed,yes,,0x2ab90
-0x10eac,0x08017eac,set_speed,rewritten,src/f103/extruder.c,56,passed,yes,,0x31440
-0x10f14,0x08017f14,set_flow,rewritten,src/f103/extruder.c,84,passed,yes,,0x31440 0x3153c
+0x10eac,0x08017eac,set_speed,rewritten,src/f103/extruder.c,56,passed,yes,,
+0x10f14,0x08017f14,set_flow,rewritten,src/f103/extruder.c,84,passed,yes,,
 0x10f9c,0x08017f9c,,candidate,,,,,,
-0x10ffc,0x08017ffc,report_print_usage,rewritten,src/f103/thermal_usage.c,256,passed,yes,,0x29d04
+0x10ffc,0x08017ffc,report_print_usage,rewritten,src/f103/thermal_usage.c,256,passed,yes,,
 0x110ec,0x080180ec,,candidate,,,,,,
-0x110ee,0x080180ee,,candidate,,,,,,0x15ea4 0x20634 0x22efc 0x3153c 0x318b8 0x31b32 0x31b64
-0x113cc,0x080183cc,dispatch_g,named,,,,,,0x09678 0x110ee 0x15a60 0x15ea4 0x16f7c 0x17484 0x17e88 0x18c68 0x1973e 0x1abc8 0x1ac90 0x1d3c0 0x1eaa0 0x2283e 0x22efc 0x24e64 0x26ed0 0x27924 0x29b28 0x29ba8 0x29d04 0x2ab90 0x2c1e8 0x2dd78 0x2eadc 0x2ed10 0x30e88 0x31440 0x3153c 0x33904 0x33e58 0x33f74 0x3404a 0x34120
-0x12acc,0x08019acc,dispatch_m,named,,,,,,0x159a8 0x16b18 0x16c04 0x16cf8 0x18c4e 0x18c50 0x18c68 0x18c8c 0x1abc8 0x22618 0x2283e 0x22efc 0x23a94 0x26952 0x26ed0 0x27924 0x29b28 0x29ba8 0x29d04 0x2ab90 0x2c1e8 0x2dd78 0x2e1ae 0x2e5ca 0x2e5da 0x2e5e4 0x2eadc 0x2ed10 0x2f66c 0x30734 0x31440 0x3153c 0x34534 0x367fc 0x38464
-0x14a30,0x0801ba30,dispatch_command,named,,,,,,0x113cc 0x12acc 0x18c68 0x2283e 0x26ed0 0x27924 0x2c1e8 0x2dd78 0x2ed10
+0x110ee,0x080180ee,,candidate,,,,,,0x15ea4 0x20634 0x318b8 0x31b32 0x31b64
+0x113cc,0x080183cc,dispatch_g,named,,,,,,0x09678 0x110ee 0x15a60 0x15ea4 0x16f7c 0x17484 0x17e88 0x18c68 0x1973e 0x1ac90 0x1d3c0 0x1eaa0 0x2283e 0x26ed0 0x27924 0x29b28 0x29ba8 0x2ab90 0x2c1e8 0x2dd78 0x30e88 0x33904 0x33e58 0x33f74 0x3404a 0x34120
+0x12acc,0x08019acc,dispatch_m,named,,,,,,0x159a8 0x16b18 0x16c04 0x16cf8 0x18c4e 0x18c50 0x18c68 0x18c8c 0x22618 0x2283e 0x23a94 0x26952 0x26ed0 0x27924 0x29b28 0x29ba8 0x2ab90 0x2c1e8 0x2dd78 0x2e1ae 0x2e5ca 0x2e5da 0x2e5e4 0x2f66c 0x30734 0x34534 0x367fc
+0x14a30,0x0801ba30,dispatch_command,named,,,,,,0x113cc 0x12acc 0x18c68 0x2283e 0x26ed0 0x27924 0x2c1e8 0x2dd78
 0x14b60,0x0801bb60,,candidate,,,,,,0x0f04e
 0x14c3c,0x0801bc3c,sample_endstops,rewritten,src/f103/limits.c,1014,passed,yes,,
 0x14d28,0x0801bd28,report_endstops,rewritten,src/f103/limits.c,132,passed,yes,2,0x2ab90
@@ -66,71 +66,72 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x15012,0x0801c012,toggle_debug_info,rewritten,src/f103/limits.c,16,passed,yes,,
 0x1503e,0x0801c03e,toggle_debug_errors,rewritten,src/f103/limits.c,16,passed,yes,,
 0x1506a,0x0801c06a,toggle_debug_dry_run,rewritten,src/f103/limits.c,16,passed,yes,,
-0x150a4,0x0801c0a4,position_allowed,rewritten,src/f103/travel.c,840,passed,yes,,0x1abc8 0x22efc 0x29d04 0x384bc
+0x150a4,0x0801c0a4,position_allowed,rewritten,src/f103/travel.c,840,passed,yes,,
 0x15256,0x0801c256,set_fan_duty,rewritten,src/f103/limits.c,56,passed,yes,,
 0x152a6,0x0801c2a6,report_printer_mode,rewritten,src/f103/limits.c,10,passed,yes,2,
-0x152f0,0x0801c2f0,update_kinematics,rewritten,src/f103/kinematics.c,260,passed,yes,2,0x1abc8 0x29d04 0x31440 0x3153c
+0x152f0,0x0801c2f0,update_kinematics,rewritten,src/f103/kinematics.c,260,passed,yes,2,
 0x159a8,0x0801c9a8,stop_machine,named,,,,,,0x30114
-0x15a60,0x0801ca60,,candidate,,,,,,0x1abc8 0x1d3c0 0x1eaa0 0x22efc 0x2eadc
-0x15c0c,0x0801cc0c,move_to_real,rewritten,src/f103/travel.c,548,passed,yes,,0x1abc8 0x1d3c0 0x1eaa0 0x29d04 0x2eadc 0x3153c
+0x15a60,0x0801ca60,,candidate,,,,,,0x1d3c0 0x1eaa0
+0x15c0c,0x0801cc0c,move_to_real,rewritten,src/f103/travel.c,548,passed,yes,,0x1d3c0 0x1eaa0
 0x15d7e,0x0801cd7e,set_g92_offsets,rewritten,src/f103/position.c,120,passed,yes,8,
-0x15d94,0x0801cd94,update_current_position,rewritten,src/f103/position.c,120,passed,yes,116,0x1abc8 0x22efc
-0x15ea4,0x0801cea4,linear_move,named,,,,,,0x1abc8 0x22efc 0x29d04 0x30e88 0x3153c 0x38464 0x384bc
-0x16488,0x0801d488,,candidate,,,,,,0x0efc4 0x110ec 0x1704c 0x1abc8 0x1d3c0 0x1eaa0 0x22efc 0x2eadc 0x2f858
+0x15d94,0x0801cd94,update_current_position,rewritten,src/f103/position.c,120,passed,yes,116,
+0x15ea4,0x0801cea4,linear_move,named,,,,,,0x30e88
+0x16488,0x0801d488,,candidate,,,,,,0x0efc4 0x110ec 0x1704c 0x1d3c0 0x1eaa0 0x2f858
 0x16b18,0x0801db18,idle_service,named,,,,,,0x107b0 0x30114
-0x16c04,0x0801dc04,,candidate,,,,,,0x10860 0x1abc8 0x22efc
-0x16cf8,0x0801dcf8,,candidate,,,,,,0x1abc8 0x1d3c0 0x1eaa0 0x22efc 0x29d04 0x2eadc 0x3153c
-0x16f7c,0x0801df7c,,candidate,,,,,,0x1abc8 0x1ac90
-0x1704c,0x0801e04c,,candidate,,,,,,0x1abc8 0x1ac90 0x22efc 0x29d04 0x31440
-0x17484,0x0801e484,home_axes,named,,,,,,0x1704c 0x1abc8 0x1d3c0 0x1eaa0 0x22efc 0x2eadc
-0x176f4,0x0801e6f4,,candidate,,,,,,0x10860 0x1ac90 0x29d04 0x31440
-0x17960,0x0801e960,,candidate,,,,,,0x1ac90 0x29d04 0x31440
-0x17bcc,0x0801ebcc,,candidate,,,,,,0x1abc8 0x1ac90 0x22efc 0x29d04 0x31440
-0x17e88,0x0801ee88,,candidate,,,,,,0x10860 0x1704c 0x176f4 0x17960 0x17bcc 0x1abc8 0x1d3c0 0x1eaa0 0x22efc 0x29d04 0x2eadc 0x3153c
+0x16c04,0x0801dc04,,candidate,,,,,,0x10860
+0x16cf8,0x0801dcf8,,candidate,,,,,,0x1d3c0 0x1eaa0
+0x16f7c,0x0801df7c,,candidate,,,,,,0x1ac90
+0x1704c,0x0801e04c,,candidate,,,,,,0x1ac90
+0x17484,0x0801e484,home_axes,named,,,,,,0x1704c 0x1d3c0 0x1eaa0
+0x176f4,0x0801e6f4,,candidate,,,,,,0x10860 0x1ac90
+0x17960,0x0801e960,,candidate,,,,,,0x1ac90
+0x17bcc,0x0801ebcc,,candidate,,,,,,0x1ac90
+0x17e88,0x0801ee88,,candidate,,,,,,0x10860 0x1704c 0x176f4 0x17960 0x17bcc 0x1d3c0 0x1eaa0
 0x188d0,0x0801f8d0,,candidate,,,,,,
 0x18c4e,0x0801fc4e,,candidate,,,,,,
 0x18c50,0x0801fc50,,candidate,,,,,,
 0x18c68,0x0801fc68,,candidate,,,,,,
-0x18c8c,0x0801fc8c,,candidate,,,,,,0x1abc8 0x2ab90
+0x18c8c,0x0801fc8c,,candidate,,,,,,0x2ab90
 0x19344,0x08020344,,candidate,,,,,,0x19958
-0x19350,0x08020350,,candidate,,,,,,0x10860 0x1abc8 0x1ac90 0x1d3c0 0x1eaa0 0x2eadc
-0x194a0,0x080204a0,,candidate,,,,,,0x10860 0x1abc8 0x1ac90 0x1d3c0 0x1eaa0 0x2eadc
-0x195fc,0x080205fc,,candidate,,,,,,0x1abc8 0x22efc 0x31440
+0x19350,0x08020350,,candidate,,,,,,0x10860 0x1ac90 0x1d3c0 0x1eaa0
+0x194a0,0x080204a0,,candidate,,,,,,0x10860 0x1ac90 0x1d3c0 0x1eaa0
+0x195fc,0x080205fc,,candidate,,,,,,
 0x1973e,0x0802073e,survey_entry,named,,,,,,0x19cd4
 0x19768,0x08020768,correction_enable,rewritten,src/f103/correction.c,20,passed,yes,4,
-0x197ca,0x080207ca,correction_disable,rewritten,src/f103/correction.c,20,passed,yes,4,0x1abc8 0x22efc
+0x197ca,0x080207ca,correction_disable,rewritten,src/f103/correction.c,20,passed,yes,4,
 0x198e6,0x080208e6,correction_report,rewritten,src/f103/correction.c,40,passed,yes,,
 0x198fa,0x080208fa,mesh_reset,rewritten,src/f103/settings.c,2,passed,yes,2,
-0x19958,0x08020958,,candidate,,,,,,0x10860 0x1abc8 0x1d3c0 0x1eaa0 0x29d04 0x2eadc
-0x19cd4,0x08020cd4,survey,named,,,,,,0x1abc8 0x1d3c0 0x1eaa0 0x22efc 0x29d04 0x2ab90 0x2eadc 0x33f74 0x3404a 0x34120
-0x1a534,0x08021534,z_correction,rewritten,src/f103/correction.c,1872,passed,yes,2094,0x31440
-0x1a6a4,0x080216a4,mesh_edit,rewritten,src/f103/correction.c,144,passed,yes,2,0x1abc8 0x22efc 0x31440
+0x19958,0x08020958,,candidate,,,,,,0x10860 0x1d3c0 0x1eaa0
+0x19cd4,0x08020cd4,survey,named,,,,,,0x1d3c0 0x1eaa0 0x2ab90 0x33f74 0x3404a 0x34120
+0x1a534,0x08021534,z_correction,rewritten,src/f103/correction.c,1872,passed,yes,2094,
+0x1a6a4,0x080216a4,mesh_edit,rewritten,src/f103/correction.c,144,passed,yes,2,
 0x1a7f0,0x080217f0,mesh_list,rewritten,src/f103/correction.c,4,passed,yes,6,
 0x1aaf0,0x08021af0,float_multiply,rewritten,src/f103/numbers.c,656,passed,yes,73440,
-0x1abc8,0x08021bc8,,candidate,,,,,,
+0x1abc8,0x08021bc8,float_add,rewritten,src/f103/single.c,3492,passed,yes,3812,
 0x1ac4c,0x08021c4c,float_to_int,rewritten,src/f103/numbers.c,330,passed,yes,4554,
-0x1ac90,0x08021c90,probe_move,named,,,,,,0x107b0 0x10860 0x1abc8 0x1d3c0 0x1de6c 0x22608 0x22614 0x22efc 0x24e64 0x27924 0x29d04 0x31440 0x3153c 0x38464 0x384bc
-0x1c8a8,0x080238a8,relative_move,rewritten,src/f103/travel.c,32,passed,yes,,0x10860 0x1abc8 0x29d04 0x3153c
-0x1ca24,0x08023a24,,candidate,,,,,,0x107b0 0x1abc8 0x1de6c 0x22608 0x22614 0x22efc 0x24e64 0x27924 0x29d04 0x31440 0x3153c
-0x1d3c0,0x080243c0,survey_move,named,,,,,,0x107b0 0x1abc8 0x1ca24 0x1de6c 0x22608 0x22614 0x22efc 0x24e64 0x27924 0x29d04 0x31440 0x3153c
-0x1de6c,0x08024e6c,,candidate,,,,,,0x1abc8 0x22608 0x22614 0x22efc 0x29d04 0x2eadc 0x31440 0x3153c 0x38464 0x389d0 0x38a18 0x38b08
-0x1e4b0,0x080254b0,plan_ramps,rewritten,src/f103/kinematics.c,802,passed,yes,612,0x38a18
-0x1e580,0x08025580,delta_towers,rewritten,src/f103/kinematics.c,2460,passed,yes,2,0x22efc 0x29d04 0x38464 0x384bc
-0x1eaa0,0x08025aa0,delta_queue,named,,,,,,0x107b0 0x1abc8 0x1de6c 0x22608 0x22614 0x22efc 0x24e64 0x27924 0x29d04 0x31440 0x3153c 0x38464 0x384bc
-0x20634,0x08027634,,candidate,,,,,,0x107b0 0x1abc8 0x22efc 0x27924 0x29d04 0x31440 0x3153c 0x38b0c 0x38bd8
+0x1ac90,0x08021c90,probe_move,named,,,,,,0x107b0 0x10860 0x1d3c0 0x1de6c 0x22608 0x22614 0x27924
+0x1c8a8,0x080238a8,relative_move,rewritten,src/f103/travel.c,32,passed,yes,,0x10860
+0x1ca24,0x08023a24,,candidate,,,,,,0x107b0 0x1de6c 0x22608 0x22614 0x27924
+0x1d3c0,0x080243c0,survey_move,named,,,,,,0x107b0 0x1ca24 0x1de6c 0x22608 0x22614 0x27924
+0x1de6c,0x08024e6c,,candidate,,,,,,0x22608 0x22614 0x389d0 0x38b08
+0x1e4b0,0x080254b0,plan_ramps,rewritten,src/f103/kinematics.c,802,passed,yes,612,
+0x1e580,0x08025580,delta_towers,rewritten,src/f103/kinematics.c,2460,passed,yes,2,
+0x1eaa0,0x08025aa0,delta_queue,named,,,,,,0x107b0 0x1de6c 0x22608 0x22614 0x27924
+0x20634,0x08027634,,candidate,,,,,,0x107b0 0x27924 0x38b0c 0x38bd8
 0x209b0,0x080279b0,step_delta_queue,named,,,,,,0x188d0 0x2ffe4 0x30024 0x30066 0x300de 0x38e14 0x38e18
 0x21528,0x08028528,step_linear_queue,named,,,,,,0x188d0 0x2ffe4 0x30024 0x30066 0x300de 0x38e14
 0x2235c,0x0802935c,float_to_double,rewritten,src/f103/numbers.c,188,passed,yes,48251,
 0x223cc,0x080293cc,double_multiply,rewritten,src/f103/numeric_arithmetic.c,4625,passed,yes,34356,
+0x2256e,0x0802956e,format_put,rewritten,src/f103/format_output.c,259,passed,yes,,
 0x22578,0x08029578,double_to_float,rewritten,src/f103/numbers.c,245,passed,yes,646,
 0x22608,0x08029608,,candidate,,,,,,
 0x22614,0x08029614,,candidate,,,,,,
 0x22618,0x08029618,,candidate,,,,,,
 0x2264c,0x0802964c,,candidate,,,,,,
 0x2283e,0x0802983e,,candidate,,,,,,
-0x22876,0x08029876,main,named,,,,,,0x09b24 0x0fea4 0x10354 0x16488 0x23b0c 0x24e64 0x254cc 0x2a518 0x2c730 0x2ca06 0x2dfb4 0x3f30a 0x4247e
-0x22c9c,0x08029c9c,systick_service,named,,,,,,0x24e64 0x389d4
-0x22efc,0x08029efc,,candidate,,,,,,
+0x22876,0x08029876,main,named,,,,,,0x09b24 0x0fea4 0x10354 0x16488 0x23b0c 0x254cc 0x2a518 0x2c730 0x2ca06 0x2dfb4 0x3f30a 0x4247e
+0x22c9c,0x08029c9c,systick_service,named,,,,,,0x389d4
+0x22efc,0x08029efc,float_subtract,rewritten,src/f103/single.c,3492,passed,yes,30404,
 0x22fe4,0x08029fe4,string_length,rewritten,src/f103/report.c,32,passed,yes,,
 0x2301c,0x0802a01c,config_line,rewritten,src/f103/report.c,9,passed,yes,,0x2ab90
 0x230ae,0x0802a0ae,config_int_line,rewritten,src/f103/report.c,18,passed,yes,,0x2ab90
@@ -151,10 +152,10 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2378c,0x0802a78c,print_int,rewritten,src/f103/report.c,18,passed,yes,,0x2ab90
 0x237b4,0x0802a7b4,print_uint,rewritten,src/f103/report.c,18,passed,yes,,0x2ab90
 0x23814,0x0802a814,report_array,rewritten,src/f103/report.c,8,passed,yes,2,0x2ab90
-0x238d0,0x0802a8d0,print_float,rewritten,src/f103/report.c,170,passed,yes,,0x1abc8 0x22efc 0x2ab90 0x31440 0x3153c
+0x238d0,0x0802a8d0,print_float,rewritten,src/f103/report.c,170,passed,yes,,0x2ab90
 0x23a66,0x0802aa66,string_append,rewritten,src/f103/report.c,32,passed,yes,,
 0x23a84,0x0802aa84,watchdog_reload,rewritten,src/f103/interrupts.c,2,passed,yes,,
-0x23a94,0x0802aa94,,candidate,,,,,,0x42b9c
+0x23a94,0x0802aa94,,candidate,,,,,,
 0x23ac0,0x0802aac0,clear_bytes,rewritten,src/f103/runtime.c,44,passed,yes,,
 0x23ac8,0x0802aac8,string_copy,rewritten,src/f103/report.c,32,passed,yes,,
 0x23b0c,0x0802ab0c,,candidate,,,,,,
@@ -168,9 +169,9 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x24c80,0x0802bc80,parse_double_checked,rewritten,src/f103/numeric_decimal.c,889,passed,yes,,
 0x24dc8,0x0802bdc8,parse_double,rewritten,src/f103/numeric_decimal.c,889,passed,yes,,
 0x24dcc,0x0802bdcc,,candidate,,,,,,
-0x24e38,0x0802be38,double_to_int,rewritten,src/f103/numbers.c,184,passed,yes,61520,0x24e70
-0x24e64,0x0802be64,,candidate,,,,,,0x24e70
-0x24e70,0x0802be70,,candidate,,,,,,
+0x24e38,0x0802be38,double_to_int,rewritten,src/f103/numbers.c,184,passed,yes,61520,
+0x24e64,0x0802be64,double_to_uint,rewritten,src/f103/numeric_convert.c,726,passed,yes,612,
+0x24e70,0x0802be70,scaled_to_uint,rewritten,src/f103/numeric_convert.c,4096,passed,yes,,
 0x24e90,0x0802be90,format,named,,,,,,0x43684
 0x24ec4,0x0802bec4,int_to_float,rewritten,src/f103/numbers.c,188,passed,yes,48498,0x24edc
 0x24ed8,0x0802bed8,uint_to_float,rewritten,src/f103/numbers.c,188,passed,yes,2286,0x24edc
@@ -179,14 +180,14 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x24f18,0x0802bf18,copy_aligned,rewritten,src/f103/runtime.c,44,passed,yes,,
 0x24f70,0x0802bf70,clear_backward,rewritten,src/f103/runtime.c,168,passed,yes,,
 0x24f78,0x0802bf78,,candidate,,,,,,0x48260 0x48abe
-0x250a0,0x0802c0a0,,candidate,,,,,,0x1abc8 0x22efc 0x24e90 0x29d04 0x2eadc
+0x250a0,0x0802c0a0,,candidate,,,,,,0x24e90
 0x25242,0x0802c242,,candidate,,,,,,0x24e90
 0x252a8,0x0802c2a8,,candidate,,,,,,0x24e90
 0x2534e,0x0802c34e,,candidate,,,,,,
 0x253a6,0x0802c3a6,,candidate,,,,,,0x24e90 0x49b88 0x49cfc
 0x254cc,0x0802c4cc,menu_01,named,,,,,,0x24e90 0x250a0 0x49b88 0x49cfc
 0x25808,0x0802c808,menu_close_01,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x25960,0x0802c960,dialog_event,partial,src/f103/display_actions.c,812,partial,yes,,0x254cc 0x26952 0x2e1ae 0x2e5ca 0x2e5da 0x2eadc
+0x25960,0x0802c960,dialog_event,partial,src/f103/display_actions.c,812,partial,yes,,0x254cc 0x26952 0x2e1ae 0x2e5ca 0x2e5da
 0x25cc8,0x0802ccc8,dialog_screen,rewritten,src/f103/display_dialog.c,119,passed,yes,,0x24dcc 0x24e90
 0x263c0,0x0802d3c0,,candidate,,,,,,0x24e90 0x2d408
 0x26604,0x0802d604,menu_close_21,rewritten,src/f103/display_navigation.c,2,passed,yes,,
@@ -201,11 +202,11 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x26fd4,0x0802dfd4,ascii_command,rewritten,src/f103/command_input.c,1735,passed,yes,138,0x14a30 0x16b18
 0x27924,0x0802e924,receive_commands,named,,,,,,0x14b60 0x16b18 0x2ab90 0x2d6f0
 0x2991c,0x0803091c,print_command,rewritten,src/f103/command.c,188,passed,yes,,0x2ab90
-0x29b28,0x08030b28,fatal_stop,named,,,,,,0x10860 0x159a8 0x1abc8 0x3153c
+0x29b28,0x08030b28,fatal_stop,named,,,,,,0x10860 0x159a8
 0x29ba8,0x08030ba8,fatal_report,named,,,,,,
 0x29c9c,0x08030c9c,fill_backward,rewritten,src/f103/runtime.c,168,passed,yes,,
 0x29ca4,0x08030ca4,pattern_backward,rewritten,src/f103/runtime.c,336,passed,yes,,
-0x29d04,0x08030d04,,candidate,,,,,,
+0x29d04,0x08030d04,float_reverse_flags,rewritten,src/f103/single_runtime.c,1406,passed,yes,,
 0x29d28,0x08030d28,disk_initialize,rewritten,src/f103/sd_disk.c,20,passed,yes,,
 0x29d48,0x08030d48,disk_status,rewritten,src/f103/sd_disk.c,20,passed,yes,,
 0x29d56,0x08030d56,disk_read,rewritten,src/f103/sd_disk.c,48,passed,yes,,
@@ -272,7 +273,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2cd8c,0x08033d8c,,candidate,,,,,,
 0x2cdc0,0x08033dc0,queue_home_and_zero,rewritten,src/f103/display_actions.c,25,passed,yes,,
 0x2cdf4,0x08033df4,queue_home,rewritten,src/f103/display_actions.c,25,passed,yes,,
-0x2ce28,0x08033e28,g333_service,named,,,,,,0x22efc 0x24e90 0x3153c
+0x2ce28,0x08033e28,g333_service,named,,,,,,0x24e90
 0x2d13c,0x0803413c,,candidate,,,,,,
 0x2d1b4,0x080341b4,,candidate,,,,,,0x24e90
 0x2d408,0x08034408,,candidate,,,,,,0x24e90
@@ -283,7 +284,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2db60,0x08034b60,menu_clear,rewritten,src/f103/display_navigation.c,512,passed,yes,,
 0x2dc54,0x08034c54,menu_back,rewritten,src/f103/display_navigation.c,515,passed,yes,,0x254cc 0x26952 0x2e1ae 0x4247e 0x48260 0x48abe 0x4a178 0x4b3ee 0x4be02 0x4d156 0x5192e 0x5216e 0x528d8 0x556d0 0x55e5e
 0x2dd0c,0x08034d0c,menu_defaults,rewritten,src/f103/display_titles.c,4,passed,yes,,
-0x2dd78,0x08034d78,,candidate,,,,,,0x1abc8 0x22efc 0x250a0 0x25242 0x252a8 0x2534e 0x253a6 0x263c0 0x26ca0 0x29d04 0x2e5f4 0x2e6d6 0x2e870 0x2e8e2 0x2e946 0x42a2e 0x485ee 0x48d58 0x48df0 0x49c4c 0x4a518 0x4b714 0x4b75a 0x4c2d6 0x4d3fe 0x51d02 0x52c0a 0x5518e 0x55aa8 0x56218 0x565c0
+0x2dd78,0x08034d78,,candidate,,,,,,0x250a0 0x25242 0x252a8 0x2534e 0x253a6 0x263c0 0x26ca0 0x2e5f4 0x2e6d6 0x2e870 0x2e8e2 0x2e946 0x42a2e 0x485ee 0x48d58 0x48df0 0x49c4c 0x4a518 0x4b714 0x4b75a 0x4c2d6 0x4d3fe 0x51d02 0x52c0a 0x5518e 0x55aa8 0x56218 0x565c0
 0x2dfb4,0x08034fb4,,candidate,,,,,,0x49c24
 0x2e0e0,0x080350e0,,candidate,,,,,,0x254cc 0x4b0e8 0x4b1ac 0x4b3ee
 0x2e1ae,0x080351ae,menu_03,named,,,,,,0x24e90 0x2e6d6
@@ -291,43 +292,43 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2e5da,0x080355da,print_time_start,named,,,,,,
 0x2e5e4,0x080355e4,,candidate,,,,,,
 0x2e5f4,0x080355f4,,candidate,,,,,,0x24e90
-0x2e6d6,0x080356d6,,candidate,,,,,,0x1abc8 0x22efc 0x24e90 0x29d04 0x2eadc
+0x2e6d6,0x080356d6,,candidate,,,,,,0x24e90
 0x2e870,0x08035870,,candidate,,,,,,0x24e90
 0x2e8e2,0x080358e2,,candidate,,,,,,0x24e90
 0x2e946,0x08035946,,candidate,,,,,,0x389d4
 0x2e9be,0x080359be,menu_close_03,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x2eadc,0x08035adc,,candidate,,,,,,
+0x2eadc,0x08035adc,float_equal,rewritten,src/f103/single_runtime.c,1406,passed,yes,,
 0x2eaf8,0x08035af8,touch_map,rewritten,src/f103/display_pointer.c,459,passed,yes,,
 0x2eba8,0x08035ba8,touch_calibrate,rewritten,src/f103/display_pointer.c,11,passed,yes,,
 0x2ebc4,0x08035bc4,gui_pump,rewritten,src/f103/display_navigation.c,111,passed,yes,,
 0x2ebf8,0x08035bf8,assign_adc_channels,rewritten,src/f103/thermal_channels.c,355,passed,yes,,
-0x2ed10,0x08035d10,manage_heaters,named,,,,,,0x1abc8 0x22efc 0x29d04 0x2ab90 0x30154 0x3153c 0x4f5e4
-0x2f610,0x08036610,wait_heater,rewritten,src/f103/thermal_targets.c,48,passed,yes,,0x107b0 0x22efc 0x3153c
-0x2f66c,0x0803666c,,candidate,,,,,,0x29d04
-0x2f6c8,0x080366c8,wait_hotends,rewritten,src/f103/thermal_targets.c,144,passed,yes,,0x107b0 0x22efc 0x3153c
+0x2ed10,0x08035d10,manage_heaters,rewritten,src/f103/thermal_control.c,1880,passed,yes,,0x2ab90 0x30154
+0x2f610,0x08036610,wait_heater,rewritten,src/f103/thermal_targets.c,48,passed,yes,,0x107b0
+0x2f66c,0x0803666c,,candidate,,,,,,
+0x2f6c8,0x080366c8,wait_hotends,rewritten,src/f103/thermal_targets.c,144,passed,yes,,0x107b0
 0x2f768,0x08036768,clear_heater_errors,rewritten,src/f103/thermal_channels.c,256,passed,yes,,
-0x2f7f0,0x080367f0,bed_integral_limits,rewritten,src/f103/config.c,54,passed,yes,,0x2eadc 0x31440
-0x2f858,0x08036858,,candidate,,,,,,0x2eadc 0x31440
-0x2f946,0x08036946,heater_integral_limits,rewritten,src/f103/thermal_channels.c,112,passed,yes,,0x2eadc 0x31440
-0x2f9d8,0x080369d8,select_extruder,rewritten,src/f103/extruder.c,300,passed,yes,4,0x10860 0x2eadc 0x31440
-0x2fbf4,0x08036bf4,set_hotend_target,rewritten,src/f103/thermal_targets.c,1232,passed,yes,,0x107b0 0x1abc8 0x1ac90 0x22efc 0x29d04 0x2eadc 0x31440 0x3153c
-0x2ff18,0x08036f18,set_bed_target,rewritten,src/f103/thermal_targets.c,312,passed,yes,,0x29d04 0x2eadc 0x3153c
+0x2f7f0,0x080367f0,bed_integral_limits,rewritten,src/f103/config.c,54,passed,yes,,
+0x2f858,0x08036858,,candidate,,,,,,
+0x2f946,0x08036946,heater_integral_limits,rewritten,src/f103/thermal_channels.c,112,passed,yes,,
+0x2f9d8,0x080369d8,select_extruder,rewritten,src/f103/extruder.c,300,passed,yes,4,0x10860
+0x2fbf4,0x08036bf4,set_hotend_target,rewritten,src/f103/thermal_targets.c,1232,passed,yes,,0x107b0 0x1ac90
+0x2ff18,0x08036f18,set_bed_target,rewritten,src/f103/thermal_targets.c,312,passed,yes,,
 0x2ffb4,0x08036fb4,bed_temperature,rewritten,src/f103/thermal_channels.c,100,passed,yes,,
 0x2ffe4,0x08036fe4,,candidate,,,,,,
 0x30024,0x08037024,clear_extruder_step,named,,,,,,
 0x30066,0x08037066,,candidate,,,,,,
 0x300de,0x080370de,,candidate,,,,,,
 0x30114,0x08037114,disable_extruders,named,,,,,,
-0x30154,0x08037154,read_temperature,partial,src/f103/thermal_sensor.c,3753,partial,yes,,0x1abc8 0x31440
+0x30154,0x08037154,read_temperature,partial,src/f103/thermal_sensor.c,3753,partial,yes,,
 0x3059c,0x0803759c,clear_heater_targets,rewritten,src/f103/limits.c,18,passed,yes,,
-0x30734,0x08037734,,candidate,,,,,,0x1abc8 0x22efc 0x2d6f0 0x30154 0x31440 0x3153c
+0x30734,0x08037734,,candidate,,,,,,0x2d6f0 0x30154
 0x30d94,0x08037d94,periodic_temperature_report,rewritten,src/f103/thermal_report.c,144,passed,yes,,
 0x30d9a,0x08037d9a,report_heater_error,rewritten,src/f103/thermal_report.c,436,passed,yes,,0x2ab90
-0x30e88,0x08037e88,,candidate,,,,,,0x1abc8 0x1ac90 0x22efc 0x31440 0x3153c
+0x30e88,0x08037e88,,candidate,,,,,,0x1ac90
 0x3103c,0x0803803c,init_heater_channels,rewritten,src/f103/thermal_channels.c,376,passed,yes,,
 0x31414,0x08038414,float_class,rewritten,src/f103/numbers.c,330,passed,yes,24,
-0x31440,0x08038440,,candidate,,,,,,
-0x3153c,0x0803853c,,candidate,,,,,,
+0x31440,0x08038440,float_divide,rewritten,src/f103/single_runtime.c,1539,passed,yes,8572,
+0x3153c,0x0803853c,float_compare_flags,rewritten,src/f103/single_runtime.c,1406,passed,yes,,
 0x31560,0x08038560,double_add,rewritten,src/f103/double.c,1604,passed,yes,76447,
 0x31648,0x08038648,double_subtract,rewritten,src/f103/double.c,1604,passed,yes,31854,
 0x317c8,0x080387c8,sqrt_double,rewritten,src/f103/numbers.c,184,passed,yes,15927,
@@ -335,24 +336,24 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x318ec,0x080388ec,double_divide,rewritten,src/f103/numeric_arithmetic.c,4625,passed,yes,1236,
 0x31b32,0x08038b32,,candidate,,,,,,
 0x31b64,0x08038b64,,candidate,,,,,,0x58524 0x586cc
-0x31b94,0x08038b94,probe_plane,named,,,,,,0x10860 0x15a60 0x1abc8 0x1ac90 0x22efc 0x2eadc 0x31440 0x3153c 0x34534
-0x33904,0x0803a904,g32_level,named,,,,,,0x15a60 0x17484 0x1abc8 0x1ac90 0x22efc 0x29d04 0x31440 0x3153c 0x31b94 0x3404a
+0x31b94,0x08038b94,probe_plane,named,,,,,,0x10860 0x15a60 0x1ac90 0x34534
+0x33904,0x0803a904,g32_level,named,,,,,,0x15a60 0x17484 0x1ac90 0x31b94 0x3404a
 0x33e18,0x0803ae18,set_autolevel,rewritten,src/f103/position.c,6,passed,yes,,
 0x33e58,0x0803ae58,,candidate,,,,,,0x10860 0x1ac90
-0x33f74,0x0803af74,probe_start,named,,,,,,0x15a60 0x1abc8 0x1ac90 0x22efc 0x29d04 0x3153c
-0x3404a,0x0803b04a,probe_end,named,,,,,,0x1ac90 0x22efc
-0x34120,0x0803b120,probe_measure,named,,,,,,0x10860 0x1abc8 0x1ac90 0x31440 0x33f74 0x3404a 0x34534
-0x34534,0x0803b534,probe_result,named,,,,,,0x1abc8 0x22efc 0x31440
-0x3482c,0x0803b82c,apply_rotation,rewritten,src/f103/position.c,120,passed,yes,92,0x1abc8
-0x348f0,0x0803b8f0,undo_rotation,rewritten,src/f103/position.c,120,passed,yes,30,0x1abc8
+0x33f74,0x0803af74,probe_start,named,,,,,,0x15a60 0x1ac90
+0x3404a,0x0803b04a,probe_end,named,,,,,,0x1ac90
+0x34120,0x0803b120,probe_measure,named,,,,,,0x10860 0x1ac90 0x33f74 0x3404a 0x34534
+0x34534,0x0803b534,probe_result,named,,,,,,
+0x3482c,0x0803b82c,apply_rotation,rewritten,src/f103/position.c,120,passed,yes,92,
+0x348f0,0x0803b8f0,undo_rotation,rewritten,src/f103/position.c,120,passed,yes,30,
 0x349ac,0x0803b9ac,reset_rotation,rewritten,src/f103/position.c,2,passed,yes,,
 0x34a40,0x0803ba40,m206_update,rewritten,src/f103/config.c,39,passed,yes,8,
 0x34b06,0x0803bb06,factory_reset,rewritten,src/f103/config.c,180,passed,yes,2,
 0x34d70,0x0803bd70,settings_store,rewritten,src/f103/config.c,72,passed,yes,8,
 0x356a4,0x0803c6a4,store_probe_defaults,rewritten,src/f103/config.c,15,passed,yes,2,
-0x35cf4,0x0803ccf4,settings_load,rewritten,src/f103/config.c,123,passed,yes,4,0x1abc8 0x29d04 0x3153c
+0x35cf4,0x0803ccf4,settings_load,rewritten,src/f103/config.c,123,passed,yes,4,
 0x36660,0x0803d660,settings_init,rewritten,src/f103/config.c,12,passed,yes,,
-0x366ae,0x0803d6ae,store_print_usage,rewritten,src/f103/thermal_usage.c,320,passed,yes,,0x2eadc
+0x366ae,0x0803d6ae,store_print_usage,rewritten,src/f103/thermal_usage.c,320,passed,yes,,
 0x367fc,0x0803d7fc,,candidate,,,,,,0x2ab90 0x37e38 0x37e88 0x37ef8 0x37f68 0x37fd4 0x587e4
 0x37db0,0x0803edb0,settings_checksum,rewritten,src/f103/settings.c,52,passed,yes,2,
 0x37e00,0x0803ee00,refresh_checksum,rewritten,src/f103/settings.c,52,passed,yes,,
@@ -370,24 +371,28 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x3823c,0x0803f23c,write_output,rewritten,src/f103/gpio.c,368,passed,yes,,
 0x3825a,0x0803f25a,read_input,rewritten,src/f103/gpio.c,276,passed,yes,,
 0x3827c,0x0803f27c,write_pwm,rewritten,src/f103/pwm.c,1646,passed,yes,,
-0x38464,0x0803f464,,candidate,,,,,,
-0x384bc,0x0803f4bc,,candidate,,,,,,
-0x384ec,0x0803f4ec,sine_phase,rewritten,src/f103/angles.c,2328,passed,yes,,0x38464 0x384bc
+0x38464,0x0803f464,double_compare,rewritten,src/f103/numeric_convert.c,3216,passed,yes,,
+0x384bc,0x0803f4bc,double_reverse_compare,rewritten,src/f103/numeric_convert.c,3216,passed,yes,,
+0x384ec,0x0803f4ec,sine_phase,rewritten,src/f103/angles.c,2328,passed,yes,,
 0x38918,0x0803f918,floor_double,rewritten,src/f103/numbers.c,184,passed,yes,45585,
 0x38978,0x0803f978,float_to_uint,rewritten,src/f103/numbers.c,330,passed,yes,612,
 0x3899c,0x0803f99c,floor_float,rewritten,src/f103/numbers.c,330,passed,yes,318,
 0x389d0,0x0803f9d0,,candidate,,,,,,
-0x389d4,0x0803f9d4,,candidate,,,,,,0x38a18
-0x38a18,0x0803fa18,,candidate,,,,,,
+0x389d4,0x0803f9d4,,candidate,,,,,,
+0x38a18,0x0803fa18,uint64_divmod,rewritten,src/f103/numeric_convert.c,1221,passed,yes,,
 0x38b08,0x0803fb08,,candidate,,,,,,
-0x38b0c,0x0803fb0c,,candidate,,,,,,0x31440 0x3153c 0x58974
-0x38bd8,0x0803fbd8,,candidate,,,,,,0x1abc8 0x22efc 0x29d04 0x3153c 0x58a68
+0x38b0c,0x0803fb0c,,candidate,,,,,,0x58974
+0x38bd8,0x0803fbd8,,candidate,,,,,,0x58a68
 0x38e14,0x0803fe14,,candidate,,,,,,
 0x38e18,0x0803fe18,delta_endstops,named,,,,,,
 0x393a8,0x080403a8,clear_area,named,,,,,,
 0x39404,0x08040404,display_clear,rewritten,src/f103/display_navigation.c,49,passed,yes,,
 0x39466,0x08040466,gui_init,rewritten,src/f103/display_start.c,10,passed,yes,,
-0x395a8,0x080405a8,text_encoding_default,rewritten,src/f103/display_dialog.c,1,passed,yes,,
+0x394c4,0x080404c4,utf8_decode,rewritten,src/f103/display_encoding.c,784,passed,yes,,
+0x3950c,0x0804050c,utf8_size,rewritten,src/f103/display_encoding.c,256,passed,yes,,
+0x39532,0x08040532,utf8_encoded_size,rewritten,src/f103/display_encoding.c,530,passed,yes,,
+0x3954e,0x0804054e,utf8_encode,rewritten,src/f103/display_encoding.c,530,passed,yes,,
+0x395a8,0x080405a8,text_encoding_default,rewritten,src/f103/display_dialog.c,4,passed,yes,,
 0x395c8,0x080405c8,widget_ids_init,rewritten,src/f103/display_start.c,1,passed,yes,,
 0x39604,0x08040604,widget_id,rewritten,src/f103/display_dialog.c,202,passed,yes,,
 0x39644,0x08040644,priority_group,rewritten,src/f103/interrupts.c,8,passed,yes,,
@@ -408,7 +413,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x4247e,0x0804947e,menu_30,named,,,,,,0x10860 0x10f9c 0x24e90
 0x42a2e,0x08049a2e,,candidate,,,,,,0x24e90
 0x42a7e,0x08049a7e,menu_close_30,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x42b9c,0x08049b9c,,candidate,,,,,,
+0x42b9c,0x08049b9c,string_first,rewritten,src/f103/format_output.c,1036,passed,yes,,
 0x42bb4,0x08049bb4,spi_configure,rewritten,src/f103/spi.c,45,passed,yes,,
 0x42bec,0x08049bec,spi_enable,rewritten,src/f103/spi.c,90,passed,yes,,
 0x42c00,0x08049c00,spi_dma_request,rewritten,src/f103/spi.c,90,passed,yes,,
@@ -432,11 +437,11 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x431b2,0x0804a1b2,double_decimal,rewritten,src/f103/numeric_decimal.c,2288,passed,yes,,
 0x43360,0x0804a360,hex_chunks,rewritten,src/f103/numeric_digits.c,1016,passed,yes,,
 0x43578,0x0804a578,double_scale,rewritten,src/f103/numeric_scale.c,3819,passed,yes,,
-0x43684,0x0804a684,,candidate,,,,,,0x42b9c 0x43c6c 0x43d74 0x443aa
-0x43c6c,0x0804ac6c,,candidate,,,,,,0x38a18
-0x43d74,0x0804ad74,,candidate,,,,,,0x24e64 0x38464 0x384bc 0x44160
-0x44160,0x0804b160,,candidate,,,,,,0x58d06
-0x443aa,0x0804b3aa,,candidate,,,,,,
+0x43684,0x0804a684,,candidate,,,,,,0x43d74
+0x43c6c,0x0804ac6c,format_integer,rewritten,src/f103/format_output.c,2332,passed,yes,,
+0x43d74,0x0804ad74,,candidate,,,,,,
+0x44160,0x0804b160,format_digits,rewritten,src/f103/format_digits.c,3989,passed,yes,,
+0x443aa,0x0804b3aa,format_send,rewritten,src/f103/format_output.c,74,passed,yes,,
 0x443f2,0x0804b3f2,window_valid,rewritten,src/f103/display_windows.c,6,passed,yes,,
 0x443f8,0x0804b3f8,window_mark,rewritten,src/f103/display_lifecycle.c,25,passed,yes,,
 0x44488,0x0804b488,visible_clip,rewritten,src/f103/display_visible.c,144,passed,yes,,
@@ -449,7 +454,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x44760,0x0804b760,visible_limit_right,rewritten,src/f103/display_visible.c,360,passed,yes,,
 0x447d6,0x0804b7d6,window_send,rewritten,src/f103/display_windows.c,86,passed,yes,,
 0x447fc,0x0804b7fc,window_signal,rewritten,src/f103/display_windows.c,16,passed,yes,,
-0x44822,0x0804b822,,candidate,,,,,,
+0x44822,0x0804b822,client_bounds,rewritten,src/f103/display_layout.c,175,passed,yes,,
 0x4483a,0x0804b83a,window_invalidate_rect,rewritten,src/f103/display_dirty.c,342,passed,yes,,
 0x449de,0x0804b9de,window_invalidate,rewritten,src/f103/display_dirty.c,56,passed,yes,,
 0x44b5c,0x0804bb5c,window_mark_all,rewritten,src/f103/display_lifecycle.c,25,passed,yes,,
@@ -470,20 +475,20 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x47800,0x0804e800,menu_02,rewritten,src/f103/sd_browser_start.c,392,passed,yes,,0x47888
 0x47888,0x0804e888,browser_page,partial,src/f103/sd_browser_page.c,662,partial,yes,,0x254cc 0x393a8
 0x47f30,0x0804ef30,menu_close_02,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x47fc4,0x0804efc4,,candidate,,,,,,0x24e90 0x29d04 0x48658
-0x48260,0x0804f260,menu_04,named,,,,,,0x24e90 0x29d04 0x48658
+0x47fc4,0x0804efc4,,candidate,,,,,,0x24e90 0x48658
+0x48260,0x0804f260,menu_04,named,,,,,,0x24e90 0x48658
 0x485ee,0x0804f5ee,,candidate,,,,,,0x24e90
 0x48658,0x0804f658,,candidate,,,,,,
 0x4874c,0x0804f74c,menu_close_04,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x48864,0x0804f864,,candidate,,,,,,0x24e90 0x2eadc
-0x48abe,0x0804fabe,menu_32,named,,,,,,0x24e90 0x2eadc
-0x48d58,0x0804fd58,,candidate,,,,,,0x24e90 0x2eadc
+0x48864,0x0804f864,,candidate,,,,,,0x24e90
+0x48abe,0x0804fabe,menu_32,named,,,,,,0x24e90
+0x48d58,0x0804fd58,,candidate,,,,,,0x24e90
 0x48df0,0x0804fdf0,,candidate,,,,,,0x24e90
 0x48e4c,0x0804fe4c,menu_close_32,rewritten,src/f103/display_navigation.c,2,passed,yes,,
 0x48f04,0x0804ff04,menu_12_event,rewritten,src/f103/display_grid.c,87,passed,yes,,0x528d8 0x592d8
 0x490ee,0x080500ee,menu_12,rewritten,src/f103/display_grid.c,108,passed,yes,,
 0x49432,0x08050432,menu_close_12,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x49514,0x08050514,menu_31_event,rewritten,src/f103/display_grid.c,87,passed,yes,,0x2eadc 0x48260 0x4be02 0x4d156 0x5192e
+0x49514,0x08050514,menu_31_event,rewritten,src/f103/display_grid.c,87,passed,yes,,0x48260 0x4be02 0x4d156 0x5192e
 0x496fc,0x080506fc,menu_31,rewritten,src/f103/display_grid.c,49,passed,yes,,
 0x49a76,0x08050a76,menu_close_31,rewritten,src/f103/display_navigation.c,2,passed,yes,,
 0x49b78,0x08050b78,font_select,rewritten,src/f103/display_choices.c,7,passed,yes,,
@@ -491,7 +496,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x49c24,0x08050c24,,candidate,,,,,,
 0x49c4c,0x08050c4c,,candidate,,,,,,0x565c0
 0x49cfc,0x08050cfc,,candidate,,,,,,0x59a00
-0x49dcc,0x08050dcc,,candidate,,,,,,0x49b88 0x4b0e8 0x59a5a 0x59a64 0x59a80 0x59a94 0x59ac8
+0x49dcc,0x08050dcc,,candidate,,,,,,0x49b88 0x4b0e8 0x59a94
 0x49eda,0x08050eda,,candidate,,,,,,0x49dcc 0x563f4
 0x49f9c,0x08050f9c,button_create,rewritten,src/f103/display_widgets.c,24,passed,yes,,
 0x49ff4,0x08050ff4,set_label,rewritten,src/f103/display_widgets.c,10,passed,yes,,
@@ -505,21 +510,25 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x4a178,0x08051178,menu_23,named,,,,,,0x4b1ac 0x59d14 0x5e2d0 0x5e2fc
 0x4a518,0x08051518,,candidate,,,,,,0x4b1ac 0x59d14 0x5e2d0 0x5e2fc
 0x4a76a,0x0805176a,menu_close_23,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x4a7dc,0x080517dc,,candidate,,,,,,0x563f4 0x59ac8 0x5e384 0x5e3a0
+0x4a7dc,0x080517dc,,candidate,,,,,,0x563f4
 0x4a85a,0x0805185a,caption_create,rewritten,src/f103/display_widgets.c,27,passed,yes,,
 0x4a8ca,0x080518ca,caption_default_font,rewritten,src/f103/display_choices.c,7,passed,yes,,
 0x4a8d8,0x080518d8,caption_background,rewritten,src/f103/display_widgets.c,12,passed,yes,,
 0x4a90a,0x0805190a,caption_foreground,rewritten,src/f103/display_widgets.c,12,passed,yes,,
 0x4a92a,0x0805192a,caption_align,rewritten,src/f103/display_widgets.c,12,passed,yes,,
 0x4a94a,0x0805194a,caption_text,rewritten,src/f103/display_widgets.c,10,passed,yes,,
-0x4a974,0x08051974,,candidate,,,,,,0x563f4 0x5650e 0x59a64 0x59a80 0x5e3a0
+0x4a974,0x08051974,,candidate,,,,,,0x563f4 0x5650e
 0x4ab28,0x08051b28,progress_create,rewritten,src/f103/display_widgets.c,24,passed,yes,,
 0x4ab9c,0x08051b9c,progress_value,rewritten,src/f103/display_progress.c,938,passed,yes,,
 0x4ae3a,0x08051e3a,progress_font,rewritten,src/f103/display_widgets.c,12,passed,yes,,
 0x4ae5a,0x08051e5a,progress_color,rewritten,src/f103/display_widgets.c,72,passed,yes,,
 0x4ae7e,0x08051e7e,progress_text_color,rewritten,src/f103/display_widgets.c,72,passed,yes,,
 0x4aea2,0x08051ea2,progress_text,rewritten,src/f103/display_progress.c,361,passed,yes,,
-0x4b086,0x08052086,text_encoding_file,rewritten,src/f103/display_dialog.c,1,passed,yes,,
+0x4b074,0x08052074,byte_decode,rewritten,src/f103/display_encoding.c,784,passed,yes,,
+0x4b078,0x08052078,byte_size,rewritten,src/f103/display_encoding.c,256,passed,yes,,
+0x4b07c,0x0805207c,byte_encoded_size,rewritten,src/f103/display_encoding.c,530,passed,yes,,
+0x4b080,0x08052080,byte_encode,rewritten,src/f103/display_encoding.c,530,passed,yes,,
+0x4b086,0x08052086,text_encoding_file,rewritten,src/f103/display_dialog.c,3,passed,yes,,
 0x4b0a4,0x080520a4,caption_font,rewritten,src/f103/display_widgets.c,12,passed,yes,,
 0x4b0c4,0x080520c4,button_align,rewritten,src/f103/display_widgets.c,12,passed,yes,,
 0x4b0e8,0x080520e8,,candidate,,,,,,
@@ -538,7 +547,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x4c4a8,0x080534a8,menu_27_event,rewritten,src/f103/display_grid.c,91,passed,yes,,0x5192e 0x5216e 0x528d8
 0x4c6d4,0x080536d4,menu_27,rewritten,src/f103/display_grid.c,432,passed,yes,,
 0x4cc00,0x08053c00,menu_close_27,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x4cd34,0x08053d34,,candidate,,,,,,0x24e90 0x26952 0x29d04 0x4b0e8 0x4b1ac
+0x4cd34,0x08053d34,,candidate,,,,,,0x24e90 0x26952 0x4b0e8 0x4b1ac
 0x4d156,0x08054156,menu_28,named,,,,,,0x24e90
 0x4d3fe,0x080543fe,,candidate,,,,,,0x24e90
 0x4d520,0x08054520,parse_int,rewritten,src/f103/numeric_integer.c,1524,passed,yes,,
@@ -597,16 +606,16 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x4f45a,0x0805645a,draw_expand,rewritten,src/f103/display_draw.c,102,passed,yes,,
 0x4f45e,0x0805645e,draw_background,rewritten,src/f103/display_draw.c,128,passed,yes,,
 0x4f480,0x08056480,draw_foreground,rewritten,src/f103/display_draw.c,128,passed,yes,,
-0x4f4b0,0x080564b0,draw_text,rewritten,src/f103/display_text.c,224,passed,yes,,
+0x4f4b0,0x080564b0,draw_text,rewritten,src/f103/display_text.c,226,passed,yes,,
 0x4f5ac,0x080565ac,,candidate,,,,,,
 0x4f5c0,0x080565c0,enqueue_text,rewritten,src/f103/serial.c,75,passed,yes,,
-0x4f5e4,0x080565e4,,candidate,,,,,,
-0x4f5e8,0x080565e8,,candidate,,,,,,0x09a2c 0x0f04e 0x10860 0x10f9c 0x14b60 0x159a8 0x17484 0x17e88 0x19344 0x19350 0x194a0 0x195fc 0x1abc8 0x1ac90 0x22efc 0x29d04 0x3153c 0x38464
+0x4f5e4,0x080565e4,temperature_reached,rewritten,src/f103/thermal_notify.c,12,passed,yes,,
+0x4f5e8,0x080565e8,,candidate,,,,,,0x09a2c 0x0f04e 0x10860 0x10f9c 0x14b60 0x159a8 0x17484 0x17e88 0x19344 0x19350 0x194a0 0x195fc 0x1ac90
 0x512e0,0x080582e0,display_file_name,rewritten,src/f103/display_titles.c,420,passed,yes,,0x24dcc 0x5ef20
-0x513a8,0x080583a8,,candidate,,,,,,0x1abc8 0x22efc 0x29d04 0x3153c 0x4b0e8 0x4b1ac 0x51d02
+0x513a8,0x080583a8,,candidate,,,,,,0x4b0e8 0x4b1ac 0x51d02
 0x5192e,0x0805892e,menu_09,named,,,,,,0x51d02
 0x51cde,0x08058cde,menu_close_09,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x51d02,0x08058d02,,candidate,,,,,,0x24e90 0x2eadc
+0x51d02,0x08058d02,,candidate,,,,,,0x24e90
 0x51f70,0x08058f70,,candidate,,,,,,0x52410
 0x5216e,0x0805916e,menu_10,named,,,,,,0x52410
 0x523ec,0x080593ec,menu_close_10,rewritten,src/f103/display_navigation.c,2,passed,yes,,
@@ -646,12 +655,12 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x54bda,0x0805bbda,level_screen,rewritten,src/f103/display_level.c,68,passed,yes,,
 0x5518e,0x0805c18e,,candidate,,,,,,0x10860
 0x55260,0x0805c260,menu_close_29,rewritten,src/f103/display_navigation.c,2,passed,yes,,
-0x55428,0x0805c428,,candidate,,,,,,0x29d04 0x2cd8c 0x2eadc
-0x556d0,0x0805c6d0,menu_34,named,,,,,,0x24e90 0x29d04 0x2eadc
+0x55428,0x0805c428,,candidate,,,,,,0x2cd8c
+0x556d0,0x0805c6d0,menu_34,named,,,,,,0x24e90
 0x55a80,0x0805ca80,menu_close_34,rewritten,src/f103/display_navigation.c,2,passed,yes,,
 0x55aa8,0x0805caa8,,candidate,,,,,,0x24e90
-0x55c14,0x0805cc14,,candidate,,,,,,0x1abc8 0x22efc 0x24e90 0x2eadc
-0x55e5e,0x0805ce5e,menu_33,named,,,,,,0x24e90 0x2eadc
+0x55c14,0x0805cc14,,candidate,,,,,,0x24e90
+0x55e5e,0x0805ce5e,menu_33,named,,,,,,0x24e90
 0x561ee,0x0805d1ee,menu_close_33,rewritten,src/f103/display_navigation.c,2,passed,yes,,
 0x56218,0x0805d218,,candidate,,,,,,0x24e90
 0x56364,0x0805d364,button_default_font,rewritten,src/f103/display_titles.c,24,passed,yes,,
@@ -661,8 +670,8 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x56390,0x0805d390,widget_set_flags,rewritten,src/f103/display_dirty.c,72,passed,yes,,
 0x563bc,0x0805d3bc,widget_clear_flags,rewritten,src/f103/display_dirty.c,36,passed,yes,,
 0x563e6,0x0805d3e6,widget_init,rewritten,src/f103/display_titles.c,24,passed,yes,,
-0x563f4,0x0805d3f4,,candidate,,,,,,0x44822 0x59a64 0x5ef38 0x5f01c 0x5f0b4
-0x5650e,0x0805d50e,,candidate,,,,,,0x5e3a0
+0x563f4,0x0805d3f4,,candidate,,,,,,0x5ef38 0x5f01c 0x5f0b4
+0x5650e,0x0805d50e,,candidate,,,,,,
 0x565b0,0x0805d5b0,widget_default_effect,rewritten,src/f103/display_titles.c,24,passed,yes,,
 0x565c0,0x0805d5c0,,candidate,,,,,,0x5f108
 0x565d4,0x0805d5d4,lcd_begin,rewritten,src/f103/lcd_bus.c,8,passed,yes,,
@@ -681,15 +690,15 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x58192,0x0805f192,spi2_exchange,rewritten,src/f103/spi.c,13,passed,yes,,
 0x58202,0x0805f202,touch_sample,rewritten,src/f103/display_touch.c,33,passed,yes,,
 0x582f4,0x0805f2f4,math_domain_error,rewritten,src/f103/numbers.c,1,passed,yes,,
-0x58300,0x0805f300,,candidate,,,,,,0x38464
-0x58524,0x0805f524,,candidate,,,,,,0x1abc8 0x22efc 0x2eadc 0x31440 0x3153c 0x586cc 0x5f540 0x5f566
+0x58300,0x0805f300,,candidate,,,,,,
+0x58524,0x0805f524,,candidate,,,,,,0x586cc 0x5f540 0x5f566
 0x586cc,0x0805f6cc,,candidate,,,,,,0x5f540
 0x5878c,0x0805f78c,nv_int32,rewritten,src/f103/settings.c,42,passed,yes,,
 0x587b8,0x0805f7b8,nv_float,rewritten,src/f103/settings.c,42,passed,yes,,
 0x587e4,0x0805f7e4,,candidate,,,,,,0x2ab90
-0x58810,0x0805f810,reduce_angle,rewritten,src/f103/angles.c,579,passed,yes,,0x38464 0x384bc 0x5f630
-0x58974,0x0805f974,,candidate,,,,,,0x1abc8 0x29d04 0x31440 0x3153c
-0x58a68,0x0805fa68,,candidate,,,,,,0x1abc8 0x22efc 0x29d04 0x2eadc 0x3153c 0x5f7d8 0x5f828
+0x58810,0x0805f810,reduce_angle,rewritten,src/f103/angles.c,579,passed,yes,,0x5f630
+0x58974,0x0805f974,,candidate,,,,,,
+0x58a68,0x0805fa68,,candidate,,,,,,0x5f7d8 0x5f828
 0x58b54,0x0805fb54,text_position,rewritten,src/f103/display_text.c,64,passed,yes,,
 0x58b64,0x0805fb64,display_pack,rewritten,src/f103/display_draw.c,204,passed,yes,,
 0x58b68,0x0805fb68,display_expand,rewritten,src/f103/display_draw.c,102,passed,yes,,
@@ -703,7 +712,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x58c4c,0x0805fc4c,double_normalize,rewritten,src/f103/numeric_scale.c,996,passed,yes,,
 0x58c90,0x0805fc90,double_equal,rewritten,src/f103/numeric_scale.c,3028,passed,yes,,
 0x58cb0,0x0805fcb0,double_unpack,rewritten,src/f103/numeric_scale.c,996,passed,yes,,
-0x58d06,0x0805fd06,,candidate,,,,,,
+0x58d06,0x0805fd06,int_divmod,rewritten,src/f103/numeric_convert.c,544,passed,yes,,
 0x58d14,0x0805fd14,gui_reserve,rewritten,src/f103/display_storage.c,147,passed,yes,,0x5f948
 0x58efe,0x0805fefe,gui_allocate,rewritten,src/f103/display_storage.c,365,passed,yes,,
 0x58f08,0x0805ff08,gui_object,rewritten,src/f103/display_windows.c,6,passed,yes,,
@@ -726,18 +735,18 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x59270,0x08060270,window_watch,rewritten,src/f103/display_windows.c,10,passed,yes,,
 0x5927a,0x0806027a,window_unwatch,rewritten,src/f103/display_windows.c,11,passed,yes,,
 0x592c0,0x080602c0,string_last,rewritten,src/f103/sd_browser_page.c,1300,passed,yes,,
-0x592d8,0x080602d8,touch_setup_screen,named,,,,,,0x107b0 0x29d04 0x31440 0x3153c 0x3fb94 0x4b168 0x5e468 0x5fb68 0x5fbb0
+0x592d8,0x080602d8,touch_setup_screen,named,,,,,,0x107b0 0x3fb94 0x4b168 0x5e468 0x5fb68 0x5fbb0
 0x599b8,0x080609b8,,candidate,,,,,,
 0x599fa,0x080609fa,gui_draw_mode,rewritten,src/f103/display_paint.c,100,passed,yes,,
 0x59a00,0x08060a00,,candidate,,,,,,
 0x59a44,0x08060a44,draw_before_clear,rewritten,src/f103/display_start.c,1,passed,yes,,
 0x59a46,0x08060a46,window_enabled,rewritten,src/f103/display_windows.c,4,passed,yes,,
-0x59a5a,0x08060a5a,,candidate,,,,,,0x5e3a0
-0x59a64,0x08060a64,,candidate,,,,,,
-0x59a80,0x08060a80,,candidate,,,,,,
+0x59a5a,0x08060a5a,gui_client_rect,rewritten,src/f103/display_layout.c,36,passed,yes,,
+0x59a64,0x08060a64,rect_inset,rewritten,src/f103/display_layout.c,160,passed,yes,,
+0x59a80,0x08060a80,gui_clip,rewritten,src/f103/display_layout.c,60,passed,yes,,
 0x59a94,0x08060a94,,candidate,,,,,,
 0x59ab8,0x08060ab8,text_mode,rewritten,src/f103/display_paint.c,100,passed,yes,,
-0x59ac8,0x08060ac8,,candidate,,,,,,0x59a5a 0x59a80 0x5fbf8
+0x59ac8,0x08060ac8,text_rect,rewritten,src/f103/display_layout.c,785,passed,yes,,
 0x59c50,0x08060c50,copy_label,rewritten,src/f103/display_storage.c,12,passed,yes,,
 0x59cae,0x08060cae,gui_bitmap,rewritten,src/f103/display_storage.c,4,passed,yes,,
 0x59ce4,0x08060ce4,button_set_bitmap,rewritten,src/f103/display_widgets.c,12,passed,yes,,
@@ -752,8 +761,8 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x5e2fc,0x080652fc,,candidate,,,,,,
 0x5e328,0x08065328,window_transparent,rewritten,src/f103/display_dirty.c,12,passed,yes,,
 0x5e352,0x08065352,window_opaque,rewritten,src/f103/display_dirty.c,12,passed,yes,,
-0x5e384,0x08065384,,candidate,,,,,,
-0x5e3a0,0x080653a0,,candidate,,,,,,0x44822
+0x5e384,0x08065384,window_is_transparent,rewritten,src/f103/display_layout.c,18,passed,yes,,
+0x5e3a0,0x080653a0,window_client_rect,rewritten,src/f103/display_layout.c,36,passed,yes,,
 0x5e3d4,0x080653d4,gui_integer,rewritten,src/f103/display_progress.c,13,passed,yes,,
 0x5e3f2,0x080653f2,gui_text_width,rewritten,src/f103/display_progress.c,24,passed,yes,,
 0x5e406,0x08065406,gui_text_height,rewritten,src/f103/display_progress.c,6,passed,yes,,
@@ -774,11 +783,11 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x5ed02,0x08065d02,text_baseline,rewritten,src/f103/display_text.c,64,passed,yes,,
 0x5ed2c,0x08065d2c,text_spacing,rewritten,src/f103/display_text.c,64,passed,yes,,
 0x5ed3a,0x08065d3a,character_width,rewritten,src/f103/display_text.c,14,passed,yes,,
-0x5ed4c,0x08065d4c,line_length,rewritten,src/f103/display_text.c,20,passed,yes,,
-0x5ed80,0x08065d80,line_width,rewritten,src/f103/display_text.c,20,passed,yes,,
+0x5ed4c,0x08065d4c,line_length,rewritten,src/f103/display_text.c,21,passed,yes,,
+0x5ed80,0x08065d80,line_width,rewritten,src/f103/display_text.c,22,passed,yes,,
 0x5edb4,0x08065db4,draw_line_text,rewritten,src/f103/display_text.c,24,passed,yes,,
-0x5eed0,0x08065ed0,next_character,rewritten,src/f103/display_text.c,5,passed,yes,,
-0x5eef6,0x08065ef6,text_bytes,rewritten,src/f103/display_text.c,6,passed,yes,,
+0x5eed0,0x08065ed0,next_character,rewritten,src/f103/display_text.c,20,passed,yes,,
+0x5eef6,0x08065ef6,text_bytes,rewritten,src/f103/display_text.c,8,passed,yes,,
 0x5ef20,0x08065f20,,candidate,,,,,,
 0x5ef38,0x08065f38,,candidate,,,,,,0x5fd80 0x5fe44
 0x5f01c,0x0806601c,,candidate,,,,,,
@@ -808,7 +817,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x5fb38,0x08066b38,key_send,rewritten,src/f103/display_navigation.c,18,passed,yes,,
 0x5fb68,0x08066b68,,candidate,,,,,,
 0x5fbb0,0x08066bb0,,candidate,,,,,,
-0x5fbf8,0x08066bf8,,candidate,,,,,,
+0x5fbf8,0x08066bf8,text_line_end,rewritten,src/f103/display_layout.c,256,passed,yes,,
 0x5fc10,0x08066c10,gui_text_changed,rewritten,src/f103/display_storage.c,10,passed,yes,,
 0x5fc50,0x08066c50,gui_text_length,rewritten,src/f103/display_storage.c,10,passed,yes,,
 0x5fc68,0x08066c68,gui_digits,rewritten,src/f103/display_progress.c,13,passed,yes,,
@@ -830,9 +839,9 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x71bf4,0x08078bf4,,candidate,,,,,,
 0x71c98,0x08078c98,,candidate,,,,,,0x4b0e8 0x5fb68 0x5fbb0
 0x71d02,0x08078d02,,candidate,,,,,,0x5fb68 0x5fbb0
-0x71d9c,0x08078d9c,,candidate,,,,,,0x5e3a0 0x5fb68 0x5fbb0
-0x71e3c,0x08078e3c,,candidate,,,,,,0x59a64 0x5e3a0
-0x71e52,0x08078e52,,candidate,,,,,,0x4b0e8 0x5e3a0 0x5fb68 0x5fbb0
+0x71d9c,0x08078d9c,,candidate,,,,,,0x5fb68 0x5fbb0
+0x71e3c,0x08078e3c,,candidate,,,,,,
+0x71e52,0x08078e52,,candidate,,,,,,0x4b0e8 0x5fb68 0x5fbb0
 0x71eec,0x08078eec,pointer_dispatch,rewritten,src/f103/display_windows.c,533,passed,yes,,0x71954
 0x72100,0x08079100,window_find,rewritten,src/f103/display_windows.c,960,passed,yes,,
 0x72172,0x08079172,window_at,rewritten,src/f103/display_windows.c,240,passed,yes,,
@@ -859,13 +868,14 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x72974,0x08079974,fixed_info,rewritten,src/f103/display_fixed.c,1,passed,yes,,
 0x7297a,0x0807997a,fixed_has,rewritten,src/f103/display_fixed.c,130,passed,yes,,
 0x72ac4,0x08079ac4,,candidate,,,,,,0x4b0e8
-0x72af4,0x08079af4,,candidate,,,,,,0x4b0e8 0x5e3a0
+0x72af4,0x08079af4,,candidate,,,,,,0x4b0e8
 0x72b28,0x08079b28,,candidate,,,,,,0x4b0e8
-0x72b58,0x08079b58,,candidate,,,,,,0x4b0e8 0x5e3a0
-0x72b8c,0x08079b8c,,candidate,,,,,,0x59a64 0x5e3a0
+0x72b58,0x08079b58,,candidate,,,,,,0x4b0e8
+0x72b8c,0x08079b8c,,candidate,,,,,,
 0x72bbc,0x08079bbc,,candidate,,,,,,
-0x72d80,0x08079d80,,candidate,,,,,,
-0x72dd8,0x08079dd8,,candidate,,,,,,
+0x72d80,0x08079d80,file_line_width,rewritten,src/f103/display_encoding.c,97,passed,yes,,
+0x72db6,0x08079db6,file_line_length,rewritten,src/f103/display_encoding.c,96,passed,yes,,
+0x72dd8,0x08079dd8,file_line_draw,rewritten,src/f103/display_encoding.c,96,passed,yes,,
 0x72e08,0x08079e08,exti0_irq,rewritten,src/f103/interrupts.c,32,passed,yes,,
 0x72e36,0x08079e36,exti4_irq,rewritten,src/f103/interrupts.c,32,passed,yes,,
 0x72ea4,0x08079ea4,usart1_irq,rewritten,src/f103/serial.c,40,passed,yes,,

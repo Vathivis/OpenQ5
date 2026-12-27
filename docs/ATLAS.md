@@ -69,6 +69,8 @@ The display formatting code adds two starts. The integer formatter restores its 
 
 The fixed font table at `0x705d0` supplies draw, width, information and coverage methods. After the draw routine, three pointers identify separate starts at `0x7295e`, `0x72974` and `0x7297a`. Four proportional font tables at `0x691b4`, `0x6d53c`, `0x6ed4c` and `0x70bfc` supply the same three methods at `0x723c4`, `0x72418` and `0x7241e`. Direct tests call all six entries with synthetic descriptors.
 
+The UTF-8 and single-byte tables at `0x395b8` and `0x4b094` each give four function pointers for reading, sizing and encoding a character. The table at `0x7310c` adds the line length entry between the known line width and draw routines. For formatted output, the instructions at `0x24ea2` through `0x24ea6` compute `0x2256f` relative to the application file. Clearing the Thumb bit gives the writer at `0x2256e`. Direct tests exercise this entry and check its updated write pointer.
+
 The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
 
 On F103, 25 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.

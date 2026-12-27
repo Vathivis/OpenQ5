@@ -49,6 +49,8 @@ import display_start_test
 import lcd_setup_test
 import display_fixed_test
 import display_proportional_test
+import display_encoding_test
+import display_layout_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -77,6 +79,9 @@ import numeric_digits
 import numeric_arithmetic
 import numeric_scale
 import numeric_decimal
+import numeric_convert
+import format_output
+import format_digits
 import command_input
 import transfer
 import trigonometry
@@ -92,6 +97,9 @@ import thermal_sensor_test
 import thermal_report_test
 import thermal_usage_test
 import thermal_targets_test
+import thermal_control_test
+import thermal_single_test
+import thermal_runtime_test
 import timers
 
 
@@ -117,7 +125,7 @@ def main():
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card and DMA retry loops")
 	parser.add_argument("--sensor-curves", action="store_true", help="Check all 12-bit samples on each populated temperature curve")
-	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer binary64 arithmetic and input tests")
+	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
@@ -142,6 +150,10 @@ def main():
 		numeric_arithmetic.verify_limits(extra)
 		numeric_decimal.verify_limits(extra)
 		print("PASS", extra.counts.total(), "binary64 arithmetic and input cases", flush=True)
+		before = extra.counts.total()
+		thermal_single_test.verify_extended(extra)
+		thermal_runtime_test.verify_extended(extra)
+		print("PASS", extra.counts.total()-before, "binary32 arithmetic and flag cases", flush=True)
 	if args.sensor_curves:
 		extra = Comparison(raw, index, sections, entries, imports)
 		thermal_sensor_test.verify_curves(extra)
@@ -160,8 +172,10 @@ def main():
 			print("PASS", suite.__name__, extra.counts.total()-before, "retry limits", flush=True)
 	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
-			thermal_report_test, thermal_usage_test, thermal_targets_test, numeric_locale,
-			numeric_integer, numeric_digits, numeric_arithmetic, numeric_scale, numeric_decimal, command_input,
+			thermal_report_test, thermal_usage_test, thermal_targets_test, thermal_control_test,
+			thermal_single_test, thermal_runtime_test, numeric_locale, numeric_integer, numeric_digits,
+			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
+			command_input,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
@@ -172,7 +186,7 @@ def main():
 			display_navigation_test, display_grid_test, display_choices_test, display_titles_test,
 			display_storage_test, display_dirty_test, display_widgets_test, display_lifecycle_test,
 			display_visible_test, display_paint_test, display_start_test,
-			lcd_setup_test, display_fixed_test, display_proportional_test):
+			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
