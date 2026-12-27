@@ -345,8 +345,8 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x349ac,0x0803b9ac,reset_rotation,rewritten,src/f103/position.c,2
 0x34a40,0x0803ba40,m206_update,named,,
 0x34b06,0x0803bb06,,candidate,,
-0x34d70,0x0803bd70,settings_store,named,,
-0x356a4,0x0803c6a4,store_probe_defaults,named,,
+0x34d70,0x0803bd70,settings_store,rewritten,src/f103/config.c,72
+0x356a4,0x0803c6a4,store_probe_defaults,rewritten,src/f103/config.c,15
 0x35cf4,0x0803ccf4,settings_load,named,,
 0x36660,0x0803d660,settings_init,named,,
 0x366ae,0x0803d6ae,,candidate,,
@@ -398,7 +398,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x3b148,0x08042148,,candidate,,
 0x3d8f8,0x080448f8,store_config_defaults,named,,
 0x3f30a,0x0804630a,config_init,named,,
-0x3f9e8,0x080469e8,derive_config,named,,
+0x3f9e8,0x080469e8,derive_config,rewritten,src/f103/config.c,432
 0x3fb94,0x08046b94,,candidate,,
 0x3fcc0,0x08046cc0,,candidate,,
 0x42410,0x08049410,,candidate,,

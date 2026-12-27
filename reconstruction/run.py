@@ -20,6 +20,7 @@ import limits
 import bed
 import kinematics
 import command_check
+import configuration
 import reports
 import uart
 import settings
@@ -59,7 +60,7 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	check_comparator(pair)
-	for suite in (settings, timers, ports, uart, reports, limits, bed, kinematics):
+	for suite in (settings, configuration, timers, ports, uart, reports, limits, bed, kinematics):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

@@ -13,6 +13,15 @@ from mesh_test import D, E
 
 class Replay(Controller):
 	"""Capture each completed move before the simulated consumer drains the queue."""
+	def __init__(self, raw, single, library=None):
+		self.library = library
+		super().__init__(None, single, original=raw)
+
+	def seed(self):
+		if self.library:
+			self.counts = attach(self, *self.library)
+		super().seed()
+
 	def dispatch(self, command):
 		self.queue = []
 		return super().dispatch(command)
@@ -51,8 +60,12 @@ def compare(reference, actual, command, name):
 
 
 def drive(raw, sections, entries, imports, offsets, single):
-	a, b = [Replay(None, single, original=raw) for _ in range(2)]
-	counts = attach(b, sections, entries, imports, offsets)
+	a = Replay(raw, single)
+	b = Replay(raw, single, (sections, entries, imports, offsets))
+	counts = b.counts
+	compare(a.m.nv, b.m.nv, "startup", "EEPROM defaults")
+	compare(a.cpu.mem_read(SRAM, STACK_BASE-SRAM), b.cpu.mem_read(SRAM, STACK_BASE-SRAM),
+		"startup", "RAM offset")
 	tests = ["M115", "M500", "G28", "M119", "G33", "G33 L0", "G33 X0 Y0 Z0.05",
 		"M323 S0", "M323 S1", "G92 X1.2 Y-2.25", "M114", "G92 X0 Y0"]
 	tests += [cmd for _, cmd in commands(FIXTURE)]
@@ -93,6 +106,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		total += len(b.segments)
 		contacts += len(b.contacts)
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
+		"derive_config", "store_probe_defaults", "settings_store",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

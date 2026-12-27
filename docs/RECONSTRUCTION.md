@@ -91,3 +91,9 @@ The [command test](../reconstruction/command_check.py) starts two emulators with
 Each run uses the original command interpreter and queue. Both controllers simulate homing, the probe switch, EEPROM, serial transport and motion completion. They execute the same sequence of reports, saves, moves, G33 survey and mesh edits, G32 plane measurements and settings reload. The tests run the motion fixture before G32 S2 because that command can change the tower calculation mode.
 
 The test compares each segment and every 408-byte queue entry at publication. After each command it also checks RAM below the stack fixture, serial output, probe contacts, EEPROM write locations and EEPROM contents. The stock application still supplies the rest of the code. No flash image is produced. These checks do not measure interrupt timing, mechanical motion or thermal behavior on a printer.
+
+## Configuration and M500
+
+The [F103 configuration code](../src/f103/config.c) derives settings from the RAM block at 0x2000a448. Mode 3 selects the Q5 tower angles. Modes 3 through 5 also select a separate set of defaults. When both conditions apply, the probe defaults routine issues 49 writes and 42 readbacks. It writes one byte at 0x3dc and preserves the high byte at 0x3dd. The mesh begins at 0x546 and stays intact.
+
+The [configuration tests](../reconstruction/configuration.py) compare the order, location, length and contents of EEPROM transfers, RAM mirror updates, and the watchdog store for each extruder. They vary the bed flag, tool count, geometry mode and reset argument. The command comparison also uses the new configuration and probe routines during setup and the save routine during M500. These functions use a simulated EEPROM interface.
