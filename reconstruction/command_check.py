@@ -50,6 +50,13 @@ def attach(c, sections, entries, imports, offsets):
 	for name in sorted(external):
 		pc = imports.get(name, entries.get(name))
 		c.cpu.hook_add(uc.UC_HOOK_CODE, c.observe, offsets[name], pc, pc)
+	# Only the command comparison mixes original code and the new library.
+	# Let the original application handle services still under reconstruction.
+	def original(cpu, pc, size, offset):
+		cpu.reg_write(arm.UC_ARM_REG_PC, (FLASH + offset) | 1)
+	for name in sorted(imports.keys() - external):
+		pc = imports[name]
+		c.cpu.hook_add(uc.UC_HOOK_CODE, original, offsets[name], pc, pc)
 	c.cpu.ctl_flush_tb()
 	return counts
 
@@ -59,19 +66,53 @@ def compare(reference, actual, command, name):
 		raise AssertionError(command, name, *difference(reference, actual))
 
 
+def compare_state(a, b, step):
+	compare(a.serial, b.serial, step, "serial")
+	compare(a.m.writes, b.m.writes, step, "EEPROM writes")
+	compare(a.m.nv, b.m.nv, step, "EEPROM data")
+	# Compare the entire queue, including the acceleration fields, along
+	# with the other globals. Each compiler can use the stack differently.
+	compare(a.cpu.mem_read(SRAM, STACK_BASE-SRAM), b.cpu.mem_read(SRAM, STACK_BASE-SRAM),
+		step, "RAM offset")
+
+
+def startup(raw, sections, entries, imports, offsets):
+	"""Start the settings initializer with controlled EEPROM contents, after board setup."""
+	cases = {"blank": 118, "erased": 169, "valid": 0, "v3": 105, "v12": 75, "checksum": 169, "marker": 118}
+	for state, writes in cases.items():
+		a = Replay(raw, False)
+		b = Replay(raw, False, (sections, entries, imports, offsets))
+		for c in (a, b):
+			c.dispatch("M500")
+			data = bytearray(c.m.nv)
+			data[0] = int(state != "marker")
+			if state in ("v3", "v12"):
+				data[105] = int(state[1:])
+			data[104] = ((sum(data[:1100])-data[104]) & 255) ^ (state == "checksum")
+			if state in ("blank", "erased"):
+				data[:] = bytes([255 if state == "erased" else 0])*len(data)
+			c.cpu.mem_write(E, bytes(data))
+			c.m.nv[:] = data
+			c.m.writes.clear()
+			c.m.call(offsets["q5_settings_init"]+0x7c)
+		require(b.counts["q5_settings_init"] == 1 and len(b.m.writes) == writes, state, b.m.writes)
+		compare_state(a, b, state)
+	return cases
+
+
 def drive(raw, sections, entries, imports, offsets, single):
 	a = Replay(raw, single)
 	b = Replay(raw, single, (sections, entries, imports, offsets))
 	counts = b.counts
-	compare(a.m.nv, b.m.nv, "startup", "EEPROM defaults")
-	compare(a.cpu.mem_read(SRAM, STACK_BASE-SRAM), b.cpu.mem_read(SRAM, STACK_BASE-SRAM),
-		"startup", "RAM offset")
+	compare_state(a, b, "startup")
 	tests = ["M115", "M500", "G28", "M119", "G33", "G33 L0", "G33 X0 Y0 Z0.05",
 		"M323 S0", "M323 S1", "G92 X1.2 Y-2.25", "M114", "G92 X0 Y0"]
 	tests += [cmd for _, cmd in commands(FIXTURE)]
 	# G32 S2 and M501 can select new arithmetic modes from the configuration.
 	# Run the survey and motion fixture first, while the initial mode is active.
-	tests += ["G33 L0", "G33 R0", "G33 L0", "G28", "G32 S2", "M500", "M501", "M114"]
+	tests += ["G33 L0", "G33 R0", "G33 L0", "G28", "G32 S2", "M500", "M501",
+		"M206 T0 P105 S16", "M206 T1 P893 S20", "M206 T2 P125 S0", "M206 T3 P808 X18",
+		"M501", "M114", "M502"]
 	total = contacts = queued = 0
 	in_fixture = True
 	for command in tests:
@@ -81,19 +122,13 @@ def drive(raw, sections, entries, imports, offsets, single):
 			require(bool(b.read(D+0x10c, "B")[0] & 128) == single, "Unexpected tower mode", command)
 		a.dispatch(command)
 		b.dispatch(command)
-		compare(a.serial, b.serial, command, "serial")
+		compare_state(a, b, command)
 		compare(a.contacts, b.contacts, command, "contacts")
 		compare(a.segments, b.segments, command, "segments")
 		require(len(a.queue) == len(b.queue), command, "queue length")
 		for i, (left, right) in enumerate(zip(a.queue, b.queue)):
 			compare(left, right, command, f"queue entry {i}")
 		queued += len(b.queue)
-		compare(a.m.writes, b.m.writes, command, "EEPROM writes")
-		compare(a.m.nv, b.m.nv, command, "EEPROM data")
-		# Compare the entire queue, including the acceleration fields, along
-		# with the other globals. Each compiler can use the stack differently.
-		compare(a.cpu.mem_read(SRAM, STACK_BASE-SRAM), b.cpu.mem_read(SRAM, STACK_BASE-SRAM),
-			command, "RAM offset")
 		if command == "G33":
 			require(len(b.contacts) == 21, "Missing stock survey contacts")
 			memory(b)
@@ -106,7 +141,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		total += len(b.segments)
 		contacts += len(b.contacts)
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
-		"derive_config", "store_probe_defaults", "settings_store",
+		"derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

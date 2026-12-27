@@ -61,3 +61,13 @@ void q5_set_g92_offsets(float x, float y, float z) {
 	Q5_F32(Q5_MOTION + 0xf4) = y;
 	Q5_F32(Q5_MOTION + 0xf8) = z;
 }
+
+// 0x33e18. Only a change of state updates the Cartesian position.
+void q5_set_autolevel(unsigned enabled) {
+	uint8_t flags = Q5_MOTION_FLAGS;
+	if (enabled == ((flags >> 5) & 1))
+		return;
+	Q5_MOTION_FLAGS = enabled ? flags | 32 : flags & ~32;
+	q5_info_line(enabled ? "Autoleveling enabled" : "Autoleveling disabled");
+	q5_update_current_position(0);
+}

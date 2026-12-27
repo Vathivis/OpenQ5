@@ -98,6 +98,10 @@ The [F103 configuration code](../src/f103/config.c) derives settings from the RA
 
 The [configuration tests](../reconstruction/configuration.py) compare the order, location, length and contents of EEPROM transfers, RAM mirror updates, and the watchdog store for each extruder. They vary the bed flag, tool count, geometry mode and reset argument. The command comparison also uses the new configuration and probe routines during setup and the save routine during M500. These functions use a simulated EEPROM interface.
 
+The [reload tests](../reconstruction/reload.py) cover settings versions 0 through 17 and 255. They check matrix fallback and reset, selection of extruder records, the bed integral limits and the four M206 data types at valid offsets. The direct cases intercept the final kinematics update and tool selection. The command runs use those original services and the rewritten M206 and M501 functions together. M502 still uses the stock factory reset handler.
+
+Seven more checks start at the settings initializer after board setup. In this one-extruder fixture, valid version 16 settings cause no writes. A missing marker with a matching checksum causes 118 writes. An incorrect checksum causes 169. The extra writes include a second call to the probe defaults routine. The tests compare the RAM and simulated EEPROM after each case. They do not execute the board reset vector.
+
 ## SD card and FAT
 
 The [disk interface](../src/f103/sd_disk.c) accepts drives 1 and 2 for initialization and status. Only drive 1 transfers blocks. The [FAT code](../src/f103/sd_fat.c) handles two directory locks and a 512-byte sector window. The [tests](../reconstruction/sd_blocks.py) give the two emulators separate copies of the same simulated card. They check the result, memory, sector requests and data, including a FAT12 entry across a sector boundary.

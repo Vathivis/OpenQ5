@@ -21,6 +21,7 @@ import bed
 import kinematics
 import command_check
 import configuration
+import reload
 import sd_blocks
 import reports
 import uart
@@ -61,18 +62,21 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	check_comparator(pair)
-	for suite in (settings, configuration, timers, ports, uart, reports, limits, bed, kinematics, sd_blocks):
+	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, kinematics, sd_blocks):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
 	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
+	startup = command_check.startup(raw, sections, entries, imports, pair.offsets)
+	print("PASS", len(startup), "settings startup cases", flush=True)
 	flows = command_check.verify(raw, sections, entries, imports, pair.offsets)
 	for run in flows:
 		print("PASS", run["mode"], run["commands"], "commands,", run["segments"], "segments,",
 			run["contacts"], "probe contacts", flush=True)
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
-	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts, runs=flows),
+	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
+		startup_writes=startup, runs=flows),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	print("Verified", len(pair.counts), "functions in", pair.counts.total(), "comparisons")
 
