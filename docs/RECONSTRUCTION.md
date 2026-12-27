@@ -122,6 +122,8 @@ The [stream tests](../reconstruction/sd_streams.py) compare writes, seeks and re
 
 The [creation tests](../reconstruction/sd_mkdir.py) and [removal tests](../reconstruction/sd_remove.py) exercise nested directories on synthetic FAT12, FAT16 and FAT32 volumes. They check dot entries, cluster allocation, full cards, read and write errors, and attempts to remove a directory that still contains files. They cannot establish persistence after a power loss.
 
+The [rename tests](../reconstruction/sd_rename.py) move a directory with a file in it, check the parent entry and read the file from its new path. The [card tests](../reconstruction/sd_card.py) check all 256 type bytes and each bit of the identification and configuration records for four types. They also call the SDIO interrupt handler with all 1,024 combinations of the low ten status bits. The completion flag takes priority over a transfer error. These tests check the register sequence and RAM, including delayed status changes. They do not measure interrupt latency.
+
 ## External memory transfers
 
 The [SPI reader](../src/f103/spi.c) selects the external memory on PB12, sends command 3 and a 24-bit address, and uses polling for up to 32 bytes. Longer transfers can use [DMA](../src/f103/dma.c) channels 4 and 5. The [transfer tests](../reconstruction/transfer.py) compare the access width, value and sequence of each peripheral operation. They exercise both wait limits, a partial transfer and character conversion through the reader. The emulator supplies register responses. These tests check DMA setup and completion handling. They do not model bus timing or the physical DMA transfer.
