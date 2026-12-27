@@ -21,6 +21,11 @@ class Replay(Controller):
 
 	def seed(self):
 		if self.library:
+			# The stock stop is the BL to idle_service after dispatch. The
+			# rebuilt parser reaches the same service through its linked entry.
+			_, entries, imports, _ = self.library
+			if "q5_ascii_command" in entries:
+				self.command_stop = entries.get("q5_idle_service") or imports["q5_idle_service"]
 			self.counts = attach(self, *self.library)
 		super().seed()
 
@@ -46,9 +51,10 @@ def attach(c, sections, entries, imports, offsets):
 		cpu.reg_write(arm.UC_ARM_REG_PC, entries[name] | 1)
 	# The controller fixture supplies the EEPROM, UART and probe switch.
 	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops"}
-	# The original bitmap callback takes its row bias in r6. Our C API makes it explicit.
-	# The survey fixture completes relative moves at the original call boundary.
-	for name in sorted(entries.keys() - external - PARTIAL.keys() - {"q5_display_bitmap", "q5_relative_move"}):
+	# C takes explicit parameters for the original r6 bitmap bias and r7 glyph buffer.
+	# Double equality reports Z in stock. The survey fixture completes relative moves.
+	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_double_equal", "q5_relative_move"}
+	for name in sorted(entries.keys() - external - PARTIAL.keys() - special):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)
 	for name in sorted(external):
@@ -156,7 +162,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		total += len(b.segments)
 		contacts += len(b.contacts)
 	require(total > 0 and queued > 0 and all(counts["q5_" + name] for name in (
-		"derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
+		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"update_kinematics", "select_extruder", "report_position", "factory_reset",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_ramps",
 		"set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), counts)

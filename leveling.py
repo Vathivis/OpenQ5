@@ -69,6 +69,8 @@ def automatic_commands(directory):
 
 class Controller(Interpreter):
 	"""Use the original motion queue. Simulate homing and the probe switch at the wait for motion."""
+	command_stop = base + AFTER_COMMAND
+
 	def __init__(self,data,single=False,*,fail_sector=None,image=IMAGE,original=None):
 		q.MODE = 0x2000a44c
 		if original is None:
@@ -243,8 +245,8 @@ class Controller(Interpreter):
 		cpu.reg_write(reg.UC_ARM_REG_LR,q.END|1)
 		cpu.reg_write(reg.UC_ARM_REG_R0,INPUT)
 		try:
-			cpu.emu_start((base+PARSER)|1,base+AFTER_COMMAND,count=50000000)
-			check(cpu.reg_read(reg.UC_ARM_REG_PC)==base+AFTER_COMMAND and 0x14a30 in self.visits)
+			cpu.emu_start((base+PARSER)|1,self.command_stop,count=50000000)
+			check(cpu.reg_read(reg.UC_ARM_REG_PC)==self.command_stop and 0x14a30 in self.visits)
 		except Exception as exc:
 			where = cpu.reg_read(reg.UC_ARM_REG_PC)-base
 			raise RuntimeError(f"Failed {command} at {where:#x}") from exc

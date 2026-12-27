@@ -1,4 +1,5 @@
 #include "travel.h"
+#include "command.h"
 #include "numbers.h"
 #include "position.h"
 #include "report.h"

@@ -67,6 +67,8 @@ The touch movement filter starts at `0x58144`. At `0x58168` it branches to the p
 
 The display formatting code adds two starts. The integer formatter restores its frame and branches from `0x5e3ee` to the decimal formatter at `0x5fc8e`. The branch at `0x5e406` selects the font height calculation at `0x5fd24`. Only the latter target was a separate start in the first Ghidra list. Tests enter both routines and their callers. A continuation inside a partly recovered function does not count as another start.
 
+The fixed font table at `0x705d0` supplies draw, width, information and coverage methods. After the draw routine, three pointers identify separate starts at `0x7295e`, `0x72974` and `0x7297a`. Four proportional font tables at `0x691b4`, `0x6d53c`, `0x6ed4c` and `0x70bfc` supply the same three methods at `0x723c4`, `0x72418` and `0x7241e`. Direct tests call all six entries with synthetic descriptors.
+
 The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
 
 On F103, 25 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.

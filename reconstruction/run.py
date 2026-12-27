@@ -46,6 +46,9 @@ import display_lifecycle_test
 import display_visible_test
 import display_paint_test
 import display_start_test
+import lcd_setup_test
+import display_fixed_test
+import display_proportional_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -69,6 +72,12 @@ import sd_browser_start
 import sd_browser_page
 import sd_browser_event
 import numeric_locale
+import numeric_integer
+import numeric_digits
+import numeric_arithmetic
+import numeric_scale
+import numeric_decimal
+import command_input
 import transfer
 import trigonometry
 import reports
@@ -108,10 +117,12 @@ def main():
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card and DMA retry loops")
 	parser.add_argument("--sensor-curves", action="store_true", help="Check all 12-bit samples on each populated temperature curve")
+	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer binary64 arithmetic and input tests")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
-	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves):
+	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves
+			or args.arithmetic_limits):
 		parser.error("Updating the tracker and running comparisons require the original image")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
@@ -126,6 +137,11 @@ def main():
 	display_bus.check_comparator(pair)
 	thermal_sensor_test.check_absent(pair)
 	print("PASS missing sensor table boundaries", flush=True)
+	if args.arithmetic_limits:
+		extra = Comparison(raw, index, sections, entries, imports)
+		numeric_arithmetic.verify_limits(extra)
+		numeric_decimal.verify_limits(extra)
+		print("PASS", extra.counts.total(), "binary64 arithmetic and input cases", flush=True)
 	if args.sensor_curves:
 		extra = Comparison(raw, index, sections, entries, imports)
 		thermal_sensor_test.verify_curves(extra)
@@ -145,6 +161,7 @@ def main():
 	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
 			thermal_report_test, thermal_usage_test, thermal_targets_test, numeric_locale,
+			numeric_integer, numeric_digits, numeric_arithmetic, numeric_scale, numeric_decimal, command_input,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
@@ -154,7 +171,8 @@ def main():
 			display_events, display_leveling, display_prompts, display_confirm,
 			display_navigation_test, display_grid_test, display_choices_test, display_titles_test,
 			display_storage_test, display_dirty_test, display_widgets_test, display_lifecycle_test,
-			display_visible_test, display_paint_test, display_start_test):
+			display_visible_test, display_paint_test, display_start_test,
+			lcd_setup_test, display_fixed_test, display_proportional_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
@@ -169,7 +187,8 @@ def main():
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, all_characters=args.all_characters,
-		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves, partial=progress.PARTIAL),
+		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
+		arithmetic_limits=args.arithmetic_limits, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	complete = pair.counts.keys() - progress.PARTIAL.keys()
 	print("Verified", len(complete), "functions in", sum(pair.counts[k] for k in complete), "comparisons")

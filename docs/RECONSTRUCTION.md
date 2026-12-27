@@ -108,7 +108,7 @@ The geometry update at 0x152f0 computes the coordinates of the towers, minimum a
 
 The [command test](../reconstruction/command_check.py) starts two emulators with the same verified stock file and initial RAM. The reference runs the original code. In the second emulator, calls to reconstructed functions go to the separately linked ARM library. The test records the actual entry counts under `runs` in `build/reconstruction/results.json`. A call between two compiled C functions does not count as another redirection.
 
-Each run uses the original command interpreter and queue. Both controllers simulate homing, the probe switch, EEPROM, serial transport and motion completion. They execute the same sequence of reports, saves, moves, G33 survey and mesh edits, G32 plane measurements and settings reload. The tests run the motion fixture before G32 S2 because that command can change the tower calculation mode.
+The second controller decodes the script with the [C parser](../src/f103/command_input.c). The test checks that each controller reaches the idle service after dispatch. Both use the original queue and simulate homing, the probe switch, EEPROM, serial transport and motion completion. They execute the same sequence of reports, saves, moves, G33 survey and mesh edits, G32 plane measurements and settings reload. The tests run the motion fixture before G32 S2 because that command can change the tower calculation mode.
 
 The test compares each segment and every 408-byte queue entry at publication. After each command it also checks RAM below the stack fixture, serial output, probe contacts, EEPROM write locations and EEPROM contents. The stock application still supplies the rest of the code. No flash image is produced. These checks do not measure interrupt timing, mechanical motion or thermal behavior on a printer.
 
@@ -227,3 +227,13 @@ The [usage tests](../reconstruction/thermal_usage_test.py) reproduce an accounti
 The pinned compiler runtime returned true for `NaN > 15.0f` in the linked ARM executable. This changed an auxiliary output in a heater test. The [ARM runtime specification](https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst) requires a false result for unordered operands in `__aeabi_fcmpgt`.
 
 The [library helper](../src/f103/aeabi.c) uses the single-precision bit patterns to compare ordered values. The [runtime test](../reconstruction/arm_runtime.py) calls the resolved symbol in the final test executable. It checks both signs of zero, finite extremes, subnormal numbers, infinities, both signs of NaN and random pairs. This support function and its tests are separate from the recovered firmware counts.
+
+## Script input and numbers
+
+The [script tests](../reconstruction/command_input.py) compare the field masks, every field selected by a mask, command text and the order of calls to dispatch and idle. The input scanner cuts a line at 79 bytes. It scans letters inside a number after it converts that number. The eight letters D, C, H, A, B, K, L and O have separate flags and share one value at offset `0x34`. The last letter sets that value. Tests also cover a missing argument, semicolon comments, text fields, line numbers and incorrect checksums.
+
+The [number reader](../src/f103/numeric_decimal.c) handles decimal and hexadecimal input. Tests compare the two return words, the first unused byte, the local error and the shared error. The [arithmetic helpers](../src/f103/numeric_arithmetic.c) preserve the firmware's rounding and handling of subnormal values and NaNs. Add `--arithmetic-limits` to test 100,000 extra multiply and divide cases and 10,000 extra input strings. The [equality test](../reconstruction/numeric_scale.py) compares the original Z flag against the C return value. The command test keeps the original flag interface.
+
+## LCD setup and fonts
+
+The [LCD tests](../reconstruction/lcd_setup_test.py) check eight recognized controller IDs and the fallback. They compare the bus transactions for probing, reset, orientation and startup. These tests cannot check timing on a physical screen. The [fixed](../reconstruction/display_fixed_test.py) and [proportional](../reconstruction/display_proportional_test.py) font tests use synthetic glyphs. They check cursor updates, clipping, flash reads and pixel writes. An invalid external character clears 32 bytes at the address in R7. The C entry takes that address as its second parameter. Direct tests supply a scratch buffer. The command replay keeps the original callback.
