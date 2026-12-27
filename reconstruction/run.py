@@ -44,6 +44,7 @@ import display_widgets_test
 import display_lifecycle_test
 import display_visible_test
 import display_paint_test
+import display_start_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -65,6 +66,8 @@ import sd_scan
 import sd_reopen
 import sd_browser_start
 import sd_browser_page
+import sd_browser_event
+import numeric_locale
 import transfer
 import trigonometry
 import reports
@@ -76,6 +79,9 @@ import thermal_channels_test
 import thermal_adc_test
 import thermal_pwm_test
 import thermal_sensor_test
+import thermal_report_test
+import thermal_usage_test
+import thermal_targets_test
 import timers
 
 
@@ -136,15 +142,17 @@ def main():
 			print("PASS", suite.__name__, extra.counts.total()-before, "retry limits", flush=True)
 	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
+			thermal_report_test, thermal_usage_test, thermal_targets_test, numeric_locale,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan, sd_reopen, sd_browser_start, sd_browser_page,
+			sd_browser_event,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping,
 			display_events, display_leveling, display_prompts, display_confirm,
 			display_navigation_test, display_grid_test, display_choices_test, display_titles_test,
 			display_storage_test, display_dirty_test, display_widgets_test, display_lifecycle_test,
-			display_visible_test, display_paint_test):
+			display_visible_test, display_paint_test, display_start_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

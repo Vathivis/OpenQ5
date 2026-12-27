@@ -4,7 +4,11 @@ We are reconstructing the F103 application first. The [F103](F103.csv) and [F407
 
 ## What runs today
 
-The C files in [src/f103](../src/f103) compile together into a freestanding Cortex-M3 library. The compiler and archiver need no files from FLSUN. An archive can contain unresolved calls. [services.h](../src/f103/services.h) describes the external functions that the tests can simulate. A complete printer application still needs the rest of the firmware, startup code, device initialization and an independent board test.
+The [F103 list](F103.csv) separates naming, implementation, the direct stock check and inclusion in the combined ARM build. Each direct check uses separate machines for the original and the C code. The comparison can use simulated inputs and service calls. A partial entry has known gaps and stays out of the complete rewrite count.
+
+The command redirect column counts entries from the original application into the C code during the two command sequences. Internal calls between C functions do not increment this counter. The open direct calls column lists targets in the mapped application without a complete C rewrite. It does not resolve indirect calls or external transfers. Even an empty list cannot establish full verification. That requires an independent application with its startup and services in place.
+
+The C files in [src/f103](../src/f103) compile together into a freestanding Cortex-M3 library. The compiler and archiver need no files from FLSUN. An archive can contain unresolved calls. [services.h](../src/f103/services.h) and the subsystem `*_io.h` headers describe the external functions that tests can simulate. A complete printer application still needs the rest of the firmware, startup code, device initialization and an independent board test.
 
 | Command from the repository root | Result |
 | --- | --- |
@@ -209,3 +213,11 @@ The [widget tests](../reconstruction/display_widgets_test.py) check allocation f
 The [reopen path](../src/f103/sd_reopen.c) selects the next screen after an unsuccessful file open, a failed restart scan or a successful seek and restart. The browser entry resets its folders and path. The [page builder](../src/f103/sd_browser_page.c) reaches an external directory scan at `0x4794c`. Tests stop there. A separate set of synthetic directory pages exercises the continuation at `0x47950`. Both sets count under one partial entry. No scan implementation is included.
 
 The [ADC setup](../src/f103/thermal_adc.c) selects channels 11, 12, 10 and 13 and configures four halfword transfers. Only the first three slots are used in the sample service. The reset routine at `0x2a828` uses register `0x4002100c`. Its corrected name follows the APB2 reset register in the [ST header](https://github.com/STMicroelectronics/cmsis-device-f1/blob/master/Include/stm32f103xe.h). The calibration tests use synthetic register responses. Two more checks keep each calibration bit set and confirm that sampling does not start within 30,000 instructions.
+
+## Desktop, browser events and heater requests
+
+The [desktop startup test](../reconstruction/display_start_test.py) initializes the 100 identifier slots and checks root creation and the first repaint with a simulated LCD. [Callback dispatch](../src/f103/display_callbacks.h) routes the recovered window tokens to their C handlers. The [browser event test](../reconstruction/sd_browser_event.py) stops before the scan requests at `0x46c02` and `0x4711c`. Tests with fresh directory records enter the two continuations separately. Neither continuation increases the function count.
+
+The [heater request tests](../reconstruction/thermal_targets_test.py) check limits, cancellation, standby, temperature waits and retraction with simulated time, temperature and movement. They include both signs of a nonnumeric floating-point value because a compiler comparison initially changed the auxiliary duty. No physical load is connected to these tests.
+
+The [usage tests](../reconstruction/thermal_usage_test.py) reproduce an accounting discrepancy. A stored 2.5 m and a session of 1.5 m produce a saved total of 4 m. The immediate report then adds the same session again and displays 5.50 m. The reconstruction retains this behavior for comparison.

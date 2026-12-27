@@ -1,4 +1,5 @@
 #include "display_windows.h"
+#include "display_callbacks.h"
 #include "display_windows_io.h"
 #include "display_pointer.h"
 #include "registers.h"
@@ -77,7 +78,7 @@ int q5_window_enabled(int handle) {
 void q5_window_send(int handle, Q5Message *message) {
 	if (handle && window(handle)->callback) {
 		message->target = handle;
-		window(handle)->callback(message);
+		display_callback(window(handle)->callback, message);
 	}
 }
 
@@ -116,7 +117,7 @@ void q5_window_deliver(int handle, Q5Message *message) {
 	Q5Window *item = window(handle);
 	message->target = handle;
 	if (item->callback)
-		item->callback(message);
+		display_callback(item->callback, message);
 	else
 		q5_window_default(message);
 }

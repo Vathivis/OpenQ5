@@ -1,0 +1,32 @@
+#ifndef OPENQ5_DISPLAY_CALLBACKS_H
+#define OPENQ5_DISPLAY_CALLBACKS_H
+
+#include "display_menu.h"
+#include "display_grid.h"
+#include "display_choices.h"
+#include "display_actions.h"
+#include "display_paint.h"
+
+// The ABI stores original Thumb addresses in RAM. Resolve the known tokens
+// to their C implementations and pass native application callbacks through.
+static inline void display_callback(void (*handler)(Q5Message *), Q5Message *message) {
+	switch ((uintptr_t)handler) {
+	case Q5_CALLBACK(0x549f8): q5_level_event(message); break;
+	case Q5_CALLBACK(0x25960): q5_dialog_event(message); break;
+	case Q5_CALLBACK(0x49514): q5_menu_31_event(message); break;
+	case Q5_CALLBACK(0x48f04): q5_menu_12_event(message); break;
+	case Q5_CALLBACK(0x52d54): q5_menu_13_event(message); break;
+	case Q5_CALLBACK(0x544cc): q5_menu_24_event(message); break;
+	case Q5_CALLBACK(0x4c4a8): q5_menu_27_event(message); break;
+	case Q5_CALLBACK(0x53098): q5_menu_14_event(message); break;
+	case Q5_CALLBACK(0x53538): q5_menu_16_event(message); break;
+	case Q5_CALLBACK(0x54194): q5_menu_22_event(message); break;
+	case Q5_CALLBACK(0x5329c): q5_menu_15_event(message); break;
+	case Q5_CALLBACK(0x53c84): q5_menu_17_event(message); break;
+	case Q5_CALLBACK(0x53e68): q5_menu_18_event(message); break;
+	case Q5_CALLBACK(0x465ee): q5_desktop_event(message); break;
+	default: handler(message); break;
+	}
+}
+
+#endif

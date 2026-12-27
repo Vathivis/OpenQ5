@@ -1,5 +1,5 @@
 """Derive the public function lists and README from the two indexes and actual test runs."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import csv
 from io import StringIO
 from pathlib import Path
@@ -11,6 +11,7 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
+	"q5_browser_event": "Two directory scan calls are external. The event tests check their boundaries and separate continuations.",
 	"q5_browser_page": "The directory scan leaves the application. Setup and the continuation have separate tests.",
 	"q5_dialog_event": "Confirm actions for dialog types 1 and 2 leave the mapped application.",
 	"q5_read_temperature": "Six sensor types reference missing tables. The comparison stops before the address-zero load.",
@@ -27,6 +28,11 @@ def render(indexes, owners, counts, flows):
 	require(set(counts) == set(owners) and all(counts.values()), "Missing comparisons")
 	require(PARTIAL.keys() <= owners.keys(), "Unknown partial function", PARTIAL.keys() - owners.keys())
 	complete = owners.keys() - PARTIAL.keys()
+	redirects = Counter()
+	for run in flows:
+		redirects.update(run["redirected"])
+	require(redirects and redirects.keys() <= complete and all(n > 0 for n in redirects.values()),
+		"Unknown or partial command test functions", redirects.keys() - complete)
 	rows, files = [], {}
 	by_module = defaultdict(list)
 	for index in indexes:
@@ -37,7 +43,11 @@ def render(indexes, owners, counts, flows):
 		require(len({f["entry"] for f in entries}) == len(entries), board, "Duplicate entry")
 		table = StringIO()
 		writer = csv.writer(table, lineterminator="\n")
-		writer.writerow(["File offset", "Flash address", "Name", "Status", "Source", "Comparisons"])
+		header = ["File offset", "Flash address", "Name", "Status", "Source", "Comparisons"]
+		if board == "F103":
+			header.extend(["Direct stock check", "In shared build", "Command redirects", "Open direct calls"])
+		writer.writerow(header)
+		implemented = {f["entry"] for f in entries if f["name"] and "q5_"+f["name"] in complete}
 		verified = 0
 		for f in sorted(entries, key=lambda x: x["entry"]):
 			offset, label = f["entry"], f["name"] or ""
@@ -50,7 +60,13 @@ def render(indexes, owners, counts, flows):
 				else:
 					by_module[path].append((label, cases))
 					verified += 1
-			writer.writerow([f"0x{offset:05x}", f"0x{index['base'] + offset:08x}", label, status, path, cases])
+			row = [f"0x{offset:05x}", f"0x{index['base'] + offset:08x}", label, status, path, cases]
+			if board == "F103":
+				check = "passed" if symbol in complete else "partial" if symbol in PARTIAL else ""
+				calls = {target for _, target, _ in f["calls"] if target is not None}
+				pending = " ".join(f"0x{target:05x}" for target in sorted(calls - implemented) if target >= 0x8000)
+				row.extend([check, "yes" if path else "", redirects[symbol] or "", pending])
+			writer.writerow(row)
 		target = Path("docs") / (board + ".csv")
 		files[target] = table.getvalue()
 		rows.append(f"| [{board}]({target.as_posix()}) | {len(entries):,} | {len(named):,} | {verified:,} |")
@@ -58,8 +74,6 @@ def render(indexes, owners, counts, flows):
 	main = next(index for index in indexes if index["board"] == "F103")
 	named = [f for f in main["functions"] if f["name"]]
 	rewritten = [f for f in named if "q5_"+f["name"] in complete]
-	redirected = {name for run in flows for name in run["redirected"]}
-	require(redirected and redirected <= complete, "Unknown or partial command test functions", redirected - complete)
 	lines = [
 		START,
 		"| Board and function list | Candidate functions | Recovered names | Tested C rewrites |",
@@ -71,7 +85,15 @@ def render(indexes, owners, counts, flows):
 		f"Named functions cover {code_size(main, named):,} of these bytes. "
 		f"Functions with C rewrites cover {code_size(main, rewritten):,}. "
 		"Each shared block counts once. These numbers describe the original code, not test coverage.", "",
-		f"The [G-code tests](reconstruction/command_check.py) redirect calls to **{len(redirected)} rewrites** "
+		"| F103 verification stage | Functions |",
+		"| --- | ---: |",
+		f"| Identified by name | {len(named):,} |",
+		f"| C implementation in the shared build, including partial entries | {len(owners):,} |",
+		f"| Partial implementations | {len(PARTIAL):,} |",
+		f"| Complete rewrites with passing independent stock comparisons | {len(complete):,} |",
+		f"| Called directly from stock code in the command tests | {len(redirects):,} |",
+		"| Verified in a complete standalone application | 0 |", "",
+		f"The [G-code tests](reconstruction/command_check.py) redirect calls to **{len(redirects)} rewrites** "
 		f"in the stock application. They compare {sum(r['commands'] for r in flows):,} commands, "
 		f"{sum(r['segments'] for r in flows):,} motion segments and {sum(r['contacts'] for r in flows):,} "
 		"simulated probe contacts across both tower calculation modes.", "",

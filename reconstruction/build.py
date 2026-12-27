@@ -56,7 +56,7 @@ def compile_sources():
 def link_test(archive, owners):
 	# A missing implementation must have an explicit service declaration.
 	headers = [SRC/"services.h", *sorted(SRC.glob("sd_*_io.h")),
-		*sorted(SRC.glob("display_*_io.h"))]
+		*sorted(SRC.glob("display_*_io.h")), *sorted(SRC.glob("thermal_*_io.h"))]
 	declared = dict.fromkeys(name for header in headers
 		for name in re.findall(r"\b(q5_\w+)\(", header.read_text(encoding="utf-8")))
 	imports = {name: IMPORTS + i*4 for i, name in enumerate(declared) if name not in owners}
