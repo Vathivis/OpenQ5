@@ -9,7 +9,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 910 | 203 | 124 |
+| [F103](docs/F103.csv) | 910 | 208 | 132 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
@@ -20,14 +20,15 @@ Each column includes the entries in the next column. A name describes the inferr
 | [correction](src/f103/correction.c) | 6 | 2,100 |
 | [gpio](src/f103/gpio.c) | 9 | 1,733 |
 | [interrupts](src/f103/interrupts.c) | 13 | 344 |
+| [kinematics](src/f103/kinematics.c) | 2 | 3,260 |
 | [limits](src/f103/limits.c) | 12 | 2,918 |
-| [numbers](src/f103/numbers.c) | 4 | 1,320 |
+| [numbers](src/f103/numbers.c) | 10 | 2,058 |
 | [position](src/f103/position.c) | 5 | 482 |
 | [report](src/f103/report.c) | 23 | 982 |
 | [serial](src/f103/serial.c) | 22 | 808 |
 | [settings](src/f103/settings.c) | 6 | 215 |
 | [timers](src/f103/timers.c) | 18 | 556 |
-| **Total** | **124** | **11,769** |
+| **Total** | **132** | **15,767** |
 <!-- /openq5:progress -->
 
 The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.

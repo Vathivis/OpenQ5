@@ -56,6 +56,8 @@ ANCHORS = {
 		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
 		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
 		0x37e00: 'refresh_checksum', 0x232c8: 'info_line',
+		0x1e4b0: 'plan_ramps', 0x38918: 'floor_double', 0x24e38: 'double_to_int',
+		0x42e68: 'error_location', 0x582f4: 'math_domain_error',
 		0x19768: 'correction_enable', 0x197ca: 'correction_disable', 0x198e6: 'correction_report',
 		0x3482c: 'apply_rotation', 0x348f0: 'undo_rotation', 0x349ac: 'reset_rotation', 0x15d7e: 'set_g92_offsets',
 		0x14fbe: 'set_debug_level', 0x14fe6: 'toggle_debug_echo', 0x15012: 'toggle_debug_info',

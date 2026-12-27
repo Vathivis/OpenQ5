@@ -1,0 +1,104 @@
+"""Check all tower failure branches, the correction cache, roots and trapezoid planning."""
+from itertools import product
+from random import Random
+from struct import pack, unpack
+
+from bed import FLAGS, MOTION, setup
+from machine import require
+import reports
+from leveling import TOWERS, ROD_SQUARED
+
+CACHE = 0x20002878
+INPUT = 0x20000200
+OUTPUT = INPUT + 12
+
+
+def numbers(pair, rng):
+	pair.reset()
+	require(pair.call("error_location", results=1) == 0x200028b0)
+	pair.call("math_domain_error")
+	require(pair.original.read(0x200028b0) == 33)
+	for width in (32, 64):
+		fraction = 23 if width == 32 else 52
+		one = (127 if width == 32 else 1023) << fraction
+		sign = 1 << (width-1)
+		infinity = sign - (1 << fraction)
+		edges = (0, 1, (1 << fraction)-1, 1 << fraction, one-1, one, one+1, 3*one//2,
+			infinity-1, infinity, infinity+1, infinity+(1 << (fraction-1)))
+		values = [n | flag for n, flag in product(edges, (0, sign))]
+		values.extend(rng.getrandbits(width) for _ in range(160))
+		for bits in values:
+			pair.write(0x200028b0, 0)
+			if width == 32:
+				pair.call("sqrt_single", bits, results=1)
+			else:
+				words = (bits & 0xffffffff, bits >> 32)
+				pair.call("sqrt_double", *words, results=2)
+				pair.call("double_to_int", *words, results=1)
+				pair.call("floor_double", *words, results=2)
+
+
+def ramps(pair, rng):
+	move = 0x20000400
+	for i in range(400):
+		pair.write(move, rng.randbytes(416))
+		pair.write(move, pack("<II", int(i == 0), int(i == 1)))
+		pair.write(move+0x4c, pack("<f", 0.125 if i % 2 else 1))
+		edges = (0.0, 0.125, 0.5, 1.0, 1.5, 8.0)
+		pair.write(move+0x58, pack("<2f", rng.choice(edges), rng.choice(edges)))
+		peak = rng.choice((0, 1, 1200, 65535, 100000, 170000))
+		accel = rng.choice((1, 444, 80000, 0x7fffffff))
+		pair.write(move+0x180, accel)
+		pair.write(move+0x188, peak)
+		pair.write(move+0x194, rng.choice((1, 20, 200, 4096, 32767, 262144)))
+		pair.call("plan_ramps", move)
+		require(i == 1 or pair.original.read(move) & 1)
+		# A second pass must preserve the already calculated fields.
+		pair.call("plan_ramps", move)
+
+
+def move(pair, x, y, z):
+	pair.write(INPUT, pack("<3i", x, y, z))
+	pair.write(OUTPUT, bytes([0xab])*12)
+	return pair.call("delta_towers", INPUT, OUTPUT, results=1)
+
+
+def towers(pair, rng):
+	for single in (False, True):
+		setup(pair, rng)
+		pair.write(CACHE, bytes(12))
+		pair.write(0x20002064, pack("<7i", 1200, *TOWERS))
+		pair.write(FLAGS, single << 7, 1)
+		kind = "<3f" if single else "<3I"
+		pair.write(0x20002050, pack(kind, *(ROD_SQUARED + n for n in (0, -34399, 34401))))
+		accepted = 0
+		for i in range(1200):
+			z = (16, -7100, 300, 900, 0)[(i//37) % 5]
+			age, old_z, _ = unpack("<3i", pair.original.cpu.mem_read(CACHE, 12))
+			accepted += move(pair, rng.randrange(-9700, 9701), rng.randrange(-9700, 9701), z)
+			require(pair.original.read(CACHE) == (0 if age >= 14 or old_z != z else age + 1))
+		require(0 < accepted < 1200)
+		# Split out failures by axis and tower. The original leaves earlier
+		# tower results in place on failure and reports only in double mode.
+		pair.write(MOTION+40, 0, 1)
+		pair.write(CACHE, bytes(12))
+		pair.write(0x20002050, pack(kind, *([ROD_SQUARED]*3)))
+		for i, axis in enumerate("ABC"):
+			for dx, dy, reason in ((0, 65535, "pos y steps "), (0, 65534, "pos y square "),
+					(-65535, 0, "pos x steps "), (65534, 0, "pos x square "), (0, 17200, " hit floor")):
+				positions = [0]*6
+				positions[2*i:2*i+2] = [dx, dy]
+				pair.write(0x20002068, pack("<6i", *positions))
+				pair.write(FLAGS, single << 7, 1)
+				require(not move(pair, 0, 0, 3))
+				expected = b"" if single else ("Error:" + axis + reason + "\n").encode()
+				require(reports.output(pair.original) == expected, reports.output(pair.original), expected)
+				pair.write(FLAGS, (single << 7) | 64, 1)
+				require(move(pair, 0, 0, 3) == (reason == " hit floor"))
+
+
+def verify(pair):
+	rng = Random(0x1e580)
+	numbers(pair, rng)
+	ramps(pair, rng)
+	towers(pair, rng)

@@ -77,3 +77,9 @@ The tests also exercise the three signed travel limits with each enable mask, bo
 [Position conversion](../src/f103/position.c) applies the stored basis or its transpose, sets G92 offsets and reconstructs the current position from planned steps. The [comparisons](../reconstruction/bed.py) check the order of writes to the current and last commanded coordinates. Disabling correction recalculates the current position without updating the last command.
 
 [The original correction code](../src/f103/correction.c) handles delta and rectangular spacing, including unequal X and Y steps. It clamps the cell indices and allows extrapolation past the edge. The tests cover the enable and inhibit flags, both fade boundaries, stored enable changes, edits near and beyond the limits, and full 25-line G33 reports through both transports. They do not use an experimental mesh layout.
+
+## Delta towers and acceleration
+
+The [tower transform](../src/f103/kinematics.c) recalculates correction on a change in Z or the fifteenth call. The single-precision path rounds to the nearest step. The double-precision path truncates toward zero and emits a specific error for each tower and failure stage. The [kinematics cases](../reconstruction/kinematics.py) check 2,400 moves with unequal rod lengths plus scripted failures. They compare the correction cache, all output words including partially written results, and the error text. Both machines run the full correction and tower calculations.
+
+The acceleration routine computes start and finish rates and limits the two ramps on short segments. Cases exercise the two bypass flags, an already calculated segment, rates at and above the requested peak and short and long moves with positive acceleration. Square-root tests include signed zero, subnormal inputs, overflow limits and the math error value stored at 0x200028b0. These tests cover individual functions, not a complete print.

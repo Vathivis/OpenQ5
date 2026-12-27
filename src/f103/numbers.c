@@ -44,3 +44,68 @@ float q5_floor_float(float value) {
 	int32_t truncated = (int32_t)value;
 	return (float)truncated > value ? (float)(truncated - 1) : (float)truncated;
 }
+
+double q5_floor_double(double value) {
+	uint64_t bits;
+	__builtin_memcpy(&bits, &value, sizeof(bits));
+	unsigned exponent = (unsigned)(bits >> 52) & 2047;
+	if (exponent >= 1075 || (bits << 1) == 0)
+		return value;
+	if (exponent < 1023)
+		return bits >> 63 ? -1.0 : 0.0;
+	uint64_t fraction = (UINT64_C(1) << (1075 - exponent)) - 1;
+	if (bits >> 63)
+		bits += fraction;
+	bits &= ~fraction;
+	__builtin_memcpy(&value, &bits, sizeof(bits));
+	return value;
+}
+
+int32_t q5_double_to_int(double value) {
+	uint64_t bits;
+	__builtin_memcpy(&bits, &value, sizeof(bits));
+	if ((bits & INT64_MAX) >= UINT64_C(0x41e0000000000000))
+		return bits >> 63 ? INT32_MIN : INT32_MAX;
+	return (int32_t)value;
+}
+
+volatile int32_t *q5_error_location(void) {
+	return (volatile int32_t *)0x200028b0;
+}
+
+void q5_math_domain_error(void) {
+	*q5_error_location() = 33;
+}
+
+// For negative inputs stock sets the math error and constructs a NaN
+// with bits from the original exponent. Preserve both observable effects.
+float q5_sqrt_single(float value) {
+	uint32_t bits = bits_of(value);
+	if (!(bits << 1))
+		return 0;
+	if ((bits >> 31) && bits <= 0xff800000u) {
+		q5_math_domain_error();
+		bits = ~(bits >> 23);
+		__builtin_memcpy(&value, &bits, sizeof(bits));
+		return value;
+	}
+	if ((bits & 0x7f800000u) == 0x7f800000u)
+		return value;
+	return __builtin_sqrtf(value);
+}
+
+double q5_sqrt_double(double value) {
+	uint32_t words[2];
+	__builtin_memcpy(words, &value, sizeof(words));
+	if (!(words[1] << 1) && !words[0])
+		return 0;
+	if ((words[1] >> 31) && words[1] <= 0xfff00000u) {
+		q5_math_domain_error();
+		words[1] = ~(words[1] >> 20);
+		__builtin_memcpy(&value, words, sizeof(words));
+		return value;
+	}
+	if ((words[1] & 0x7ff00000u) == 0x7ff00000u)
+		return value;
+	return __builtin_sqrt(value);
+}
