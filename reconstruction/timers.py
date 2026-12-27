@@ -7,6 +7,11 @@ from unicorn import arm_const as arm
 
 
 def verify(pair):
+	with pair.intercept("pwm_and_adc"):
+		check_timers(pair)
+
+
+def check_timers(pair):
 	rng = Random(0x2a700)
 	pair.reset(rng.randbytes(65536))
 	for service in ("stepper_timer", "pwm_and_adc", "systick_service"):

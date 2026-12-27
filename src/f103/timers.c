@@ -1,6 +1,7 @@
 /* STM32F103 timer register accesses recovered from Q5 2.5. */
 #include "timers.h"
 #include "services.h"
+#include "thermal_pwm.h"
 #include "registers.h"
 
 enum {

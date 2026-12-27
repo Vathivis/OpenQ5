@@ -17,6 +17,9 @@ void q5_pin_remap(uint32_t mapping, int enable);
 void q5_pin_mode(unsigned pin, unsigned mode);
 void q5_pin_write(unsigned pin, unsigned value);
 int q5_pin_read(unsigned pin);
+void q5_output_mode(unsigned pin, unsigned mode);
+void q5_write_output(unsigned pin, int value);
+int q5_read_input(unsigned pin);
 void q5_nv_gpio_init(void);
 
 #endif

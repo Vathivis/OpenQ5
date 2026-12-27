@@ -101,6 +101,19 @@ int q5_pin_read(unsigned pin) {
 	return pin < sizeof(pins) && q5_gpio_input_bit(port_for(pin), bit_for(pin));
 }
 
+// The output library uses a second set of entry points and the same pin table.
+void q5_output_mode(unsigned pin, unsigned mode) {
+	q5_pin_mode(pin, mode);
+}
+
+void q5_write_output(unsigned pin, int value) {
+	q5_pin_write(pin, value);
+}
+
+int q5_read_input(unsigned pin) {
+	return q5_pin_read(pin);
+}
+
 void q5_nv_gpio_init(void) {
 	const Q5GpioConfig config = { 0xc0, 3, 0x10 };
 	q5_apb2_clock(8, 1);

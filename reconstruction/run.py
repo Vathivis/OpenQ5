@@ -62,6 +62,10 @@ import reports
 import uart
 import settings
 import nv_bus
+import pwm
+import thermal_channels_test
+import thermal_pwm_test
+import thermal_sensor_test
 import timers
 
 
@@ -86,10 +90,11 @@ def main():
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card and DMA retry loops")
+	parser.add_argument("--sensor-curves", action="store_true", help="Check all 12-bit samples on each populated temperature curve")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
-	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits):
+	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves):
 		parser.error("Updating the tracker and running comparisons require the original image")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
@@ -101,6 +106,12 @@ def main():
 	pair = Comparison(raw, index, sections, entries, imports)
 	check_comparator(pair)
 	display_bus.check_comparator(pair)
+	thermal_sensor_test.check_absent(pair)
+	print("PASS missing sensor table boundaries", flush=True)
+	if args.sensor_curves:
+		extra = Comparison(raw, index, sections, entries, imports)
+		thermal_sensor_test.verify_curves(extra)
+		print("PASS", extra.counts.total(), "temperature curve samples", flush=True)
 	if args.all_characters:
 		# Keep optional checks separate so the public counts stay reproducible.
 		extra = Comparison(raw, index, sections, entries, imports)
@@ -113,7 +124,8 @@ def main():
 			before = extra.counts.total()
 			suite.verify_limits(extra)
 			print("PASS", suite.__name__, extra.counts.total()-before, "retry limits", flush=True)
-	for suite in (nv_bus, settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
+	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
+			thermal_channels_test, thermal_pwm_test, thermal_sensor_test, limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan,
@@ -134,7 +146,7 @@ def main():
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, all_characters=args.all_characters,
-		sd_retry_limits=args.sd_retry_limits, partial=progress.PARTIAL),
+		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	complete = pair.counts.keys() - progress.PARTIAL.keys()
 	print("Verified", len(complete), "functions in", sum(pair.counts[k] for k in complete), "comparisons")

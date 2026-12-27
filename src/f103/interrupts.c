@@ -1,4 +1,5 @@
 #include "interrupts.h"
+#include "gpio.h"
 #include "registers.h"
 #include "services.h"
 
@@ -54,6 +55,25 @@ static void service_line(uint32_t mask) {
 		}
 		q5_enable_interrupts();
 	}
+}
+
+static void callback_line(unsigned line) {
+	q5_write_output(72, 1);
+	uint32_t mask = 1u << line;
+	if (q5_exti_pending(mask)) {
+		q5_exti_clear(mask);
+		uintptr_t target = Q5_U32(0x2000cb60 + 4*line);
+		if (target)
+			((void (*)(void))target)();
+	}
+}
+
+void q5_exti0_irq(void) {
+	callback_line(0);
+}
+
+void q5_exti4_irq(void) {
+	callback_line(4);
 }
 
 void q5_exti1_irq(void) {
