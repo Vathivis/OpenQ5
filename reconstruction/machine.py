@@ -167,10 +167,12 @@ class Comparison:
 		for m in self.machines:
 			m.inputs[address] = deque(values)
 
-	def call(self, name, *args, results=0, limit=200000, masked=0):
+	def call(self, name, *args, results=0, limit=200000, masked=0, static_base=None):
 		key = "q5_" + name
 		offset = self.offsets[key]
 		registers = [0x94600000 + i*0x41 + (self.counts[key] & 63) for i in range(13)]
+		if static_base is not None:
+			registers[9] = static_base
 		a, b = self.machines
 		try:
 			expected = a.run(FLASH + offset, args, registers, results, limit, masked)

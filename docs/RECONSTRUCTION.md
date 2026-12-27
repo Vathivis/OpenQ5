@@ -289,3 +289,17 @@ The [timer tests](../reconstruction/thermal_timer_test.py) follow TIM4 setup thr
 The [serial driver](../src/f103/transfer_serial.c) constructs two 48-byte port objects. Tests compare the register sequence, queue setup and shutdown. The [transfer buffer](../src/f103/transfer_buffer.c) recognizes complete lines, filters status messages and drops an overfull line. The [status tests](../reconstruction/transfer_status.py) supply complete synthetic records and simulate the UART response.
 
 The [home screen](../src/f103/display_home.c) draws tool values, bed readings, fan animation and status. The [image tests](../reconstruction/display_assets_test.py) use synthetic SPI data and palettes. They compare writes to both supported LCD controllers. The name buffer holds at most 51 characters plus a terminator. The C lookup stops when a name does not fit.
+
+## RAM initialization and exit paths
+
+The [startup records](../src/f103/scatter.c) clear 42,452 bytes at `0x200028b8` and initialize 10,422 bytes at `0x20000000`. The two intervening bytes retain their previous values. The initializer uses a 534-byte data stream at file offset `0x731fc`. No copy of that stream is in the source tree. Tests place these bytes in non-executable RAM and compare the two machines up to the third constructor. A separate test substitutes a constructor service and verifies completion of the table walk.
+
+The [record tests](../reconstruction/scatter_test.py) check split ranges, overlapping copies, both count extensions, backwards references and base-relative output. The original uses R9 for the base. The C functions receive it as an explicit argument. If an output record cannot accept another byte, the original calls the [runtime exit handler](../src/f103/termination.c). The test intercepts the breakpoint in the emulator and checks three successive requests. This path does not return.
+
+## Transfer, endstops and panel controls
+
+The [packet tests](../reconstruction/transfer_packet.py) compare escaped data, timeouts, command mismatches and queue movement. The `--sd-retry-limits` option includes a 65,535-byte reply through a 1 KiB receive queue. The [update tests](../reconstruction/transfer_update.py) simulate file reads, serial progress, retries and shutdown. The [startup selection tests](../reconstruction/transfer_startup.py) check the selected file and rename result on a synthetic card.
+
+The [endstop tests](../reconstruction/thermal_endstop_test.py) compare axis masks, direction, remaining steps and the hit counters for every indexed block. A probe contact saves and clears the remaining count. A three-tower positive limit during probing saves it and leaves it in the move. The [small Z step tests](../reconstruction/thermal_step_pins_test.py) compare direction changes, pulses and restoration of simulated pin levels. These checks do not measure electrical timing.
+
+The [jog controls](../src/f103/display_jog.c), [pause and resume screens](../src/f103/display_job.c), [extrusion page](../src/f103/display_extrude.c) and [rate controls](../src/f103/display_rates.c) connect button releases to the event queue. The rate tests include the different upper limits used on increase and decrease.

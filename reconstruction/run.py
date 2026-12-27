@@ -57,6 +57,10 @@ import display_refresh_test
 import display_print_page_test
 import display_assets_test
 import display_home_test
+import display_jog_test
+import display_job_test
+import display_extrude_test
+import display_rates_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -97,6 +101,9 @@ import transfer_helpers
 import transfer_buffer
 import transfer_status
 import transfer_serial
+import transfer_packet
+import transfer_update
+import transfer_startup
 import dispatch
 import trigonometry
 import reports
@@ -122,7 +129,10 @@ import thermal_settings_report_test
 import thermal_tool_test
 import thermal_timer_test
 import thermal_tick_test
+import thermal_step_pins_test
+import thermal_endstop_test
 import startup_test
+import scatter_test
 import timers
 
 
@@ -146,7 +156,7 @@ def main():
 	parser.add_argument("--build-only", action="store_true", help="Compile without any original files")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
-	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card and DMA retry loops")
+	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card, DMA and transfer limits")
 	parser.add_argument("--sensor-curves", action="store_true", help="Check all 12-bit samples on each populated temperature curve")
 	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
 	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
@@ -198,20 +208,22 @@ def main():
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	if args.sd_retry_limits:
 		extra = Comparison(raw, index, sections, entries, imports)
-		for suite in (sd_power, sd_reads, sd_writes):
+		for suite in (sd_power, sd_reads, sd_writes, transfer_packet):
 			before = extra.counts.total()
 			suite.verify_limits(extra)
-			print("PASS", suite.__name__, extra.counts.total()-before, "retry limits", flush=True)
+			print("PASS", suite.__name__, extra.counts.total()-before, "limit cases", flush=True)
 	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
 			thermal_report_test, thermal_usage_test, thermal_targets_test, thermal_control_test,
 			thermal_single_test, thermal_runtime_test, thermal_tune_test, thermal_extruders_test,
 			thermal_periodic_test, thermal_epr_test, thermal_settings_report_test, thermal_tool_test,
-			thermal_timer_test, thermal_tick_test, startup_test,
+			thermal_timer_test, thermal_tick_test, thermal_step_pins_test, thermal_endstop_test,
+			startup_test, scatter_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
 			format_float, format_fields, command_input, receiver, dispatch, transfer_helpers,
 			transfer_buffer, transfer_status, transfer_serial,
+			transfer_packet, transfer_update, transfer_startup,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
@@ -224,7 +236,8 @@ def main():
 			display_visible_test, display_paint_test, display_start_test,
 			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test,
 			display_print_test, display_dispatch_test, display_refresh_test, display_print_page_test,
-			display_assets_test, display_home_test):
+			display_assets_test, display_home_test, display_jog_test, display_job_test,
+			display_extrude_test, display_rates_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

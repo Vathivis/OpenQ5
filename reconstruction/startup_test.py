@@ -98,7 +98,8 @@ def callbacks(pair, rng):
 		pair.original.cpu.ctl_flush_tb()
 
 
-def first_two(pair, rng):
+@contextmanager
+def constructor_boundary(pair, extra_frame=0):
 	m = pair.original
 	hits = []
 	def boundary(cpu, pc, size, data):
@@ -107,10 +108,10 @@ def first_two(pair, rng):
 		if slot != 0x730f8:
 			return
 		# Stop at the BLX instruction. Do not fetch the third constructor.
-		require(cpu.reg_read(arm.UC_ARM_REG_SP) == SP-24)
+		require(cpu.reg_read(arm.UC_ARM_REG_SP) == SP-24-extra_frame)
 		require(m.read(SP-4) == EXIT | 1)
 		cpu.reg_write(REGS[4], m.read(SP-8))
-		cpu.reg_write(REGS[5], m.read(SP-16))
+		cpu.reg_write(REGS[5], m.read(SP-16-extra_frame))
 		cpu.reg_write(arm.UC_ARM_REG_SP, SP)
 		cpu.reg_write(arm.UC_ARM_REG_PC, EXIT | 1)
 
@@ -118,14 +119,19 @@ def first_two(pair, rng):
 	hook = m.cpu.hook_add(uc.UC_HOOK_CODE, boundary, None, pc, pc)
 	m.cpu.ctl_flush_tb()
 	try:
+		yield hits
+	finally:
+		m.cpu.hook_del(hook)
+		m.cpu.ctl_flush_tb()
+
+
+def first_two(pair, rng):
+	with constructor_boundary(pair) as hits:
 		for _ in range(16):
 			pair.reset(rng.randbytes(65536))
 			hits.clear()
 			pair.call("startup_constructors")
 			require(hits == [0x730f0, 0x730f4, 0x730f8])
-	finally:
-		m.cpu.hook_del(hook)
-		m.cpu.ctl_flush_tb()
 
 
 def verify(pair):
