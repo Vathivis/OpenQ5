@@ -1,0 +1,371 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyelftools==0.32", "capstone==5.0.6"]
+# ///
+"""Recover a local Thumb control-flow index from the two supported stock images."""
+import argparse
+from collections import Counter, defaultdict, deque
+import json
+from pathlib import Path
+import re
+import struct
+
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_MCLASS, CS_MODE_THUMB
+from mesh_build import base, f4base, sha, source, stock
+import ram_fields
+
+OUT = Path('build/atlas')
+# Physical file offsets. Labels describe observations, not original source names.
+ANCHORS = {
+	'F103': {
+		0xb18c: 'volume_register', 0xb1d0: 'file_open', 0xb938: 'file_read', 0xc490: 'file_close',
+		0xf480: 'nv_read', 0xf8c4: 'nv_write', 0x113cc: 'dispatch_g', 0x12acc: 'dispatch_m',
+		0x14a30: 'dispatch_command', 0x15ea4: 'linear_move', 0x1973e: 'survey_entry',
+		0x198fa: 'mesh_reset', 0x19cd4: 'survey', 0x1a534: 'z_correction',
+		0x1a6a4: 'mesh_edit', 0x1a7f0: 'mesh_list',
+		0x1d3c0: 'survey_move', 0x1e580: 'delta_towers', 0x1eaa0: 'delta_queue',
+		0x233ec: 'output', 0x236a8: 'report_suffix', 0x23714: 'report_prefix',
+		0x26fd4: 'ascii_command', 0x29d48: 'disk_status', 0x317c8: 'sqrt_double', 0x33904: 'g32_level',
+		0x33f74: 'probe_start', 0x3404a: 'probe_end', 0x34120: 'probe_measure',
+		0x34d70: 'settings_store', 0x3811c: 'sqrt_single', 0x49ff4: 'set_label',
+		0x54bda: 'level_screen', 0x59c50: 'copy_label',
+		0xfcd0: 'nv_send_byte', 0xfd88: 'nv_receive_byte', 0x10860: 'wait_motion',
+		0x14c3c: 'sample_endstops', 0x152f0: 'update_kinematics', 0x159a8: 'stop_machine',
+		0x17484: 'home_axes', 0x1ac90: 'probe_move', 0x1c8a8: 'relative_move',
+		0x22876: 'main', 0x29b28: 'fatal_stop', 0x29ba8: 'fatal_report',
+		0x29d56: 'disk_read', 0x29d78: 'disk_write', 0x2cbe6: 'serial_byte',
+		0x2ce28: 'g333_service', 0x31b94: 'probe_plane', 0x34534: 'probe_result',
+		0x356a4: 'store_probe_defaults', 0x35cf4: 'settings_load', 0x36660: 'settings_init',
+		0x37db0: 'settings_checksum', 0x396d4: 'sd_init', 0x3d8f8: 'store_config_defaults',
+		0x3f30a: 'config_init', 0x3f9e8: 'derive_config', 0x4f5c0: 'enqueue_text',
+		0x23a84: 'watchdog_reload', 0x34a40: 'm206_update', 0x3810c: 'store_mesh_cell',
+		0x5878c: 'nv_int32', 0x587b8: 'nv_float',
+		0x10f14: 'set_flow', 0x2f9d8: 'select_extruder',
+		0x2483c: 'spi_read', 0x25960: 'dialog_event', 0x25cc8: 'dialog_screen',
+		0x549f8: 'level_event',
+		0x2a392: 'tim2_irq', 0x2a3d6: 'tim4_irq', 0x2a4ec: 'systick_irq',
+		0x4d8b6: 'timer_interrupt_pending', 0x4d8ca: 'timer_interrupt_clear',
+		0x2a700: 'timer_set_interval', 0xf050: 'stepper_timer',
+		0x209b0: 'step_delta_queue', 0x21528: 'step_linear_queue', 0x38e18: 'delta_endstops',
+		0xf3c2: 'pin_write', 0xf3e2: 'pin_read', 0x2ab1a: 'gpio_input_bit',
+		0x30024: 'clear_extruder_step', 0x2a764: 'enable_interrupts',
+		0xf0cc: 'pwm_and_adc', 0x107b0: 'periodic_service', 0x10cf8: 'report_temperature',
+		0x15d94: 'update_current_position', 0x16b18: 'idle_service',
+		0x26f54: 'peek_command', 0x27924: 'receive_commands',
+		0x2ebf8: 'assign_adc_channels', 0x2ed10: 'manage_heaters',
+		0x2f768: 'clear_heater_errors', 0x2fbf4: 'set_hotend_target', 0x2ff18: 'set_bed_target',
+		0x30114: 'disable_extruders', 0x30154: 'read_temperature', 0x3103c: 'init_heater_channels',
+	},
+	'F407': {
+		0x14220: 'dispatch_g', 0x15444: 'dispatch_m', 0x168d8: 'dispatch_command',
+		0x17704: 'survey_move', 0x19a62: 'survey_entry', 0x19be6: 'mesh_reset',
+		0x19f94: 'survey', 0x1a190: 'z_correction', 0x1a344: 'mesh_edit', 0x1a488: 'mesh_list',
+		0x1de6a: 'output', 0x1df12: 'report_suffix', 0x1df3a: 'report_prefix',
+		0x20e44: 'ascii_parse', 0x21a92: 'nv_read', 0x21abe: 'nv_write', 0x27a50: 'g32_level',
+		0x27d64: 'probe_start', 0x27e66: 'probe_end', 0x27f5c: 'probe_measure', 0x28acc: 'probe_restore',
+	},
+}
+SELECTORS = {'F103': (0x113d6, 0x12ad6), 'F407': (0x1422e, 0x1544e)}
+BRANCH = re.compile(r'b(?:eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)?|cbn?z')
+LITERAL = re.compile(r'(\w+), \[pc(?:, #(-?\w+))?\]')
+
+def word(raw, offset):
+	return struct.unpack_from('<I', raw, offset)[0]
+
+def number(text):
+	return int(text.removeprefix('#'), 0)
+
+def commands(md, raw, start, prefix):
+	"""Follow the compiler's linear r0 selectors. Stop if the pattern changes."""
+	cases = {}
+	bias = limit = 0
+	r1 = None
+	for pc, _, mnemonic, args in md.disasm_lite(raw[start:start+1024], start):
+		op = mnemonic.removesuffix('.w')
+		if op == 'subs' and args.startswith('r0, '):
+			bias += number(args.split(', ')[-1])
+			limit = 0
+		elif op == 'movw' and args.startswith('r1, #'):
+			r1 = number(args.split(', ')[1])
+		elif op == 'cmp' and (args.startswith('r0, #') or args == 'r0, r1' and r1 is not None):
+			limit = r1 if args == 'r0, r1' else number(args.split(', ')[1])
+		elif op == 'ldr' and not args.startswith('r0, ') and LITERAL.fullmatch(args):
+			continue
+		elif op in ('beq', 'bls'):
+			for value in range(bias if op == 'bls' else bias+limit, bias+limit+1):
+				cases[prefix+str(value)] = number(args)
+		elif op == 'b':
+			return cases, number(args)
+		else:
+			raise ValueError(f'Unrecognized {prefix} selector at {pc:#x}')
+	raise ValueError(f'Incomplete {prefix} selector')
+
+def push_lr(raw, pc):
+	return 0 <= pc <= len(raw)-4 and (raw[pc+1] == 0xb5 or
+		raw[pc:pc+2] == b'\x2d\xe9' and raw[pc+3] & 0x40)
+
+def hints(md, raw, origin, start):
+	# Follow plausible code pointers in data and calls in disconnected code.
+	# A matching prologue reduces accidental hits. Neither pattern proves a function.
+	for pc in range(start, len(raw)-3, 2):
+		if pc % 4 == 0:
+			pointer = word(raw, pc)
+			target = pointer-origin-1
+			if pointer & 1 and target >= start:
+				if push_lr(raw, target):
+					yield target, 'pointer_push'
+				# GUI handlers often filter a message before they save LR.
+				# Require the complete guard and an aligned Thumb pointer.
+				elif raw[target:target+8] in (
+						b'\x01\x68\x0c\x29\x00\xd1\x70\x47',
+						b'\x01\x68\x0f\x29\x00\xd1\x70\x47',
+						b'\x01\x68\x26\x29\x00\xd0\x70\x47'):
+					yield target, 'pointer_event'
+		if raw[pc+1] & 0xf8 == 0xf0 and raw[pc+3] & 0xd0 == 0xd0:
+			for _, _, op, args in md.disasm_lite(raw[pc:pc+4], pc):
+				if op == 'bl' and number(args)>=start and push_lr(raw, number(args)):
+					yield number(args), 'bl_push'
+
+def table(raw, pc, op, args, previous):
+	# Only consume tables with a local unsigned upper bound on this index.
+	if len(previous) < 2 or previous[-1][0] != 'bhi' or previous[-2][0] != 'cmp':
+		return []
+	reg, bound = previous[-2][1].split(', ')
+	if not bound.startswith('#') or args not in (f'[pc, {reg}]', f'[pc, {reg}, lsl #1]'):
+		return []
+	count = number(bound)+1
+	width = 1 if op == 'tbb' else 2
+	start = pc+4
+	if start+count*width > len(raw):
+		return []
+	offsets = struct.unpack_from(f'<{count}' + ('B' if width == 1 else 'H'), raw, start)
+	return [start+2*n for n in offsets]
+
+def trace(md, raw, origin, roots, first=0):
+	"""Decode only reachable paths. Preserve exits and indirect transfers explicitly."""
+	work = deque(roots)
+	sizes, flow, tables, literals = {}, {}, {}, {}
+	while work:
+		pc = work.popleft()
+		predicated = 0
+		previous = deque(maxlen=2)
+		last_load = None
+		while pc not in sizes and first <= pc < len(raw):
+			insn = next(md.disasm_lite(raw[pc:pc+4], pc, count=1), None)
+			if insn is None:
+				break
+			_, size, mnemonic, args = insn
+			op = mnemonic.removesuffix('.w')
+			sizes[pc] = size
+			follow = pc+size
+			edges = []
+			load = None
+			if op == 'ldr' and (match := LITERAL.fullmatch(args)):
+				slot = ((pc+4) & ~3) + number(match[2] or '0')
+				if 0 <= slot <= len(raw)-4:
+					value = word(raw, slot)
+					literals[pc] = (slot, value)
+					if value & 1 and origin < value < origin+len(raw) and not predicated:
+						load = (match[1], value-origin-1)
+			if op == 'bl' or op == 'blx':
+				dest = number(args) if args.startswith('#') else (
+					last_load[1] if last_load and args == last_load[0] else None)
+				edges = [('call', dest), ('next', follow)]
+				if dest is not None and first <= dest < len(raw):
+					roots[dest].add('call')
+			elif BRANCH.fullmatch(op):
+				dest = number(args.split(', ')[-1])
+				edges = [('branch', dest)]
+				if op != 'b':
+					edges.append(('next', follow))
+				elif dest >= first and push_lr(raw, dest):
+					roots[dest].add('branch_push')
+			elif op in ('tbb', 'tbh'):
+				targets = table(raw, pc, op, args, previous)
+				if targets:
+					tables[pc] = (op, targets)
+					edges = [('case', t) for t in sorted(set(targets))]
+				else:
+					edges = [('indirect', None)]
+			elif (op == 'bx' and args == 'lr' or op == 'pop' and 'pc' in args or
+				op == 'ldr' and args.startswith('pc, [sp]')):
+				edges = [('return', None)]
+			elif op == 'bx' or args.startswith('pc, ') or op.startswith('ldm') and 'pc' in args:
+				transfer = last_load if op == 'bx' and last_load and args == last_load[0] else load
+				edges = [('branch', transfer[1])] if transfer else [('indirect', None)]
+			elif op in ('udf', 'bkpt'):
+				edges = [('trap', None)]
+			if edges:
+				if predicated and ('next', follow) not in edges:
+					edges.append(('next', follow))
+				flow[pc] = edges
+				for kind, dest in edges:
+					if kind != 'next' and dest is not None and dest not in sizes:
+						work.append(dest)
+				if ('next', follow) not in edges:
+					break
+			previous.append((op, args))
+			last_load = load
+			predicated = len(op)-1 if op.startswith('it') else max(0, predicated-1)
+			pc = follow
+	return sizes, flow, tables, literals
+
+def graph(sizes, flow, roots, names):
+	leaders = set(roots)
+	for edges in flow.values():
+		leaders.update(t for _, t in edges if t is not None)
+	blocks = {}
+	start = None
+	for pc in sorted(sizes):
+		if start is None:
+			start = pc
+		end = pc+sizes[pc]
+		if pc in flow or end in leaders or end not in sizes:
+			edges = flow.get(pc, [('next', end)])
+			blocks[start] = dict(start=start, end=end, site=pc, edges=edges)
+			start = None
+	functions = []
+	for entry in sorted(roots):
+		seen, calls, work = set(), [], [entry]
+		while work:
+			head = work.pop()
+			if head in seen or head not in blocks:
+				continue
+			seen.add(head)
+			block = blocks[head]
+			for kind, dest in block['edges']:
+				if kind == 'call':
+					calls.append((block['site'], dest, 'call'))
+				elif dest is not None:
+					if dest in roots and dest != entry:
+						calls.append((block['site'], dest, 'tail_candidate'))
+					else:
+						work.append(dest)
+		functions.append(dict(entry=entry, name=names.get(entry), evidence=sorted(roots[entry]),
+			blocks=sorted(seen), calls=sorted(calls)))
+	return functions, list(blocks.values())
+
+def coverage(length, nvec, first, sizes, tables, literals):
+	flags = bytearray(length)
+	def mark(start, size, flag):
+		for i in range(start, start+size):
+			flags[i] |= flag
+	mark(0, nvec*4, 1)
+	mark(nvec*4, first-nvec*4, 16)
+	for pc, size in sizes.items():
+		mark(pc, size, 2)
+	for op_pc, (op, targets) in tables.items():
+		mark(op_pc+4, len(targets)*(1 if op == 'tbb' else 2), 4)
+	for slot, _ in literals.values():
+		mark(slot, 4, 8)
+	kinds = {0: 'unknown', 1: 'vectors', 2: 'code', 4: 'table', 8: 'literal', 16: 'opaque'}
+	totals, ranges = Counter(), []
+	for run in re.finditer(rb'(.)\1*', flags, re.DOTALL):
+		kind = kinds.get(flags[run.start()], 'conflict')
+		totals[kind] += run.end()-run.start()
+		ranges.append((run.start(), run.end(), kind))
+	return dict(totals), ranges
+
+def analyze(raw, board):
+	origin, nvec = (base, 76) if board == 'F103' else (f4base, 98)
+	# Calls into the early F103 archive region do not give coherent Thumb
+	# paths. Keep the edges without treating these bytes as callable code.
+	first = 0x8000 if board == 'F103' else 4*nvec
+	md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
+	roots = defaultdict(set)
+	vectors = []
+	for i in range(1, nvec):
+		target = word(raw, 4*i)
+		if target:
+			if not target & 1 or not origin <= target < origin+len(raw):
+				raise ValueError(f'Invalid vector {i}')
+			roots[target-origin-1].add('vector')
+		vectors.append(target-origin-1 if target else None)
+	names = {vectors[0]: 'reset_handler', **ANCHORS[board]}
+	for entry in names:
+		roots[entry].add('anchor')
+	for entry, evidence in hints(md, raw, origin, first):
+		if entry >= first:
+			roots[entry].add(evidence)
+	cases, defaults = {}, {}
+	for prefix, start in zip('GM', SELECTORS[board]):
+		found, defaults[prefix] = commands(md, raw, start, prefix)
+		cases.update(found)
+	sizes, flow, tables, literals = trace(md, raw, origin, roots, first)
+	functions, blocks = graph(sizes, flow, roots, names)
+	totals, ranges = coverage(len(raw), nvec, first, sizes, tables, literals)
+	loads = [(k, *literals[k]) for k in sorted(literals)]
+	return dict(board=board, base=origin, size=len(raw), sha256=sha(raw), initial_sp=word(raw, 0),
+		vectors=vectors, commands=cases, defaults=defaults, coverage=totals, ranges=ranges,
+		functions=functions, blocks=blocks, tables=[(k, *tables[k]) for k in sorted(tables)],
+		literals=loads, ram=ram_fields.index(board,loads))
+
+def query(report, token):
+	"""Show call sites for a command, a known function or an exact file offset."""
+	if found := ram_fields.query(report,token):
+		yield from found
+		return
+	functions = {f['entry']: f for f in report['functions']}
+	by_name = {f['name']: f['entry'] for f in functions.values() if f['name']}
+	blocks = {b['start']: b for b in report['blocks']}
+	cases = report['commands']
+	def label(offset):
+		if offset is None:
+			return 'indirect'
+		name = functions.get(offset, {}).get('name')
+		return f'{offset:#x} {name}' if name else f'{offset:#x}'
+	if token.upper() in cases:
+		target = cases[token.upper()]
+	elif token in by_name:
+		target = by_name[token]
+	elif re.fullmatch('0x[0-9a-fA-F]+', token) and int(token, 16) < report['size']:
+		target = int(token, 16)
+	else:
+		raise ValueError(f"{report['board']} has no entry for {token}")
+	yield f"{report['board']} {token} at {target:#x}, flash {report['base']+target:#x}"
+	for f in functions.values():
+		for site, dest, kind in f['calls']:
+			if dest == target:
+				yield f"  from {label(f['entry'])} at {site:#x} ({kind})"
+	for site, slot, value in report['literals']:
+		if target == slot or report['base']+target == value:
+			yield f'  literal at {slot:#x} loaded from {site:#x} = {value:#x}'
+	# Stop at another command case or function. Shared cleanup is still reachable.
+	boundaries = set(cases.values()) | set(functions)
+	seen, pending = set(), [target]
+	while pending:
+		head = pending.pop()
+		if head in seen or head not in blocks:
+			continue
+		seen.add(head)
+		block = blocks[head]
+		for kind, dest in block['edges']:
+			if kind == 'call' or dest in functions and dest != target:
+				yield f"  {block['site']:#x} {kind} to {label(dest)}"
+			elif dest is not None and dest not in boundaries:
+				pending.append(dest)
+
+def main():
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument('directory', type=Path, help='Directory with the matching Q5.zip')
+	parser.add_argument('--board', choices=ANCHORS)
+	parser.add_argument('--find', help='Show call sites for a command, name or 0x file offset')
+	args = parser.parse_args()
+	for info in source:
+		board = info[3]
+		if args.board and args.board != board:
+			continue
+		report = analyze(stock(args.directory, info), board)
+		OUT.mkdir(exist_ok=True, parents=True)
+		path = OUT / (board+'.json')
+		path.write_text(json.dumps(report, separators=(',', ':'))+'\n', encoding='utf-8', newline='\n')
+		print(path, len(report['functions']), 'entries,', len(report['blocks']), 'blocks,',
+			len(report['commands']), 'selector cases, bytes:', report['coverage'])
+		if args.find:
+			try:
+				print(*query(report, args.find), sep='\n')
+			except ValueError as exc:
+				parser.error(str(exc))
+
+if __name__ == '__main__':
+	main()

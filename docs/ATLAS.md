@@ -1,0 +1,87 @@
+# Q5 stock firmware index
+
+Use the index to trace a command to its handler and find other users of a function or constant. Use the same local `Q5.zip` as the [builder](../README.md). [atlas.py](../atlas.py) checks each selected image against its SHA-256 before analysis. It writes only local indexes in `build/atlas/`. It does not open a serial port or modify a firmware image.
+
+## Find a patch site
+
+```powershell
+uv run --python 3.13 atlas.py C:\firmware
+uv run --python 3.13 atlas.py C:\firmware --find G33
+uv run --python 3.13 atlas.py C:\firmware --board F103 --find survey_entry
+uv run --python 3.13 atlas.py C:\firmware --board F103 --find 0x147c4
+uv run --python 3.13 atlas.py C:\firmware --board F103 --find remaining_probe_steps
+uv run --python 3.13 atlas.py C:\firmware --board F103 --find 0x20002080
+uv run --python 3.13 atlas_test.py C:\firmware
+```
+
+The first command writes `F103.json` and `F407.json`. Use `--board` to select one image. Each run reads the stock image again. Use `--offline` after `uv run` if Python and the packages are in the local cache.
+
+Use a case such as `G33` to list reachable calls. Use a function name to see its callers and calls. An offset such as `0x147c4` finds exact call targets and literal references. Outgoing calls start at a block entry. The walk stops at a different case or function. Shared cleanup can appear in more than one case. A possible path can depend on the command arguments or the printer state.
+
+All code locations below are physical file offsets. Add `0x08007000` on F103 or `0x08008000` on F407 to get the flash address. Do not apply the historical adjustment in [mesh_build.py](../mesh_build.py) to this index.
+
+| Stock operation | F103 | F407 |
+| --- | --- | --- |
+| Command dispatch | 0x14a30 | 0x168d8 |
+| G handler | 0x113cc | 0x14220 |
+| M handler | 0x12acc | 0x15444 |
+| G32 case | 0x11c18 | 0x14884 |
+| G33 case | 0x11c42 | 0x148bc |
+| G33 list call | 0x11c4c | 0x148ca |
+| G33 reset call | 0x11c5c | 0x148e0 |
+| G33 manual edit call | 0x11c7a | 0x14938 |
+| G33 survey call | 0x11c8e | 0x14958 |
+| Survey entry → survey loop function | 0x1973e → 0x19cd4 | 0x19a62 → 0x19f94 |
+| Probe measurement call in survey | 0x19fa6 | 0x1a0f2 |
+| M115 case → identity pointer slot | 0x139c0 → 0x147c4 | 0x15ece → 0x16980 |
+| M323 case | 0x145c4 | 0x165f6 |
+| Z correction | 0x1a534 | 0x1a190 |
+
+For example, the F103 G33 case calls the wrapper at 0x1973e. Its instruction at 0x19742 branches to 0x19cd4. The wrapper supplies an argument before the branch. Verify the argument and the live registers when you select a hook. Check other incoming branches, the complete displaced instructions, and any literal pools. The index cannot prove that a region is available for new code.
+
+## Scope and evidence
+
+| Measurement | F103 | F407 |
+| --- | ---: | ---: |
+| Image bytes | 472,082 | 350,888 |
+| Candidate function entries | 910 | 1,553 |
+| Entries with a matching Ghidra start | 910 | 1,553 |
+| Additional Ghidra starts | 14 | 18 |
+| Named function entries | 103 | 22 |
+| RAM labels | 73 | 4 |
+| Basic blocks | 29,227 | 24,352 |
+| Bounded branch tables | 32 | 13 |
+| PC-relative word loads | 6,434 | 4,896 |
+| Bytes decoded as instructions | 323,356 | 248,990 |
+| Vector, literal and branch table bytes | 14,264 | 12,191 |
+| Bytes excluded as opaque | 32,464 | 0 |
+| Other unclassified bytes | 101,998 | 89,707 |
+
+The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
+
+On F103, 25 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.
+
+The `ram` entries come from [ram_fields.py](../ram_fields.py). Query them by name or absolute RAM address. The result lists direct loads of that address. An access through a base register and a field offset can exist even if no instruction loads the exact address. The same names appear in the [local Ghidra export](PATCHING.md). Use `--find tim2_irq`, `--find step_delta_queue` and `--find delta_endstops` to follow the [probe stop](VERIFICATION.md#f103-code-locations).
+
+For the [fault tests](VERIFICATION.md#fault-handling-and-heater-outputs), compare `current_mm` and `last_command_mm`. The update at `0x15d94` always writes the former. It writes the latter only if its argument is nonzero. The original `fatal_stop` checks the current Z, but `relative_move` uses the last command position. Follow `stop_machine`, `manage_heaters`, `tim4_irq` and `pwm_and_adc` to distinguish a target change from a port write.
+
+The two dispatch chains each contain 25 G numbers and 80 M numbers. [atlas_test.py](../atlas_test.py) runs the original selectors in Unicorn with inputs 0 through 1000 and 65535 on each board. It compares all 4,008 destinations and stops before the case bodies. Several numbers share a return path. For example, M117 selects the same return as M3 on F103. A selector match alone does not establish support for a command.
+
+These are static estimates. An indirect transfer can have unknown targets. A compiler can share a block between functions. Data can resemble an entry or an instruction. Unclassified areas can include code, strings, graphics and tables. The counts measure parts of the file, not execution coverage or the amount of recovered source. Use independent instruction checks and emulator tests before changing any site.
+
+## JSON fields
+
+Numbers are integers. Offsets start at zero, and each end offset is exclusive. `base`, `initial_sp` and loaded literal values retain their actual 32-bit values.
+
+| Field | Meaning |
+| --- | --- |
+| `board`, `sha256`, `base`, `size` | Exact input identity and mapping |
+| `vectors` | File offsets for vector slots 1 onward, starting with reset. Reserved slots are null. |
+| `commands`, `defaults` | Case offsets by code and unmatched destinations by G or M |
+| `functions` | Each candidate has an `entry`, optional `name`, `evidence`, block starts and `calls` as [site, destination, kind]. A branch into another function is a `tail_candidate`. |
+| `blocks` | Each block has `start`, `end`, final instruction `site` and `edges` as [kind, destination]. A null destination marks a return, unresolved transfer or trap. |
+| `tables` | [instruction offset, TBB or TBH mnemonic, ordered target offsets] |
+| `literals` | [load instruction offset, literal slot offset, loaded word]. The word can be a RAM address, flash address, peripheral address or number. |
+| `coverage`, `ranges` | Byte counts and [start, end, classification] for the complete file |
+
+`anchor` identifies a project label. `vector` and `call` identify vector and decoded call targets. `pointer_push` and `bl_push` indicate a candidate from the initial scan. `branch_push` marks a branch to a possible prologue. Names describe inferred behavior. Keep the generated research files local.

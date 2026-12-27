@@ -1,6 +1,123 @@
 # OpenQ5
 
-Community firmware patches and tools for the FLSUN Q5 3D printer.
+OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with the Robin Nano V1.2 (STM32F103) application from Q5 2.5. We compare each rewritten function with the original code in an emulator. The long-term goal is to build the complete application from source, including the touchscreen.
+
+**The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
+
+## Reconstruction progress
+
+The [firmware index](docs/ATLAS.md) finds 910 possible function starts on F103. We have named 103 of them. Seven [C models](recovered/q5.c) reproduce selected calculations. The [comparison tests](recovered_test.py) check these calculations against the original ARM code. A partial calculation does not count as a complete function.
+
+## Earlier patch experiments
+
+<details>
+<summary>Show the SD card configuration, patch builders and test instructions</summary>
+
+## Configure the F103 leveling survey
+
+The experimental **2.8 CFG** patch reads [Q5.CFG](Q5.CFG) from the root of SD drive 1 before a G33 survey. The example uses 81 measurements with the last two rings at 89 and 95 mm.
+
+```ini
+grid=9
+rim=89
+```
+
+Set `grid` to an integer from 5 through 10. Remove the `rim` line for equal radial spacing. Changes apply when a new survey succeeds. The existing map keeps its geometry while printing.
+
+Run these commands from the repository root with [uv](https://docs.astral.sh/uv/). Replace `C:\firmware` with the folder that contains the original archive.
+
+```powershell
+uv run --python 3.13 community.py C:\firmware
+uv run --python 3.13 community.py --preview --config Q5.CFG
+```
+
+The first command builds and tests the patch. After you edit the config, the second command runs the new survey in the emulator without recompiling. Open `build/community/probes.svg` for the plot or `build/community/probes.csv` for the move order. Neither command accesses your printer or card.
+
+**Keep the candidate off the printer.** It matches the earlier GRID10 length of 472,992 bytes. The installed updater, SD card detection, memory use during interrupts and probe clearance still need hardware checks. See the [configuration and rollback guide](docs/COMMUNITY.md).
+
+The patch limits the downward probe search. A fatal probe error skips the recovery move from old coordinates, requests motor shutdown, sets the heater targets to zero and retains the fault. The [fault tests](docs/VERIFICATION.md#fault-handling-and-heater-outputs) trace the temperature service and timer writes. These checks use simulated inputs and outputs.
+
+## Check a build before a hardware test
+
+Run the full offline suite from the repository root. The second command checks the saved results against the current source, configuration, firmware and reports.
+
+```powershell
+uv run --python 3.13 preflight.py C:\firmware
+uv run --python 3.13 preflight.py --check
+```
+
+Read [the verification report](docs/VERIFICATION.md) for the limits of these tests and the optional Ghidra and print checks. The suite writes the current step, result and file hashes to `build/community/preflight.json`. It does not create an update file for the printer. Run one build at a time in each directory.
+
+## Investigate a function or make a patch
+
+- [Firmware index](docs/ATLAS.md) covers both stock images, G and M command dispatch, branches, calls and references.
+- [Startup and memory](docs/MEMORY.md) explains how to reconstruct the initial RAM values.
+- [Local decompilation and patch workflow](docs/PATCHING.md) explains how to produce Ghidra projects and indexed C listings and validate a change.
+- [Stock 5×5 correction](docs/LEGACY.md) compares a readable model with the stock F103 code.
+- [Recovered C functions](recovered/q5.c) model endstop calibration, plane rotation, the original mesh and delta motion. [The comparison tests](recovered_test.py) run the stock ARM functions with the same inputs.
+- [SD file tests](docs/SD.md) show which file and volume routines run in the emulator.
+
+## Build status
+
+| Version | Scope | Evidence |
+| --- | --- | --- |
+| 2.5 | Input from Q5.zip | The builder checks each image by SHA-256. |
+| 2.6 GRID9 | 9×9 map on F103 and F407 | Both images reproduce byte for byte. One F103 printer reported the new ID, enabled correction and 81 map values. |
+| 2.6 GRID10 | 100 readings on the F103 circular bed | A saved USB log from one printer contains the GRID10 ID, enabled correction and 100 readings. |
+| 2.7 TEST9 | F103 only | The motion, correction and button calls pass offline tests. No physical test of this build has been done. |
+| 2.8 CFG | F103 only, 25 to 100 physical targets | All 12 layouts pass offline tests in both arithmetic modes. No hardware validation. |
+
+## Build the 2.6 GRID10 experiment
+
+Run `uv run --python 3.13 grid10.py C:\firmware` with the directory containing the matching Q5.zip. The script rebuilds the F103 GRID9 baseline, tests the new F103 image and writes `build/GRID10/Robin_nano.bin` after the checks pass. It does not write to the printer or card. The separate GRID9 and TEST9 builds remain unchanged.
+
+See [GRID10 coverage and tests](docs/GRID10.md) for the probe positions, calibration procedure, storage format, limits and performance.
+
+## Run the offline tests
+
+Use [uv](https://docs.astral.sh/uv/) with Python 3.13. Put your own matching `Q5.zip` in a separate directory. Run this command from the project root and replace the example directory with that directory.
+
+```powershell
+uv run --python 3.13 verify.py C:\firmware
+```
+
+The script pins its dependencies. Use `--offline` after the packages and Python are in the local cache. The verified host is Windows x64. The test rebuilds both 2.6 images, checks their hashes and runs the ARM tests. It then builds the F103 experiment, runs the native arithmetic checks and generates [the benchmark](docs/BENCHMARK.md) in `build/benchmark.md`.
+
+The test writes local artifacts only. It does not open a serial port or write an SD card. The experimental image is `build/F103-dev.candidate`. Keep it off the printer until the hardware checks in [the research notes](docs/RESEARCH.md) are complete. The separate `bundle.py` tool packages only the 2.6 baseline.
+
+## Compare G-code against the 2.5 firmware
+
+[The motion replay guide](docs/REPLAY.md) describes the supported commands and pass criteria. The main test includes both a nonuniform map test and a flat control. To replay a file after the build, run the following command.
+
+```powershell
+uv run --python 3.13 gcode_replay.py C:\firmware fixtures/moves.gcode --trace
+```
+
+This runs the firmware's own ASCII parser and delta queue in emulation. The test stops at the first mismatch. A single tower step counts as a failure when the inputs match. Generated traces stay in the ignored build directory.
+
+## Inspect two saved maps
+
+After a verified build, use two saved text reports with one complete G33 list each. Supply a 5×5 report followed by a fresh automatic 9×9 report. The last two arguments are X and Y in mm.
+
+```powershell
+uv run --python 3.13 replay.py C:\firmware private\old.txt private\new.txt -52 -44
+```
+
+The script reconstructs the step values and checks the firmware output at every node. It checks all four calculated corners and compares the two correction routines at Z = 0.2 mm. The output is a commanded correction. A physical nozzle gap also depends on the surface, calibration and motion.
+
+## Source layout
+
+- [mesh.c](mesh.c) contains the 2.6 map format, validation, interpolation, listing and adjustments.
+- [hooks.S](hooks.S) and [hooks407.S](hooks407.S) connect those functions to each original image.
+- [motion.c](motion.c) and [progress.c](progress.c) contain the new C code. [sites.S](sites.S) adapts the F103 registers and branches.
+- [mesh_build.py](mesh_build.py) and [optimize.py](optimize.py) check the inputs and place code at verified addresses.
+- [mesh_test.py](mesh_test.py), [verify.py](verify.py) and [test_math.c](test_math.c) check the results.
+
+</details>
+
+## Sharing the project
+
+Keep the original packages, generated firmware, disassembly, machine logs and personal calibration maps out of Git. The repository contains source, tests and measurements. Before publication, review source provenance and confirm what can be distributed.
 
 ## License and disclaimer
 

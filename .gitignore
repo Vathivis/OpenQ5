@@ -1,0 +1,22 @@
+# Locally supplied firmware and derived files
+*.bin
+*.BIN
+*.cur
+*.CUR
+*.zip
+*.rar
+*.candidate
+*.o
+*.elf
+*.map
+/layout.ld
+/F103.json
+/F407.json
+/results.txt
+/build/
+/private/
+/.codex-attachments/
+__pycache__/
+.venv/
+.pytest_cache/
+.uv-cache/
