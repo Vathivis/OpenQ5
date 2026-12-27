@@ -21,6 +21,7 @@ import bed
 import kinematics
 import travel
 import command_check
+import command_slots
 import configuration
 import reload
 import display_bus
@@ -97,7 +98,7 @@ def main():
 		sd_power.verify_limits(extra)
 		print("PASS", extra.counts.total(), "SD and MMC retry limits", flush=True)
 	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
-			travel, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
+			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping):
 		before = pair.counts.total()

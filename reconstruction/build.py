@@ -65,12 +65,17 @@ def link_test(archive, owners):
 		"-target", "thumb-freestanding-eabi", "-mcpu", "cortex_m3", "-O", "ReleaseSmall",
 		"-ffunction-sections", "-fno-compiler-rt", "-femit-bin=" + str(runtime))
 	out = OUT/"compare.elf"
+	# The bundled compiler runtime can lower its memcpy back to itself.
+	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []
 	zig("ld.lld", "--fatal-warnings", "--entry=0", f"-Ttext={CODE:#x}", "--gc-sections",
 		*("-u" + k for k in sorted(owners)), archive, runtime,
+		*copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
 	names = symbols(elf)
 	entries = {name: names[name] & ~1 for name in owners}
+	if copy and names.get("__aeabi_memcpy") != names["q5_copy_bytes"]:
+		raise ValueError("The ARM runtime copy must use the tested forward copy")
 	sections = {}
 	for section in elf.iter_sections():
 		if section["sh_flags"] & 2 and section.data_size:

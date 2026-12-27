@@ -159,3 +159,9 @@ The [touch tests](../reconstruction/display_samples.py) supply SPI2 responses an
 ## Interrupt setup and shared SPI2 port
 
 The [interrupt tests](../reconstruction/ports.py) check all eight priority groups, enable and disable operations across register boundaries, and the vector table mask. The [SPI2 test](../reconstruction/transfer.py) checks the separate routine used by touch and temperature sampling. Each wait accepts a response on poll 501. A transmit timeout sends no byte. A receive timeout returns zero after the write. The serial memory reader uses a separate transfer routine.
+
+## Command storage and memory operations
+
+The [command record](../src/f103/command.h) is 92 bytes wide. The original slot starts at `0x200024bc`. The [tests](../reconstruction/command_slots.py) check all 32 field bits individually, signed numbers, text, echo control and queue counters. They compare buffered output and direct UART output separately. A queued command at index zero wraps directly to index zero when consumed.
+
+The [memory routines](../src/f103/runtime.c) copy disjoint buffers and fill a byte range. The tests check the source and destination alignments and lengths on either side of the block boundaries. On the first 16-byte test, the compiler runtime generated a branch from `__aeabi_memcpy` to itself. The C routine now copies each block inline. The comparison linker also resolves that runtime symbol to `q5_copy_bytes` and verifies the address before testing.
