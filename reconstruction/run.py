@@ -61,6 +61,7 @@ import trigonometry
 import reports
 import uart
 import settings
+import nv_bus
 import timers
 
 
@@ -112,7 +113,7 @@ def main():
 			before = extra.counts.total()
 			suite.verify_limits(extra)
 			print("PASS", suite.__name__, extra.counts.total()-before, "retry limits", flush=True)
-	for suite in (settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
+	for suite in (nv_bus, settings, configuration, reload, timers, ports, uart, reports, limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan,

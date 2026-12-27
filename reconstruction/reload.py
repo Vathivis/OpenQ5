@@ -140,7 +140,7 @@ def verify(pair):
 		pair.write(BED+3, control, 1)
 		pair.write(BED+0x20, pack("<f", gain))
 		pair.call("bed_integral_limits")
-	with pair.intercept("update_kinematics", "select_extruder"):
+	with pair.intercept("update_kinematics", "select_extruder", "nv_read", "nv_write"):
 		load(pair, rng)
 		initialize(pair, rng)
 		edit(pair, rng)

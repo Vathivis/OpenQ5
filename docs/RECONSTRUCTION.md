@@ -187,3 +187,9 @@ Two confirmation paths in `q5_dialog_event` leave the application. The tests omi
 The [recovery tests](../reconstruction/sd_position.py) use synthetic saved positions, heater targets and file offsets. Marker `0xa8` keeps the current coordinates. On a two-heater setup the firmware uses the first heater again for the second display value. The [restart scan](../src/f103/sd_scan.c) keeps the position before the last queued command. It ignores the seek return value. The tests verify both the return code and the file error bit when a simulated read fails.
 
 The [language selector](../src/f103/display_catalog.c) sets 50 shared label pointers and up to 161 additional pointers. The tests compare the changed and untouched slots for every selector. The C table represents resource offsets. It preserves the final pointer values with a different order of writes to ordinary RAM. File name and title tests use synthetic strings. No language pack or font is included.
+
+## EEPROM transfers
+
+The [EEPROM driver](../src/f103/nv.c) uses PB6 for the clock and switches PB7 between input and output. Each byte transfer selects an address separately. A read sends the high address bits with the first device byte, then uses a fixed `0xa1` after the repeated start. When the input stays high through 251 samples, the stock routine sends a stop and the caller continues. The C driver preserves that behavior.
+
+The [bus tests](../reconstruction/nv_bus.py) compare the order, width and value of peripheral accesses. They cover all 256 byte values, both acknowledgment levels, delay limits, address rollover, zero lengths and missing responses at each stage. Three mesh writes also go through the full C path with different simulated readback data. Higher-level settings and screen tests still use a simulated EEPROM to check their requests separately. The tests do not establish clock timing, electrical behavior or successful persistence on hardware.

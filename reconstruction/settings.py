@@ -22,6 +22,11 @@ def configure(pair):
 
 
 def verify(pair):
+	with pair.intercept("nv_read", "nv_write"):
+		verify_mirror(pair)
+
+
+def verify_mirror(pair):
 	rng = Random(0x37db0)
 	pair.reset(rng.randbytes(65536))
 	configure(pair)

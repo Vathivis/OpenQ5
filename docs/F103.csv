@@ -37,10 +37,10 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x0f3c2,0x080163c2,pin_write,rewritten,src/f103/gpio.c,276
 0x0f3e2,0x080163e2,pin_read,rewritten,src/f103/gpio.c,276
 0x0f400,0x08016400,nv_gpio_init,rewritten,src/f103/gpio.c,4
-0x0f480,0x08016480,nv_read,named,,
-0x0f8c4,0x080168c4,nv_write,named,,
-0x0fcd0,0x08016cd0,nv_send_byte,named,,
-0x0fd88,0x08016d88,nv_receive_byte,named,,
+0x0f480,0x08016480,nv_read,rewritten,src/f103/nv.c,22
+0x0f8c4,0x080168c4,nv_write,rewritten,src/f103/nv.c,22
+0x0fcd0,0x08016cd0,nv_send_byte,rewritten,src/f103/nv.c,256
+0x0fd88,0x08016d88,nv_receive_byte,rewritten,src/f103/nv.c,513
 0x0fea4,0x08016ea4,,candidate,,
 0x10354,0x08017354,,candidate,,
 0x107b0,0x080177b0,periodic_service,named,,
@@ -361,7 +361,7 @@ File offset,Flash address,Name,Status,Source,Comparisons
 0x37ef8,0x0803eef8,,candidate,,
 0x37f68,0x0803ef68,,candidate,,
 0x37fd4,0x0803efd4,,candidate,,
-0x3810c,0x0803f10c,store_mesh_cell,rewritten,src/f103/settings.c,25
+0x3810c,0x0803f10c,store_mesh_cell,rewritten,src/f103/settings.c,28
 0x3811c,0x0803f11c,sqrt_single,rewritten,src/f103/numbers.c,184
 0x38190,0x0803f190,int_to_double,rewritten,src/f103/numbers.c,188
 0x381a4,0x0803f1a4,uint_to_double,rewritten,src/f103/numbers.c,188

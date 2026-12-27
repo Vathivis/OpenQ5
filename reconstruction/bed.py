@@ -37,6 +37,11 @@ def setup(pair, rng):
 
 
 def verify(pair):
+	with pair.intercept("nv_read", "nv_write"):
+		verify_mirror(pair)
+
+
+def verify_mirror(pair):
 	rng = Random(0x1a534)
 	setup(pair, rng)
 	hooks = [m.trace_writes(MOTION+0xd8, 36) for m in pair.machines]
