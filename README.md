@@ -9,12 +9,12 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 920 | 346 | 288 |
+| [F103](docs/F103.csv) | 920 | 478 | 380 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **327,724 bytes** of instructions. Named functions cover 160,136 of these bytes. Functions with C rewrites cover 71,802. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **327,724 bytes** of instructions. Named functions cover 201,230 of these bytes. Functions with C rewrites cover 88,954. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewrites** in the stock application. They compare 130 commands, 10,156 motion segments and 48 simulated probe contacts across both tower calculation modes.
 
@@ -25,11 +25,18 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [command](src/f103/command.c) | 4 | 452 |
 | [config](src/f103/config.c) | 8 | 927 |
 | [correction](src/f103/correction.c) | 6 | 2,100 |
+| [display_actions](src/f103/display_actions.c) | 4 | 451 |
 | [display_bitmap](src/f103/display_bitmap.c) | 2 | 1,075 |
+| [display_choices](src/f103/display_choices.c) | 18 | 1,549 |
+| [display_dialog](src/f103/display_dialog.c) | 4 | 222 |
 | [display_draw](src/f103/display_draw.c) | 23 | 4,434 |
-| [display_pointer](src/f103/display_pointer.c) | 7 | 776 |
+| [display_grid](src/f103/display_grid.c) | 10 | 1,166 |
+| [display_level](src/f103/display_level.c) | 2 | 686 |
+| [display_navigation](src/f103/display_navigation.c) | 36 | 1,306 |
+| [display_pointer](src/f103/display_pointer.c) | 7 | 783 |
 | [display_text](src/f103/display_text.c) | 15 | 1,055 |
 | [display_touch](src/f103/display_touch.c) | 8 | 583 |
+| [display_windows](src/f103/display_windows.c) | 18 | 1,928 |
 | [dma](src/f103/dma.c) | 5 | 252 |
 | [double](src/f103/double.c) | 2 | 3,208 |
 | [extruder](src/f103/extruder.c) | 3 | 440 |
@@ -64,7 +71,9 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **51 rewri
 | [spi](src/f103/spi.c) | 9 | 410 |
 | [timers](src/f103/timers.c) | 18 | 556 |
 | [travel](src/f103/travel.c) | 4 | 1,468 |
-| **Total** | **288** | **56,085** |
+| **Total** | **380** | **63,400** |
+
+Partial work excluded from these totals includes [`q5_dialog_event`](src/f103/display_actions.c) with 812 comparisons. Confirm actions for dialog types 1 and 2 leave the mapped application.
 <!-- /openq5:progress -->
 
 The [firmware index](docs/ATLAS.md) also contains functions that still need analysis. Seven earlier [C models](recovered/q5.c) reproduce selected calculations. The [model tests](recovered_test.py) check them against the original ARM code. We count a complete rewrite only once, even if a model also covers part of it.

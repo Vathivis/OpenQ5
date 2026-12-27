@@ -173,3 +173,11 @@ The [command record](../src/f103/command.h) is 92 bytes wide. The original slot 
 The [memory routines](../src/f103/runtime.c) copy disjoint buffers and fill a byte range. The tests check the source and destination alignments and lengths on either side of the block boundaries. On the first 16-byte test, the compiler runtime generated a branch from `__aeabi_memcpy` to itself. The C routine now copies each block inline. The comparison linker also resolves that runtime symbol to `q5_copy_bytes` and verifies the address before testing.
 
 The backward fill tests compare plain RAM with guard bytes and then use a separate mapped page to record the order and width of writes. A Unicorn 2.1.4 RAM write hook can change the outcome of the conditional store at `0x29cda`. Plain RAM and the mapped page agree without that hook.
+
+## Windows and touchscreen menus
+
+The [window tests](../reconstruction/display_events.py) follow touch samples through the input queue, target selection and callbacks. They check capture, modal windows, coordinate translation and event order with an emulated display. Menu tests include all 256 selector values, saved menu positions and separate close handlers. Synthetic handles and font addresses stand in for the display resources.
+
+The [leveling menu](../src/f103/display_level.c) and [confirmation actions](../src/f103/display_actions.c) use simulated printer services where needed. Tests compare requested operations, parameters and changes to RAM. They also check the home command, grid choices and language selection. No command goes to a printer.
+
+Two confirmation paths in `q5_dialog_event` leave the application. The tests omit confirmation for dialog types 1 and 2. The function list marks this entry as partial. Its comparisons and code bytes do not contribute to the total for complete functions.

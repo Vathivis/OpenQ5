@@ -55,8 +55,10 @@ def compile_sources():
 
 def link_test(archive, owners):
 	# A missing implementation must have an explicit service declaration.
-	declared = [name for header in ("services.h", "sd_block_io.h", "sd_name_io.h", "display_text_io.h")
-		for name in re.findall(r"\b(q5_\w+)\(", (SRC/header).read_text(encoding="utf-8"))]
+	headers = [SRC/"services.h", SRC/"sd_block_io.h", SRC/"sd_name_io.h",
+		*sorted(SRC.glob("display_*_io.h"))]
+	declared = dict.fromkeys(name for header in headers
+		for name in re.findall(r"\b(q5_\w+)\(", header.read_text(encoding="utf-8")))
 	imports = {name: IMPORTS + i*4 for i, name in enumerate(declared) if name not in owners}
 	# The Cortex-M3 has no hardware floating point. Use the compiler's
 	# ordinary runtime for arithmetic, never a call into the stock file.
@@ -68,8 +70,7 @@ def link_test(archive, owners):
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []
 	zig("ld.lld", "--fatal-warnings", "--entry=0", f"-Ttext={CODE:#x}", "--gc-sections",
-		*("-u" + k for k in sorted(owners)), archive, runtime,
-		*copy,
+		*("-u" + k for k in sorted(owners)), archive, runtime, *copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
 	names = symbols(elf)

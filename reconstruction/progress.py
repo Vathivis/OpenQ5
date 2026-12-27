@@ -9,6 +9,11 @@ from machine import require
 START = "<!-- openq5:progress -->"
 END = "<!-- /openq5:progress -->"
 
+# Keep incomplete entry points visible without counting them as tested rewrites.
+PARTIAL = {
+	"q5_dialog_event": "Confirm actions for dialog types 1 and 2 leave the mapped application.",
+}
+
 
 def code_size(index, functions):
 	"""Count shared blocks only once. The atlas partitions the instruction ranges."""
@@ -18,6 +23,8 @@ def code_size(index, functions):
 
 def render(indexes, owners, counts, flows):
 	require(set(counts) == set(owners) and all(counts.values()), "Missing comparisons")
+	require(PARTIAL.keys() <= owners.keys(), "Unknown partial function", PARTIAL.keys() - owners.keys())
+	complete = owners.keys() - PARTIAL.keys()
 	rows, files = [], {}
 	by_module = defaultdict(list)
 	for index in indexes:
@@ -36,18 +43,21 @@ def render(indexes, owners, counts, flows):
 			status, path, cases = "named" if label else "candidate", "", ""
 			if board == "F103" and symbol in owners:
 				status, path, cases = "rewritten", owners[symbol].as_posix(), counts[symbol]
-				by_module[path].append((label, cases))
-				verified += 1
+				if symbol in PARTIAL:
+					status = "partial"
+				else:
+					by_module[path].append((label, cases))
+					verified += 1
 			writer.writerow([f"0x{offset:05x}", f"0x{index['base'] + offset:08x}", label, status, path, cases])
 		target = Path("docs") / (board + ".csv")
 		files[target] = table.getvalue()
 		rows.append(f"| [{board}]({target.as_posix()}) | {len(entries):,} | {len(named):,} | {verified:,} |")
-	require(sum(map(len, by_module.values())) == len(owners), "Entry missing from the index")
+	require(sum(map(len, by_module.values())) == len(complete), "Entry missing from the index")
 	main = next(index for index in indexes if index["board"] == "F103")
 	named = [f for f in main["functions"] if f["name"]]
-	rewritten = [f for f in named if "q5_"+f["name"] in owners]
+	rewritten = [f for f in named if "q5_"+f["name"] in complete]
 	redirected = {name for run in flows for name in run["redirected"]}
-	require(redirected and redirected <= owners.keys(), "Unknown command test functions", redirected - owners.keys())
+	require(redirected and redirected <= complete, "Unknown or partial command test functions", redirected - complete)
 	lines = [
 		START,
 		"| Board and function list | Candidate functions | Recovered names | Tested C rewrites |",
@@ -68,7 +78,11 @@ def render(indexes, owners, counts, flows):
 	]
 	for path, functions in sorted(by_module.items()):
 		lines.append(f"| [{Path(path).stem}]({path}) | {len(functions)} | {sum(n for _, n in functions):,} |")
-	lines += [f"| **Total** | **{len(owners)}** | **{sum(counts.values()):,}** |", END]
+	lines += [f"| **Total** | **{len(complete)}** | **{sum(counts[k] for k in complete):,}** |"]
+	for name, reason in PARTIAL.items():
+		lines += ["", f"Partial work excluded from these totals includes [`{name}`]({owners[name].as_posix()}) "
+			f"with {counts[name]:,} comparisons. {reason}"]
+	lines.append(END)
 	readme = Path("README.md")
 	text = readme.read_text(encoding="utf-8")
 	require(text.count(START) == text.count(END) == 1 and text.index(START) < text.index(END),

@@ -30,6 +30,13 @@ import display_images
 import display_letters
 import display_samples
 import display_mapping
+import display_events
+import display_leveling
+import display_prompts
+import display_confirm
+import display_navigation_test
+import display_grid_test
+import display_choices_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -106,7 +113,9 @@ def main():
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media,
-			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping):
+			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping,
+			display_events, display_leveling, display_prompts, display_confirm,
+			display_navigation_test, display_grid_test, display_choices_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
@@ -121,9 +130,12 @@ def main():
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, all_characters=args.all_characters,
-		sd_retry_limits=args.sd_retry_limits),
+		sd_retry_limits=args.sd_retry_limits, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
-	print("Verified", len(pair.counts), "functions in", pair.counts.total(), "comparisons")
+	complete = pair.counts.keys() - progress.PARTIAL.keys()
+	print("Verified", len(complete), "functions in", sum(pair.counts[k] for k in complete), "comparisons")
+	for name, reason in progress.PARTIAL.items():
+		print("Partial", name, pair.counts[name], "comparisons.", reason)
 
 
 if __name__ == "__main__":

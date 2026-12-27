@@ -10,6 +10,7 @@ from gcode_replay import FIXTURE, commands
 from leveling import Controller, STACK_BASE, memory
 from machine import FLASH, SRAM, difference, require
 from mesh_test import D, E
+from progress import PARTIAL
 
 
 class Replay(Controller):
@@ -47,7 +48,7 @@ def attach(c, sections, entries, imports, offsets):
 	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops"}
 	# The original bitmap callback takes its row bias in r6. Our C API makes it explicit.
 	# The survey fixture completes relative moves at the original call boundary.
-	for name in sorted(entries.keys() - external - {"q5_display_bitmap", "q5_relative_move"}):
+	for name in sorted(entries.keys() - external - PARTIAL.keys() - {"q5_display_bitmap", "q5_relative_move"}):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)
 	for name in sorted(external):

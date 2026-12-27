@@ -1,0 +1,176 @@
+#include "display_actions.h"
+#include "display_actions_io.h"
+#include "display_dialog.h"
+#include "config.h"
+#include "sd_name_io.h"
+#include "sd_remove.h"
+#include "serial.h"
+#include "services.h"
+#include "travel.h"
+
+enum {
+	ACTIONS = 0x2000cc90, HEAD = ACTIONS + 40, TAIL = ACTIONS + 41,
+	QUEUE = 0x2000ba5c, COMMANDS = 0x20001974, MIRROR = 0x20009a28
+};
+
+static void enqueue(uintptr_t address, const char *line) {
+	Q5Serial *serial = (Q5Serial *)address;
+	while (*line)
+		q5_enqueue_text(serial->queue, *line++);
+}
+
+void q5_queue_home_and_zero(uintptr_t queue) {
+	enqueue(queue, "G28\nG1 Z0\n");
+}
+
+void q5_queue_home(uintptr_t queue) {
+	enqueue(queue, "G28\n");
+}
+
+void q5_menu_enqueue(int action) {
+	unsigned tail = Q5_U8(TAIL);
+	unsigned next = tail == 19 ? 0 : tail + 1;
+	if (next == Q5_U8(HEAD))
+		Q5_U8(HEAD) = next == 19 ? 0 : next + 1;
+	Q5_U16(ACTIONS + 2 * tail) = action;
+	Q5_U8(TAIL) = next;
+}
+
+void q5_menu_request_restart(void) {
+	q5_buffer_write(5, 0, 0);
+	Q5_U8(0x2000cce8) = 1;
+}
+
+static void close_dialog(void) {
+	q5_text_background(Q5_U32(Q5_UI + 4));
+	if (q5_window_valid(Q5_HANDLE(Q5_DIALOG_WINDOW)))
+		q5_window_delete(Q5_HANDLE(Q5_DIALOG_WINDOW));
+}
+
+static void restore_target(unsigned type) {
+	if (!Q5_U8(0x20009a24) && (type == 7 || type == 8 || type == 11 || type == 14))
+		Q5_U32(Q5_U32(0x20001748) + 60) = Q5_U32(Q5_UI + 0x68);
+}
+
+static void cancel(void) {
+	unsigned type = Q5_U8(Q5_DIALOG);
+	if (type == 15) {
+		q5_menu_01();
+		return;
+	}
+	if (type == 19)
+		Q5_U8(0x20002302) = 0;
+	q5_menu_back();
+	type = Q5_U8(Q5_DIALOG);
+	restore_target(type);
+	if (type == 2) {
+		q5_fat_unlink((const char *)0x20001ce0);
+		Q5_U8(Q5_UI + 0x1d8) = 0;
+		uint8_t marker = 0xa9;
+		q5_nv_write(0x44c, &marker, 1);
+		Q5_U8(MIRROR + 0x44c) = marker;
+	}
+}
+
+static void stop_print(void) {
+	if (!Q5_U8(Q5_DIALOG + 1))
+		Q5_U8(Q5_DIALOG + 1) = 1;
+	q5_fat_unlink((const char *)0x20001ce0);
+	Q5_U32(Q5_UI + 0x1dc) = 0;
+	Q5_U8(Q5_UI + 0x1d8) = 0;
+	q5_menu_enqueue(0x454);
+	if (Q5_U8(Q5_UI + 0xfb) == 1) {
+		Q5_U8(Q5_UI + 0xfb) = 0;
+		Q5_U16(Q5_UI + 0xfc) = 0;
+		Q5_U8(Q5_UI + 0xf4) = 0;
+	}
+	q5_menu_01();
+}
+
+static void reset_settings(void) {
+	q5_dialog_screen(16);
+	q5_gui_pump();
+	if (Q5_U32(0x20001cd4) << 1) {
+		uint32_t zero = 0, readback;
+		Q5_U32(0x20001cd4) = 0;
+		q5_nv_write(0x7c5, &zero, 4);
+		for (unsigned i = 0; i < 4; ++i)
+			Q5_U8(MIRROR + 0x7c5 + i) = 0;
+		q5_nv_read(0x7c5, &readback, 4);
+	}
+	q5_factory_reset();
+	q5_settings_store(0);
+	close_dialog();
+	q5_menu_01();
+}
+
+// Return the pending dialog number at the two external file operations.
+// The original calls out of the mapped application. Do not enter the prefix.
+int q5_dialog_event(Q5Message *message) {
+	if (message->id != 0x26 || message->data != 2)
+		return 0;
+	if (message->source != Q5_HANDLE(Q5_CONFIRM)) {
+		if (message->source == Q5_HANDLE(Q5_CANCEL)) {
+			close_dialog();
+			cancel();
+		}
+		return 0;
+	}
+	close_dialog();
+	unsigned type = Q5_U8(Q5_DIALOG);
+	switch (type) {
+	case 0:
+		stop_print();
+		return 0;
+	case 1:
+		Q5_U8(0x2000ce81) = 0;
+		Q5_U32(Q5_UI + 0x40) = 0;
+		Q5_U32(Q5_UI + 0x44) = 0;
+		Q5_U32(Q5_UI + 0x48) = 0;
+		if (Q5_U8(Q5_UI + 0x1d8) == 1) {
+			Q5_U32(Q5_UI + 0x1dc) = Q5_U32(0x20001ff8);
+			Q5_U16(0x200028aa) = 0;
+		}
+		q5_print_time_reset();
+		q5_print_time_start();
+		q5_menu_03();
+		Q5_U32(Q5_UI + 0x1e8) = 100;
+		Q5_U32(Q5_UI + 0x1e4) = 100;
+		q5_set_flow(Q5_I32(Q5_UI + 0x1e8));
+		q5_set_speed(Q5_I32(Q5_UI + 0x1e4));
+		return 1;
+	case 2:
+		return 2;
+	case 6:
+		q5_menu_request_restart();
+		break;
+	case 8:
+		Q5_U8(Q5_DIALOG + 2) = 1;
+		return 0;
+	case 12:
+		Q5_U8(Q5_DIALOG + 3) = 1;
+		return 0;
+	case 15:
+		reset_settings();
+		return 0;
+	case 17:
+		for (unsigned i = 0; i < 201; ++i)
+			Q5_U8(COMMANDS + i) = 0;
+		q5_spi_read((void *)COMMANDS, 0xeb4, 201);
+		Q5_U32(0x200028a0) = COMMANDS;
+		close_dialog();
+		break;
+	case 18:
+		q5_queue_home_and_zero(QUEUE);
+		close_dialog();
+		break;
+	case 19:
+		close_dialog();
+		break;
+	default:
+		restore_target(type);
+		break;
+	}
+	q5_menu_back();
+	return 0;
+}
