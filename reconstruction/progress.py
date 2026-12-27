@@ -11,6 +11,7 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
+	"q5_browser_page": "The directory scan leaves the application. Setup and the continuation have separate tests.",
 	"q5_dialog_event": "Confirm actions for dialog types 1 and 2 leave the mapped application.",
 	"q5_read_temperature": "Six sensor types reference missing tables. The comparison stops before the address-zero load.",
 }

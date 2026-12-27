@@ -1,0 +1,18 @@
+#ifndef OPENQ5_SD_BROWSER_H
+#define OPENQ5_SD_BROWSER_H
+
+#include "display_menu.h"
+
+enum {
+	Q5_BROWSER = 0x2000212c,
+	Q5_BROWSER_LEVELS = Q5_BROWSER + 0x78,
+	Q5_BROWSER_DEPTH = Q5_BROWSER + 0xf0,
+	Q5_BROWSER_WINDOW = Q5_BROWSER + 0xf2,
+	Q5_BROWSER_CURSOR = 0x200090e0 + 0x494,
+	Q5_BROWSER_COUNT = 0x200090e0 + 0x498,
+	Q5_BROWSER_PATH = 0x200090e0 + 0x49c
+};
+
+void q5_menu_02(void);
+
+#endif

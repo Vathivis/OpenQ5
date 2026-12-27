@@ -45,7 +45,7 @@ def verify(pair):
 			require(pair.original.read(output) == 72000000)
 	for selection in (0, 0x4000, 0x8000, 0xc000):
 		pair.call("adc_clock_divider", selection)
-	for name, offset in (("ahb_clock", 20), ("apb2_clock", 24), ("apb1_clock", 28), ("apb1_reset", 12)):
+	for name, offset in (("ahb_clock", 20), ("apb2_clock", 24), ("apb1_clock", 28), ("apb2_reset", 12)):
 		for mask, active in product((0, 8, 0x12345678, 0xffffffff), (0, 1, 2)):
 			pair.write(rcc+offset, 0xaa554466)
 			pair.call(name, mask, active)

@@ -44,6 +44,6 @@ void q5_apb1_clock(uint32_t mask, int enable) {
 	control(0x4002101c, mask, enable);
 }
 
-void q5_apb1_reset(uint32_t mask, int active) {
+void q5_apb2_reset(uint32_t mask, int active) {
 	control(0x4002100c, mask, active);
 }

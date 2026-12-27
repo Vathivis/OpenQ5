@@ -65,6 +65,8 @@ The F103 directory functions at `0xccf8` and `0xd18c` also occur in the initial 
 
 The touch movement filter starts at `0x58144`. At `0x58168` it branches to the position handler at `0x5f51c` after restoring its stack. This handler updates the pressed flag and branches to `0x5ff24`. Neither the original index nor the first Ghidra list had separate starts for the filter and handler. The direct tests check the separate calls and the complete sequence.
 
+The display formatting code adds two starts. The integer formatter restores its frame and branches from `0x5e3ee` to the decimal formatter at `0x5fc8e`. The branch at `0x5e406` selects the font height calculation at `0x5fd24`. Only the latter target was a separate start in the first Ghidra list. Tests enter both routines and their callers. A continuation inside a partly recovered function does not count as another start.
+
 The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
 
 On F103, 25 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.
