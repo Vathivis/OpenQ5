@@ -7,7 +7,7 @@ The addresses below refer to the exact images identified in [startup.py](../star
 Run the following command with the local Q5 archive.
 
 ```powershell
-uv run --python 3.13 startup.py C:\firmware\Q5.zip
+uv run --python 3.15.3 startup.py C:\firmware\Q5.zip
 ```
 
 The tool checks the image hashes and runs the stock scatter loaders in Unicorn. It stops before the next initialization handler. The resulting `build/startup/F103.ram` and `F407.ram` contain the initial static RAM bytes. The JSON reports give the written ranges, bounds and hashes. The tool fills unwritten bytes with `0xAA` to make gaps visible. The dumps contain data derived from the local firmware and stay in the ignored build directory.
@@ -16,7 +16,7 @@ Run the tests with the same archive.
 
 ```powershell
 $env:Q5_ARCHIVE = 'C:\firmware\Q5.zip'
-uv run --python 3.13 --with unicorn==2.1.4 --with pyelftools==0.32 -m unittest startup_test
+uv run --python 3.15.3 --with unicorn==2.1.4 --with pyelftools==0.32 -m unittest startup_test
 Remove-Item Env:Q5_ARCHIVE
 ```
 

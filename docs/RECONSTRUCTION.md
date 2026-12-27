@@ -14,6 +14,18 @@ The C files in [src/f103](../src/f103) compile together into a freestanding Cort
 
 Use your own Q5.zip with both matching images. Replace `C:\firmware` with its directory. The tool checks both hashes before it publishes counts. Use `--offline` after `uv run` once the dependencies are cached. Run one reconstruction build at a time. The comparison ELF uses addresses chosen only for the emulator. Never install it.
 
+## Free-threaded Python on Windows
+
+On Windows x64, the free-threaded interpreter needs a compatible Unicorn package. Run these commands from the repository root in PowerShell. The first command prepares the package once. The second sets the search path for this PowerShell session.
+
+```powershell
+uv run --python 3.15t reconstruction/windows_unicorn.py
+$env:UV_FIND_LINKS = (Resolve-Path -LiteralPath 'build/python-3.15t/wheels').Path
+uv run --python 3.15t reconstruction/run.py C:\firmware
+```
+
+The [helper](../reconstruction/windows_unicorn.py) checks the selected Python build. It verifies the hashes of the Unicorn 2.1.4 source archive and Windows wheel from PyPI. It uses the two native engine libraries from that wheel and builds the Python bindings from source. All files stay under `build/python-3.15t` and the normal uv cache. The helper does not change the system Python. In a new shell, set the search path again or add `--find-links build/python-3.15t/wheels` to the uv command.
+
 ## What qualifies as a rewrite
 
 1. Trace the entry, callers, return paths and memory accesses in the original application. Use [the local analysis guide](PATCHING.md) to check the instructions when the decompiler is ambiguous.

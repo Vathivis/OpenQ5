@@ -7,9 +7,9 @@ Use the exact F103 image from the 2.5 package as the reference for movement. Use
 First run [the full build](../README.md). From the repository root, use the directory containing your own Q5.zip.
 
 ```powershell
-uv run --python 3.13 gcode_replay.py C:\firmware
-uv run --python 3.13 gcode_replay.py C:\firmware --flat
-uv run --python 3.13 gcode_replay.py C:\firmware private\moves.gcode --old private\old.txt --new private\new.txt --trace
+uv run --python 3.15.3 gcode_replay.py C:\firmware
+uv run --python 3.15.3 gcode_replay.py C:\firmware --flat
+uv run --python 3.15.3 gcode_replay.py C:\firmware private\moves.gcode --old private\old.txt --new private\new.txt --trace
 ```
 
 The first command runs [the small fixture](../fixtures/moves.gcode) with synthetic, nonuniform maps. The second runs the same commands with every point set to +4 steps. The third uses two saved G33 reports and a local motion file. Omit both map options to use synthetic grids. Each run starts from zero Cartesian coordinates and a common synthetic RAM configuration. It runs both math modes.

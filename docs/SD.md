@@ -3,7 +3,7 @@
 After you build the community candidate, run this test from the repository root.
 
 ```powershell
-uv run --python 3.13 sd_fixture.py
+uv run --python 3.15.3 sd_fixture.py
 ```
 
 [sd_fixture.py](../sd_fixture.py) loads `build/F103-community.candidate` and checks it against its build report. It runs the ARM function `configured` in [config.h](../config.h) on simulated FAT16 and FAT32 volumes. It does not need a card or a printer.

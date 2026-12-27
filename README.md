@@ -67,6 +67,8 @@ The [firmware index](docs/ATLAS.md) also contains functions that still need anal
 
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/). The first command builds the ARM library from source alone. The second runs the comparisons and checks the tracker. Supply your own matching Q5.zip in the example directory.
 
+On Windows x64 with free-threaded Python, first [prepare the local Unicorn package](docs/RECONSTRUCTION.md#free-threaded-python-on-windows).
+
 ```powershell
 uv run --python 3.15.3 reconstruction/run.py --build-only
 uv run --python 3.15.3 reconstruction/run.py C:\firmware

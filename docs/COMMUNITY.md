@@ -41,8 +41,8 @@ To reproduce the circular GRID10 positions, use just `grid=10`. The 9×9 option 
 Run the following commands at the repository root. Supply the folder with the matching archive.
 
 ```powershell
-uv run --python 3.13 community.py C:\firmware
-uv run --python 3.13 community.py --preview --config Q5.CFG
+uv run --python 3.15.3 community.py C:\firmware
+uv run --python 3.15.3 community.py --preview --config Q5.CFG
 ```
 
 The build first reproduces the original F103 GRID9 and GRID10 patch hashes. It then compiles the new firmware and checks the output. The preview command requires a matching checked candidate. It reads your config through the candidate's ARM parser and the simulated FAT32 card. It checks every movement against independent coordinates. The card and printer are never opened.

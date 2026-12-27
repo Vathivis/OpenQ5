@@ -5,7 +5,7 @@
 Run the comparison from the repository root with the folder that contains the matching `Q5.zip`.
 
 ```powershell
-uv run --python 3.13 legacy.py C:\firmware
+uv run --python 3.15.3 legacy.py C:\firmware
 ```
 
 The test checks the stock F103 hash and calls its unmodified Thumb function at file offset `0x1a534` in Unicorn. The model runs independently of the emulator. No patched build or printer connection is required.

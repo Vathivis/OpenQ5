@@ -4,11 +4,11 @@
 
 ## Reproduce the checks
 
-Use Windows x64, Python 3.13 and [uv](https://docs.astral.sh/uv/). Start at the repository root. Supply a directory that contains the original `Q5.zip`. Run only one build at a time in each directory. The old builders share a linker script and object files.
+Use Windows x64, Python 3.15.3 and [uv](https://docs.astral.sh/uv/). Start at the repository root. Supply a directory that contains the original `Q5.zip`. Run only one build at a time in each directory. The old builders share a linker script and object files.
 
 ```powershell
-uv run --python 3.13 preflight.py C:\firmware
-uv run --python 3.13 preflight.py --check
+uv run --python 3.15.3 preflight.py C:\firmware
+uv run --python 3.15.3 preflight.py --check
 ```
 
 The first command rebuilds both baselines and the F103 experiments. It runs the ARM tests, including the timer interrupt. Allow several minutes. Use `--offline` after the packages and Python are in the local cache. The second command checks the saved result and file hashes. It does not rerun the tests. A new run changes the status to `running`. A failure leaves the step name and its log in `build/community/`. Only a completed run can record `offline_pass`.
@@ -16,8 +16,8 @@ The first command rebuilds both baselines and the F103 experiments. It runs the 
 For the independent emulator, add `--ghidra C:\tools\ghidra_12.0.4_PUBLIC`. Use a JDK 21 installation. For the archived print comparison, add the matching five-arc file and its GRID10 serial log together. These private inputs are optional. The comparison expects this particular test geometry.
 
 ```powershell
-uv run --python 3.13 preflight.py C:\firmware --ghidra C:\tools\ghidra_12.0.4_PUBLIC --gcode private\five-arcs.gcode --map private\GRID10.txt
-uv run --python 3.13 preflight.py --check --gcode private\five-arcs.gcode --map private\GRID10.txt
+uv run --python 3.15.3 preflight.py C:\firmware --ghidra C:\tools\ghidra_12.0.4_PUBLIC --gcode private\five-arcs.gcode --map private\GRID10.txt
+uv run --python 3.15.3 preflight.py --check --gcode private\five-arcs.gcode --map private\GRID10.txt
 ```
 
 For a different config, pass `--config <path>` to both commands. The record in `build/community/preflight.json` includes the checks that ran and the file hashes. The tool rejects a changed source, config, candidate or report. It does not distribute stock images, produce a community update filename, write an SD card or open a serial port.
