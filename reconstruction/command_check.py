@@ -50,7 +50,11 @@ def attach(c, sections, entries, imports, offsets):
 		counts[name] += 1
 		cpu.reg_write(arm.UC_ARM_REG_PC, entries[name] | 1)
 	# The controller fixture supplies the EEPROM, UART and probe switch.
-	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops"}
+	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops", "q5_wait_motion"}
+	# The compiled parser calls dispatch directly. Record this visit at the
+	# linked function so each replay still checks for a dispatched command.
+	pc = entries["q5_dispatch_command"]
+	c.cpu.hook_add(uc.UC_HOOK_CODE, c.observe, offsets["q5_dispatch_command"], pc, pc)
 	# C takes explicit parameters for the original r6 bitmap bias and r7 glyph buffer.
 	# Original comparisons return flags. Unsigned division leaves the remainder
 	# in R2:R3. The formatter takes a callback in its own executable.
@@ -58,7 +62,7 @@ def attach(c, sections, entries, imports, offsets):
 	special = {"q5_display_bitmap", "q5_proportional_glyph", "q5_relative_move",
 		"q5_double_equal", "q5_double_compare", "q5_double_reverse_compare", "q5_uint64_divmod",
 		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags",
-		"q5_format_send", "q5_format_fields"}
+		"q5_format_send", "q5_format_fields", "q5_int64_divmod", "q5_periodic_service"}
 	for name in sorted(entries.keys() - external - PARTIAL.keys() - special):
 		pc = FLASH + offsets[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, replace, name, pc, pc)

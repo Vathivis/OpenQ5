@@ -11,6 +11,7 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
+	"q5_ui_action": "Actions 1016 and 1017 leave the application. Direct edits take an explicit delta in C.",
 	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O."
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
 	"q5_receive_commands": "The SD retry after a failed reopen or second short read leaves the mapped application.",

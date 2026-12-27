@@ -1,5 +1,5 @@
 #include "command.h"
-#include "command_io.h"
+#include "thermal_periodic.h"
 #include "command_queue.h"
 #include "display_navigation.h"
 #include "display_pointer.h"

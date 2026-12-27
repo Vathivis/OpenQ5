@@ -3,7 +3,7 @@
 
 #include "command.h"
 
-void q5_dispatch_command(Q5Command *command);
-void q5_idle_service(void);
+void q5_dispatch_g(Q5Command *command);
+void q5_dispatch_m(Q5Command *command);
 
 #endif

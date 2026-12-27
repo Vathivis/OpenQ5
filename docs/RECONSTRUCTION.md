@@ -267,3 +267,15 @@ The two [integral limits](../src/f103/thermal_channels.c) use the recovered sing
 ## Print screen and text output
 
 The [print screen](../src/f103/display_print.c) updates time, tool and bed labels, progress and the event queue. A measured temperature with a fractional part of at least one half can cause the firmware to add one to the stored reading before it prints the value. The [formatter](../src/f103/format.c) handles the variable argument list, writer return value and final terminator. The optional arithmetic tests also run 15,000 extra output cases.
+
+## Dispatch and periodic service
+
+The [command dispatcher](../src/f103/dispatch.c) checks G before M and M before a tool selection. Debug bit 4 (mask `0x10`) ignores G and M commands except M111. The ignored commands still update the activity time. The [routing tests](../reconstruction/dispatch.py) check all eight combinations of G, M and tool flags. On a tool change they compare the inlined motion wait against the separate [C wait routine](../src/f103/thermal_periodic.c). A simulated consumer drains the queue while the receiver, heater controller, touch screen and watchdog receive service.
+
+The command replays use the C script parser and dispatcher. They observe dispatch at its linked address. The G and M cases still use the original selectors. The fixture completes waits at the same motion boundary on both sides. The [periodic tests](../reconstruction/thermal_periodic_test.py) check the actual wait code separately, including timer wrap, display sleep and idle shutdown. The critical section helpers set the interrupt mask only when requested on entry. Exit always clears the mask.
+
+The [settings report](../src/f103/settings_report.c) reads the configuration mirror and writes typed fields. Add `--settings-reports` for 128 more configurations. The fan and retraction tests check queued duty changes and the requested movement parameters with simulated motion services.
+
+## Panel events and print view
+
+The [panel action tests](../reconstruction/display_dispatch_test.py) supply the original edit delta in R4 and the C delta as a third argument. The queue tests use actions that do not depend on that register. Actions 1016 and 1017 stop at the application boundary and remain partial. The [refresh tests](../reconstruction/display_refresh_test.py) check page selection and the update of print values, including the final time label. The [print view tests](../reconstruction/display_print_page_test.py) cover button releases, file position, close failures and drawing through the window callbacks.

@@ -52,6 +52,9 @@ import display_proportional_test
 import display_encoding_test
 import display_layout_test
 import display_print_test
+import display_dispatch_test
+import display_refresh_test
+import display_print_page_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -88,6 +91,8 @@ import format_fields
 import command_input
 import receiver
 import transfer
+import transfer_helpers
+import dispatch
 import trigonometry
 import reports
 import uart
@@ -106,6 +111,10 @@ import thermal_single_test
 import thermal_runtime_test
 import thermal_tune_test
 import thermal_extruders_test
+import thermal_periodic_test
+import thermal_epr_test
+import thermal_settings_report_test
+import thermal_tool_test
 import timers
 
 
@@ -132,11 +141,12 @@ def main():
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card and DMA retry loops")
 	parser.add_argument("--sensor-curves", action="store_true", help="Check all 12-bit samples on each populated temperature curve")
 	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
+	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
 	args = parser.parse_args()
 	if not args.build_only and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only")
 	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves
-			or args.arithmetic_limits):
+			or args.arithmetic_limits or args.settings_reports):
 		parser.error("Updating the tracker and running comparisons require the original image")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
@@ -153,6 +163,10 @@ def main():
 	print("PASS missing sensor table boundaries", flush=True)
 	ports.check_missing_pin(pair)
 	print("PASS missing pin descriptor boundaries", flush=True)
+	if args.settings_reports:
+		extra = Comparison(raw, index, sections, entries, imports)
+		thermal_settings_report_test.verify_extended(extra)
+		print("PASS", extra.counts.total(), "additional settings reports", flush=True)
 	if args.arithmetic_limits:
 		extra = Comparison(raw, index, sections, entries, imports)
 		numeric_arithmetic.verify_limits(extra)
@@ -184,9 +198,10 @@ def main():
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
 			thermal_report_test, thermal_usage_test, thermal_targets_test, thermal_control_test,
 			thermal_single_test, thermal_runtime_test, thermal_tune_test, thermal_extruders_test,
+			thermal_periodic_test, thermal_epr_test, thermal_settings_report_test, thermal_tool_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
-			format_float, format_fields, command_input, receiver,
+			format_float, format_fields, command_input, receiver, dispatch, transfer_helpers,
 			limits, bed, trigonometry, kinematics,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
 			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
@@ -198,7 +213,7 @@ def main():
 			display_storage_test, display_dirty_test, display_widgets_test, display_lifecycle_test,
 			display_visible_test, display_paint_test, display_start_test,
 			lcd_setup_test, display_fixed_test, display_proportional_test, display_encoding_test, display_layout_test,
-			display_print_test):
+			display_print_test, display_dispatch_test, display_refresh_test, display_print_page_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
@@ -214,7 +229,7 @@ def main():
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, all_characters=args.all_characters,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
-		arithmetic_limits=args.arithmetic_limits, partial=progress.PARTIAL),
+		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
 	complete = pair.counts.keys() - progress.PARTIAL.keys()
 	print("Verified", len(complete), "functions in", sum(pair.counts[k] for k in complete), "comparisons")

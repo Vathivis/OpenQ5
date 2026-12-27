@@ -45,6 +45,18 @@ void q5_enable_interrupts(void) {
 	__asm__ volatile ("cpsie i" ::: "memory");
 }
 
+// 0x22608 and 0x22614. Queue code passes a local object in R0.
+// The original neither stores nor restores an earlier interrupt mask.
+void q5_enter_critical(void *guard, int skip) {
+	(void)guard;
+	if (!skip)
+		__asm__ volatile ("cpsid i" ::: "memory");
+}
+
+void q5_leave_critical(void) {
+	q5_enable_interrupts();
+}
+
 static void service_line(uint32_t mask) {
 	if (q5_exti_pending(mask)) {
 		q5_exti_clear(mask);

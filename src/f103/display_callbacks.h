@@ -6,11 +6,13 @@
 #include "display_choices.h"
 #include "display_actions.h"
 #include "display_paint.h"
+#include "display_print_page.h"
 
 // The ABI stores original Thumb addresses in RAM. Resolve the known tokens
 // to their C implementations and pass native application callbacks through.
 static inline void display_callback(void (*handler)(Q5Message *), Q5Message *message) {
 	switch ((uintptr_t)handler) {
+	case Q5_CALLBACK(0x2e0e0): q5_menu_03_event(message); break;
 	case Q5_CALLBACK(0x549f8): q5_level_event(message); break;
 	case Q5_CALLBACK(0x25960): q5_dialog_event(message); break;
 	case Q5_CALLBACK(0x49514): q5_menu_31_event(message); break;

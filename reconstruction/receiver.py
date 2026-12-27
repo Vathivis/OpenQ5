@@ -239,6 +239,10 @@ def files(pair):
 		require(("unlink", b"1:/resume") in m.events and not m.read(0x20009a24, 1))
 		require(m.read(CONFIG+0xf8, 1) == (0 if led == 1 else led))
 		require(m.read(0x2000a404, 1) == (0 if event == 1 else event))
+	source(pair, b"\xffG90\n", retry="open")
+	with stop_at_request(pair, (0x28ed2,), saved=7, frame=48) as stops:
+		receive(pair)
+		require(stops == [0x28ed2] and ("open",) in m.events)
 	for retry in ("once", "cancel", "late", "twice", "open"):
 		source(pair, b"G1 X2.5\nM105\n", retry=retry)
 		with stop_at_request(pair, (0x28ed2,), saved=7, frame=48) as stops:

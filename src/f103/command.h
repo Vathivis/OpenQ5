@@ -28,6 +28,7 @@ Q5Command *q5_peek_command(void);
 void q5_m112_notify(void);
 void q5_m112_callback(void);
 void q5_ascii_command(const char *text);
+void q5_dispatch_command(Q5Command *command);
 void q5_print_command(const Q5Command *command);
 void q5_echo_command(const Q5Command *command);
 void q5_finish_command(const void *command);

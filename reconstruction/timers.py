@@ -79,5 +79,10 @@ def check_timers(pair):
 		require(pair.call("millis", results=1) == (now+1) & 0xffffffff)
 		pair.call("tick_count", results=1)
 	for masked in (0, 1):
+		for skip in (0, 1, 2, 256, -1):
+			pair.call("enter_critical", 0x20004320, skip, masked=masked)
+			require(pair.original.cpu.reg_read(arm.UC_ARM_REG_PRIMASK) == (masked if skip else 1))
+		pair.call("leave_critical", masked=masked)
+		require(not pair.original.cpu.reg_read(arm.UC_ARM_REG_PRIMASK))
 		pair.call("enable_interrupts", masked=masked)
 		pair.call("watchdog_reload", masked=masked)
