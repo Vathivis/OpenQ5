@@ -81,6 +81,9 @@ class Machine:
 	def write(self, address, value, size=4):
 		self.cpu.mem_write(address, value if isinstance(value, bytes) else value.to_bytes(size, "little"))
 
+	def feed(self, address, values):
+		self.inputs[address] = deque(values)
+
 	def read(self, address, size=4):
 		return int.from_bytes(self.cpu.mem_read(address, size), "little")
 
@@ -170,7 +173,7 @@ class Comparison:
 	def feed(self, address, values):
 		values = tuple(values)
 		for m in self.machines:
-			m.inputs[address] = deque(values)
+			m.feed(address, values)
 
 	def call(self, name, *args, results=0, limit=200000, masked=0, static_base=None):
 		key = "q5_" + name

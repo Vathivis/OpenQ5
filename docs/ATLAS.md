@@ -73,6 +73,8 @@ The UTF-8 and single-byte tables at `0x395b8` and `0x4b094` each give four funct
 
 The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
 
+The F103 menu clear function has a conditional exit before it saves LR and aligns SP. Neither instruction changes R1. The table at `0x2db7c` selects 34 cases with 29 destinations. Six cases share the cleanup block. The recovered destinations add 176 instruction bytes and 34 table bytes to the index. The function count stays the same.
+
 On F103, 27 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.
 
 The command drain at `0x10964` accounts for the two recording requests at `0x10990` and `0x10ac4`. Its tests stop at both calls. The [output and SPI tests](../reconstruction/extra_entries_test.py) enter `0x23454` and `0x23ca4` directly. We have no mapped caller for these three functions. The last of the twelve LCD methods at `0x72eec` points to a return at `0x5ecc0`.

@@ -167,6 +167,15 @@ def init_data(pair, rng):
 			pair.call("load_runtime", INITIAL, limit=600000)
 			require(hits == [0x730f0, 0x730f4, 0x730f8])
 
+		# No compressed data or stock table on the second machine.
+		pair.reset(ram)
+		with constructor_boundary(pair, extra_frame=8) as hits:
+			pair.call("load_runtime", 0, limit=600000)
+			require(hits == [0x730f0, 0x730f4, 0x730f8])
+		for m in pair.machines:
+			require(m.cpu.mem_read(SRAM, 0x28b6) == data)
+			require(m.cpu.mem_read(SRAM+0x28b6, 2) == ram[0x28b6:0x28b8])
+
 
 def debugger(m, entry, handles):
 	def breakpoint(cpu, number, data):

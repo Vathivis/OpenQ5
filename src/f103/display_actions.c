@@ -1,6 +1,7 @@
 #include "display_actions.h"
 #include "display_actions_io.h"
 #include "display_dialog.h"
+#include "display_request_blocks.h"
 #include "config.h"
 #include "sd_name_io.h"
 #include "sd_remove.h"

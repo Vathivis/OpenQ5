@@ -41,6 +41,9 @@ def compile_sources():
 			# The ABI helper belongs in the archive, outside the stock function list.
 			if src.name == "aeabi.c" and name == "__aeabi_fcmpgt":
 				continue
+			# The test reset adapter and vector table are not stock functions.
+			if src.name == "vectors.c" and name in ("openq5_entry", "openq5_vectors"):
+				continue
 			if name in owners:
 				raise ValueError(f"Duplicate definition of {name}")
 			owners[name] = src
@@ -56,7 +59,7 @@ def compile_sources():
 	return archive, owners
 
 
-def link_test(archive, owners):
+def link_test(archive, owners, *, application=False):
 	# A missing implementation must have an explicit service declaration.
 	headers = [SRC/"services.h", *sorted(SRC.glob("command_io.h")), *sorted(SRC.glob("numeric_input.h")),
 		*sorted(SRC.glob("sd_*_io.h")),
@@ -73,7 +76,8 @@ def link_test(archive, owners):
 	out = OUT/"compare.elf"
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []
-	zig("ld.lld", "--fatal-warnings", "--entry=0", f"-Ttext={CODE:#x}", "--gc-sections",
+	entry = ["--entry=openq5_entry", "-uopenq5_vectors"] if application else ["--entry=0"]
+	zig("ld.lld", "--fatal-warnings", *entry, f"-Ttext={CODE:#x}", "--gc-sections",
 		*("-u" + k for k in sorted(owners)), archive, runtime, *copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
@@ -82,6 +86,9 @@ def link_test(archive, owners):
 	if undefined:
 		raise ValueError(f"Unresolved ARM symbols: {undefined}")
 	names = symbols(elf)
+	if application and (elf["e_entry"] != names["openq5_entry"] or not elf["e_entry"] & 1
+			or names["openq5_vectors"] % 512):
+		raise ValueError("Invalid Cortex-M3 entry or unaligned vector table")
 	entries = {name: names[name] & ~1 for name in owners}
 	if copy and names.get("__aeabi_memcpy") != names["q5_copy_bytes"]:
 		raise ValueError("The ARM runtime copy must use the tested forward copy")

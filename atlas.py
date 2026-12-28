@@ -428,10 +428,22 @@ def hints(md, raw, origin, start):
 
 def table(raw, pc, op, args, previous):
 	# Only consume tables with a local unsigned upper bound on this index.
-	if len(previous) < 2 or previous[-1][0] != 'bhi' or previous[-2][0] != 'cmp':
+	if len(previous) >= 2 and previous[-1][0] == 'bhi' and previous[-2][0] == 'cmp':
+		compare = previous[-2]
+	elif (len(previous) >= 5 and previous[-5][0] == 'cmp' and previous[-4] == ('it', 'hi')
+			and previous[-3][0] == 'b' and previous[-2] == ('push', '{lr}')
+			and previous[-1] == ('sub', 'sp, #4')):
+		# menu_clear saves LR and aligns SP after its conditional tail exit.
+		# The decoder reads each instruction separately, so IT supplies HI.
+		compare = previous[-5]
+		if compare[1].startswith('sp, '):
+			return []
+	else:
 		return []
-	reg, bound = previous[-2][1].split(', ')
-	if not bound.startswith('#') or args not in (f'[pc, {reg}]', f'[pc, {reg}, lsl #1]'):
+	reg, bound = compare[1].split(', ', 1)
+	if not bound.startswith('#') or ',' in bound:
+		return []
+	if args not in (f'[pc, {reg}]', f'[pc, {reg}, lsl #1]'):
 		return []
 	count = number(bound)+1
 	width = 1 if op == 'tbb' else 2
@@ -448,7 +460,7 @@ def trace(md, raw, origin, roots, first=0):
 	while work:
 		pc = work.popleft()
 		predicated = 0
-		previous = deque(maxlen=2)
+		previous = deque(maxlen=5)
 		last_load = None
 		while pc not in sizes and first <= pc < len(raw):
 			insn = next(md.disasm_lite(raw[pc:pc+4], pc, count=1), None)

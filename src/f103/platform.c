@@ -55,7 +55,7 @@ _Noreturn void q5_application_start(const uint8_t *initial_data) {
 	q5_application_exit(q5_main());
 }
 
-// 0x730e0. Tests supply the RAM initializer as a data argument.
+// 0x730e0. A null argument selects the C globals at reset.
 _Noreturn void q5_reset_handler(const uint8_t *initial_data) {
 	q5_clock_startup();
 	q5_application_start(initial_data);

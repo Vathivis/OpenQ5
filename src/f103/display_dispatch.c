@@ -1,5 +1,6 @@
 #include "display_dispatch.h"
 #include "display_dispatch_io.h"
+#include "display_action_time.h"
 #include "display_edit.h"
 #include "display_menu.h"
 #include "config.h"
@@ -347,5 +348,5 @@ void q5_ui_action(uintptr_t context, int action, int delta) {
 		Q5_U32(FLAGS + 20) = 0;
 		break;
 	}
-	Q5_U32(TIMEOUT) = q5_millis() + 30000;
+	display_action_time();
 }

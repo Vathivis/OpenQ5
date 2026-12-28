@@ -28,6 +28,12 @@ class Analysis(unittest.TestCase):
 		self.assertFalse(table(bytes(6), 0, 'tbb', '[pc, r1]', guard))
 		self.assertFalse(table(bytes(6), 0, 'tbh', '[pc, r0, lsl #1]', guard))
 		self.assertEqual(table(bytes(4)+b'\1\2', 0, 'tbb', '[pc, r0]', guard), [6, 8])
+		frame = [guard[0], ('it', 'hi'), ('b', '#0x20'), ('push', '{lr}'), ('sub', 'sp, #4')]
+		self.assertEqual(table(bytes(4)+b'\1\2', 0, 'tbb', '[pc, r0]', frame), [6, 8])
+		for slot, change in [(1, ('it', 'lo')), (3, ('mov', 'r0, r1')), (4, ('sub', 'r0, #4'))]:
+			modified = frame.copy()
+			modified[slot] = change
+			self.assertFalse(table(bytes(6), 0, 'tbb', '[pc, r0]', modified))
 		with self.assertRaises(ValueError):
 			commands(md, bytes.fromhex('7047'), 0, 'G')
 
@@ -60,6 +66,9 @@ class Analysis(unittest.TestCase):
 			self.assertEqual(list(query(report,hex(addr))),list(query(report,field['name'])))
 			self.assertEqual(len(list(query(report,field['name']))),field['direct_loads']+2)
 		if f103:
+			menus = next(targets for pc, op, targets in report['tables'] if pc == 0x2db7c and op == 'tbb')
+			self.assertEqual((len(menus), len(set(menus)), menus.count(0x2dc48)), (34, 29, 6))
+			self.assertTrue(set(menus) <= set(names['menu_clear']['blocks']))
 			self.assertIn('0x349ec','\n'.join(query(report,'remaining_probe_steps')))
 			self.assertIn('stepper_timer','\n'.join(query(report,'tim2_irq')))
 		self.assertNotIn('conflict', report['coverage'])

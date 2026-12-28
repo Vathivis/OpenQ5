@@ -1,4 +1,5 @@
 #include "scatter.h"
+#include "initial_state.h"
 #include "startup.h"
 #include "termination.h"
 
@@ -90,13 +91,17 @@ const uint32_t *q5_expand_regions(const uint32_t *record, uintptr_t base) {
 	return end;
 }
 
-// 0x72ef0. Express the three fixed startup records as C. The caller supplies
-// the initialized data, so no vendor image or code pointers are linked here.
+// 0x72ef0. The independent program uses the reconstructed initial values.
+// The comparison can also exercise the original compressed input format.
 void q5_load_runtime(const uint8_t *initial_data) {
 	const uint32_t clear[] = {0xa5d4, 0x200028b8, 0};
-	uint32_t init[] = {2, 2, 0, 0x216, 0x20000000, 0x28b6};
-	init[2] = (uintptr_t)initial_data - (uintptr_t)&init[2];
 	q5_clear_regions(clear, 0);
-	q5_expand_regions(init, 0);
+	if (initial_data) {
+		uint32_t init[] = {2, 2, 0, 0x216, 0x20000000, 0x28b6};
+		init[2] = (uintptr_t)initial_data - (uintptr_t)&init[2];
+		q5_expand_regions(init, 0);
+	} else {
+		initial_globals();
+	}
 	q5_startup_constructors();
 }

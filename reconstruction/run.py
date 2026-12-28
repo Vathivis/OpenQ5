@@ -12,6 +12,14 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import atlas
 import arm_runtime
+import boot_check
+import sd_job_close
+import sd_cold_resume
+import display_action_sources_test
+import display_request_blocks_test
+import display_overlay_test
+import thermal_linked_faults_test
+import thermal_startup_channels_test
 from mesh_build import source, stock
 from build import compile_sources, link_test, OUT
 from machine import Comparison, require
@@ -272,19 +280,21 @@ def main():
 		parser.error("Updating the tracker or running additional stock comparisons requires Q5.zip")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
-	sections, entries, imports = link_test(archive, owners)
+	sections, entries, imports = link_test(archive, owners, application=True)
 	require(not imports, "Unresolved service declarations", imports)
 	print("Linked", len(entries), "functions without service imports", flush=True)
 	if args.build_only:
 		return
 	print("PASS", arm_runtime.verify(sections), "ARM runtime comparisons", flush=True)
 	if args.self_test:
+		print("PASS", boot_check.verify(sections, entries), "independent reset cases", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
 		replay(None, sections, entries, imports, offsets)
 		return
 	raw = stock(args.directory, source[0])
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
+	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
 	check_comparator(pair)
 	display_bus.check_comparator(pair)
 	thermal_sensor_test.check_absent(pair)
@@ -341,8 +351,10 @@ def main():
 			thermal_delta_producer_test, thermal_probe_move_test, thermal_linked_motion_test, thermal_plane_test,
 			thermal_g32_test, thermal_linked_probe_test, thermal_motion_services_test,
 			thermal_linked_waits_test, thermal_curve_range_test, thermal_curve_control_test, thermal_full_queue_test,
+			thermal_linked_faults_test, thermal_startup_channels_test,
 			sd_home_axes, sd_home_xyz, sd_home_cartesian, sd_startup_link, sd_resume_link, sd_startup_resume,
 			sd_receiver_retry, sd_browser_link, sd_print_link, sd_drain, extra_entries_test,
+			sd_job_close, sd_cold_resume,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -371,7 +383,8 @@ def main():
 			display_extrude_test, display_rates_test, display_heat_test, display_qr_grid_test,
 			display_qr_data_test, display_qr_test, display_link_test, display_filament_test,
 			display_preset_test, display_filament_dialog_test, display_points_test, display_height_test,
-			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test):
+			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
+			display_action_sources_test, display_request_blocks_test, display_overlay_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

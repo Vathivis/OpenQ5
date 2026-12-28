@@ -110,7 +110,7 @@ def render(indexes, owners, counts, flows):
 		f"| Partial implementations | {len(PARTIAL):,} |",
 		f"| Complete rewrites with passing independent stock comparisons | {len(complete):,} |",
 		f"| Called directly from stock code in the command tests | {len(redirects):,} |",
-		f"| Complete C functions reached with stock flash absent, including nested calls | {len(linked):,} |",
+		f"| Complete C functions reached in the command tests without stock flash | {len(linked):,} |",
 		"| Verified in a complete standalone application | 0 |", "",
 		f"The complete count includes {len(by_module['src/f103/default_irq.c'])} "
 		"[default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. "
@@ -120,9 +120,11 @@ def render(indexes, owners, counts, flows):
 		f"{sum(r['commands'] for r in flows):,} commands, {sum(r['segments'] for r in flows):,} motion segments, "
 		f"{sum(r['queued'] for r in flows):,} queue records and {sum(r['contacts'] for r in flows):,} "
 		"simulated probe contacts across both tower calculation modes.", "",
-		"Run the [independent command test](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
+		"Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
 		"with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. "
-		"It starts with simulated printer settings and does not check the full boot sequence.", "",
+		"The [reset check](reconstruction/boot_check.py) covers all 76 vector words and startup through the "
+		"first two constructors. The third constructor remains unresolved. The command tests start separately "
+		"with simulated printer settings.", "",
 		"| F103 source | Rewrites | Comparisons |",
 		"| --- | ---: | ---: |",
 	]
