@@ -620,3 +620,36 @@ The [tool change test](../reconstruction/thermal_board_scripts.py) checks two to
 ### Independent direct comparisons
 
 The `--jobs` option also runs direct comparisons in separate processes. Each test suite starts with fresh RAM, peripheral registers and counters. The runner combines counts by function and by service call site. A cross-check of the original 242 suites matched the earlier sequential run. The optional extended tests stay separate from the published comparison counts.
+
+### Combined OpenQ5 services
+
+The [application service link](../src/services/application_services.c) runs the same 962 C entry points with a single set of replacement services. The build produces `application_services.elf` at the emulator address. Both test modes build it. The comparison build still stops at the original call sites. Neither build is a printer image.
+
+The [service list](F103-services.csv) separates supplied test replies from calls to the OpenQ5 services. The last two columns show how often the combined tests reached each request from reset and whether the original service body is available. The third constructor receives an acknowledgement. A poll counts once when the emulator pauses at entry. Returning to execute that instruction does not add a visit. These visits do not change the count of verified rewrites.
+
+The [reader](../src/services/settings_reader.c) registers drive 1, reads `robin_nano_config.txt` in 128-byte blocks and leaves the file in place. It runs the 31 visible checks and adds [111 field mappings](../src/services/settings_fields.c) inferred from names, storage and consumers. The [tests](../reconstruction/application_service_test.py) check 118 of those fields, including seven in the visible code. They compare the EEPROM mirror, writes and SPI activity with a separate run of the 31 checks. OpenQ5 accepts complete decimal values and rejects numeric overflow on the added fields. The original framing, conversion rules, file lifetime and other keys remain unknown. There is no general validation of printer limits.
+
+With blank EEPROM and no file, the simulated axes used 78.74, 78.74, 400 and 90 steps/mm. With the supplied Q5 profile, startup selected delta motion, 80, 80, 80 and 367 steps/mm and a minimum extrusion temperature of 175 °C. Both runs started from the reset vector. The test did not set the motion mode in RAM.
+
+### Grid settings on the card
+
+The [grid test](../reconstruction/grid_service_test.py) sends `G32 S0` and `G33` after startup. It checks every requested contact coordinate. Travel, homing, switch inputs and probe contacts are simulated. The last row uses the Q5 file from the local archive.
+
+| Profile | `BED_LEVELING_METHOD` | `BED_LEVELING_GRID_SIZE` | `cfg_G33_delta_radius` (mm) | G32 contacts | G33 contacts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generated square | 1 | 3 | 86 | 9 | 21 |
+| Generated square | 1 | 5 | 64 | 25 | 21 |
+| Generated triangle | 0 | 5 | 86 | 3 | 21 |
+| Q5 2.5 | 0 | 5 | 86 | 3 | 21 |
+
+Method 0 uses three stored probe positions. Method 1 uses the grid size. The delta `G33` path reports 25 entries and skips physical contact at the four corners. A smaller radius moved the contacts closer together. Changing the number of `G33` contacts needs a separate firmware change.
+
+### Job controls in C
+
+The [print service](../src/services/card_job.c) handles listing, mount, release, selection, start, pause, progress and direct start. The [command and touch tests](../reconstruction/card_job_test.py) run a 157-byte file and inspect file position, locks, timer state, menu requests and dispatch. A touch pause keeps both offsets. The poll handles Stop before the next file read. At byte 140 the next two polls dispatch no further command. A refused selection restores the current path before the mapped caller copies it. The auxiliary port accepts a drive prefix. The primary port still treats a colon as a separator.
+
+In the [recovery test](../reconstruction/recovery_service_test.py) the OpenQ5 poll sets the completion marker to `0xa9` on Stop when a recovery record is pending. With the same simulated EEPROM and sectors, the next reset reaches the home screen without a recovery prompt or active job. This is an OpenQ5 choice. The original service is unavailable.
+
+### Power and filament inputs
+
+The [input tests](../reconstruction/thermal_board_power.py) use the two original input timers and scheduled interrupts. With the simulated temperature at 25 °C, both builds still reported targets of 190 °C and 55 °C and duties of 255 after `M81`. The automatic power-off flag controlled the screen. The simulated power-loss and filament inputs changed the print or pause state and retained both targets on the next report. These tests supply an inactive print poll and have no open job or physical power module. They do not establish that physical power was removed. This remains an open release issue.

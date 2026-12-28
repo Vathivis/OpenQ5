@@ -23,6 +23,9 @@ import profile_provider_test
 import browser_provider_test
 import sd_provider_job
 import direct_matrix
+import sd_provider_capture
+import sd_provider_capture_paths
+import application_service_test
 import application_data
 import settings_catalog
 import sd_browser_media
@@ -46,6 +49,11 @@ import thermal_board_arc_queue
 import thermal_board_config
 import thermal_board_axes
 import thermal_board_scripts
+import thermal_board_geometry
+import thermal_board_endstops
+import thermal_board_motors
+import thermal_board_serial
+import thermal_board_power
 import display_poll_callers
 import sd_command_service
 import sd_record_service
@@ -58,6 +66,9 @@ import display_qr_field_linked
 import display_qr_limits_linked
 import display_qr_order_test
 import display_identifier_span_linked
+import display_resource_index_linked
+import display_font_profiles_linked
+import display_label_roles_linked
 import board_devices
 import display_reset_board
 import sd_card_diagnostic
@@ -96,7 +107,7 @@ import display_overlay_test
 import thermal_linked_faults_test
 import thermal_startup_channels_test
 from mesh_build import source, stock
-from build import compile_sources, link_test, OUT
+from build import SERVICE_MAIN, compile_sources, link_test, OUT
 from machine import Comparison, require
 import progress
 import ports
@@ -170,6 +181,7 @@ import sd_open
 import sd_streams
 import sd_list
 import sd_directory_stride
+import sd_directory_erase
 import sd_remove
 import sd_mkdir
 import sd_rename
@@ -348,6 +360,8 @@ def connected_checks(sections, entries, raw=None, offsets=None, update=False, jo
 		thermal_board_print, thermal_board_sensor_settings, thermal_board_digital,
 		thermal_board_missing, thermal_board_sensor_codes, thermal_board_arcs, thermal_board_arc_queue,
 		thermal_board_config, thermal_board_axes, thermal_board_scripts,
+		thermal_board_geometry, thermal_board_endstops, thermal_board_motors, thermal_board_serial,
+		thermal_board_power,
 		*board_coverage.PANEL, *board_coverage.CARD)
 	for name, result in board_matrix.collect(suites, sections, entries, raw, offsets, update, jobs):
 		print("PASS", name, result["starts"], "starts,", result["commands"], "commands,",
@@ -387,6 +401,9 @@ def main():
 	sections, entries, imports = link_test(archive, owners, application=True)
 	require(not imports, "Unresolved service declarations", imports)
 	print("Linked", len(entries), "functions without service imports", flush=True)
+	service_code, service_entries, external = link_test(archive, owners, application=True, provider=SERVICE_MAIN)
+	require(not external and service_entries.keys() == entries.keys())
+	print("Linked", len(service_entries), "functions with experimental C services", flush=True)
 	if args.build_only:
 		return
 	print("PASS", arm_runtime.verify(sections), "ARM runtime comparisons", flush=True)
@@ -396,12 +413,16 @@ def main():
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
 		for suite in (display_flash_linked, display_network_linked, display_qr_field_linked,
 				display_qr_limits_linked, display_identifier_span_linked,
+				display_resource_index_linked, display_font_profiles_linked, display_label_roles_linked,
 				sd_independent, sd_independent_resume, sd_browser_media):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		print("PASS", provider_test.verify(archive, owners), "commands with a linked C service fixture", flush=True)
 		print("PASS settings reader", profile_provider_test.verify(archive, owners), flush=True)
 		print("PASS", browser_provider_test.verify(archive, owners), "linked browser requests", flush=True)
 		print("PASS browser jobs", sd_provider_job.verify(archive, owners), flush=True)
+		print("PASS serial capture", sd_provider_capture.verify(archive, owners), flush=True)
+		print("PASS serial file paths", sd_provider_capture_paths.verify(archive, owners), flush=True)
+		print("PASS application services", application_service_test.verify(service_code, service_entries), flush=True)
 		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -415,12 +436,23 @@ def main():
 	thermal_board_sensor_settings.check_profile(args.directory)
 	thermal_board_config.check_profile(args.directory)
 	thermal_board_axes.check_profile(args.directory)
+	thermal_board_geometry.check_profile(args.directory)
+	thermal_board_endstops.check_profile(args.directory)
+	thermal_board_motors.check_profile(args.directory)
+	thermal_board_serial.check_profile(args.directory)
+	thermal_board_power.check_profile(args.directory)
 	reader = profile_provider_test.verify(archive, owners, Comparison(raw, index, sections, entries, imports), args.directory)
 	print("PASS settings reader", reader, flush=True)
 	browser = browser_provider_test.verify(archive, owners)
 	print("PASS", browser, "linked browser requests", flush=True)
 	browser_jobs = sd_provider_job.verify(archive, owners)
 	print("PASS browser jobs", browser_jobs, flush=True)
+	capture = sd_provider_capture.verify(archive, owners)
+	print("PASS serial capture", capture, flush=True)
+	paths = sd_provider_capture_paths.verify(archive, owners)
+	print("PASS serial file paths", paths, flush=True)
+	services = application_service_test.verify(service_code, service_entries, args.directory)
+	print("PASS application services", services, flush=True)
 	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
 		len(board["visits"]), "C entries", flush=True)
@@ -515,7 +547,8 @@ def main():
 			transfer_poll,
 			limits, bed, trigonometry, kinematics, linear_move_test,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
-			sd_streams, sd_list, sd_directory_stride, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
+			sd_streams, sd_list, sd_directory_stride, sd_directory_erase, sd_remove, sd_mkdir,
+			sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan, sd_reopen, sd_browser_start, sd_browser_page,
 			sd_browser_event, sd_browser_clear, sd_save_position, sd_resume_file,
 			sd_spi_setup, sd_loop_queue, sd_print_inputs, sd_main_loop, sd_config_report, sd_runtime, sd_conversion_tail,
@@ -536,7 +569,8 @@ def main():
 			display_action_sources_test, display_poll_callers, display_request_blocks_test, display_overlay_test, display_setup_test,
 			display_panel_linked, display_menu_paths_test, display_resources_linked,
 			display_flash_linked, display_network_linked, display_qr_field_linked, display_qr_limits_linked,
-			display_qr_order_test, display_identifier_span_linked)
+			display_qr_order_test, display_identifier_span_linked, display_resource_index_linked,
+			display_font_profiles_linked, display_label_roles_linked)
 	for name, counts, hits in direct_matrix.collect(suites, raw, index, sections, entries, imports, args.jobs):
 		pair.counts.update(counts)
 		pair.original.boundary_hits.update(hits)
@@ -546,7 +580,8 @@ def main():
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
 	files = progress.render([index, other], owners, pair.counts, flows, board)
 	hits = pair.original.boundary_hits
-	files[service_coverage.REPORT] = service_coverage.render(index, hits, board["runs"]["board_card"]["boundaries"])
+	files[service_coverage.REPORT] = service_coverage.render(
+		index, hits, board["runs"]["board_card"]["boundaries"], services["visits"])
 	files[application_data.REPORT] = data_report
 	progress.sync(files, args.update)
 	(OUT/"settings.csv").write_text(catalog, encoding="utf-8", newline="\n")
@@ -555,6 +590,8 @@ def main():
 		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
 		pin_requests=pin_checks, settings_catalog=keys, application_data=roles, settings_reader=reader,
 		browser_requests=browser, browser_jobs=browser_jobs,
+		serial_capture=capture, serial_paths=paths,
+		application_services=services,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")

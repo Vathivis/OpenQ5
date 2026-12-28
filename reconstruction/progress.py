@@ -11,11 +11,11 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
-	"q5_config_init": "An alternate C reader processes the visible 31 settings checks. The original entry and other keys are missing.",
-	"q5_printer_setup": "The connected tests continue through timer setup with a supplied print service reply.",
-	"q5_main_loop": "The poll and two recording services are missing. Linked tests provide explicit replies.",
+	"q5_config_init": "The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.",
+	"q5_printer_setup": "The OpenQ5 build registers a card. The original setup service is missing.",
+	"q5_main_loop": "OpenQ5 polls the print controls in C. The original poll and recording services are missing.",
 	"q5_drain_commands": "Two recording services are missing. Tests resume with supplied file states.",
-	"q5_dispatch_m": "Ten SD commands leave the application. The connected comparison uses simulated replies.",
+	"q5_dispatch_m": "OpenQ5 implements eight SD requests in C. The comparison supplies replies for all ten original requests.",
 	"q5_fatal_stop": "The active print path requires a supplied reply before the lift and motor stop.",
 	"q5_qr_encode": "Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.",
 	"q5_startup_constructors": "The connected tests supply a reply for the missing third constructor before serial setup.",

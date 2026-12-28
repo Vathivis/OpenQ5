@@ -1,0 +1,213 @@
+CatalogByte,Page,Use,English,Evidence
+0x000,28,title,Filament,Feed and retract
+0x004,28,button,Load,Forward feed request
+0x008,28,button,Unload,Retract request
+0x00c,28,button,Tool 1,First feed tool
+0x010,28,button,Tool 2,Second feed tool
+0x01c,28,format,Idle,Busy flag clear at label read
+0x020,28,format,Busy,Busy flag set at label read
+0x038,21,prompt,Heating for load,Dialog 7 waits for the load temperature
+0x03c,21,prompt,Heating for unload,Dialog 11 waits for the unload temperature
+0x040,21,prompt,Load filament?,Dialog 8 confirms forward feed
+0x044,21,prompt,Unload filament?,Dialog 12 confirms retraction
+0x048,21,prompt,Loading,Dialog 9 shows feed progress
+0x04c,21,prompt,Unloading,Dialog 13 shows retract progress
+0x050,21,prompt,Load complete,Dialog 10 follows forward feed
+0x054,21,prompt,Unload complete,Dialog 14 follows retraction or a hot retract request
+0x060,many,button,Back,Return to the previous menu
+0x064,21,title,Confirm,Dialog title
+0x068,1,status,Stopped,M81 or a stop input
+0x06c,21,prompt,Restart the link?,Dialog 6 sends channel 5
+0x070,3,title,Print,Page 3 in a print path
+0x074,6,title,Paused,Page 6 in a print path
+0x078,5,title,Running,Page 5 in a print path
+0x07c,21,prompt,Restore defaults?,Dialog 15 requests a settings reset
+0x080,21,prompt,Resetting,Dialog 16 appears during a settings reset
+0x084,21,prompt,Run level command?,Dialog 17 reads the serial flash command at 0xeb4
+0x088,24,button,Command 1,Custom slot 0
+0x08c,24,button,Command 2,Custom slot 1
+0x090,24,button,Command,Custom slots 2 and 3 share this label
+0x094,21,prompt,Home and move to Z0?,Dialog 18 queues home and Z zero
+0x098,21,prompt,Already requested,Dialog 19 handles repeated leveling requests
+0x09c,21,prompt,Check Z position,Dialog 20 follows the height limit test
+0x0a0,4,title,Move,Jog controls
+0x0a4,4,button,X+,Positive X
+0x0a8,4,button,X-,Negative X
+0x0ac,4,button,Y+,Positive Y
+0x0b0,4,button,Y-,Negative Y
+0x0b4,4,button,Z+,Positive Z
+0x0b8,4,button,Z-,Negative Z
+0x0bc,4,button,0.1 mm,Jog step in tenths
+0x0c0,4,button,1 mm,Jog step in units
+0x0c4,4,button,10 mm,Jog step in tens
+0x0cc,4,button,Axis X,Jog axis 0
+0x0d0,4,button,Axis Y,Jog axis 1
+0x0d4,4,button,Axis Z,Jog axis 2
+0x0d8,1,title,Home,Home screen
+0x0dc,1 31,button,Heat,Home opens page 32 and tools opens page 9
+0x0e0,31,button,Move,Open page 4
+0x0e4,31,button,Home all,Enqueue action 1021
+0x0e8,1,button,Files,Open page 2
+0x0ec,31,button,Extrude,Open page 7
+0x0f0,31,button,Level,Open the manual form of page 29
+0x0f4,31,button,Auto level,Open the automatic form of page 29
+0x0f8,1,button,Settings,Open page 12
+0x0fc,1 31,title_button,Tools,Open page 31 and display its title
+0x100,31,button,Commands,Open page 24
+0x104,1,status,Ready,Home message when the status flag is clear
+0x108,1,status,Active,Home message when the status flag is one
+0x10c,9,title,Temperature,Heater panel reached from pages 5 or 6
+0x110,9,title,Heat,Heater panel from other pages
+0x114,9,button,Increase,Increase heater target
+0x118,9,button,Decrease,Decrease heater target
+0x11c,9,button,Tool 1,First hotend selected
+0x120,9,button,Tool 2,Second hotend selected
+0x124,9,button,Bed,Bed selected
+0x128,9,button,Off,Clear selected target
+0x12c,9,button,1 C,Temperature increment 1
+0x130,9,button,5 C,Temperature increment 5
+0x134,9,button,10 C,Temperature increment 10
+0x140,7,title,Extrude,Manual extrusion controls
+0x144,7,button,Extrude,Positive step for action 1008
+0x148,7,button,Retract,Negative step for action 1008
+0x14c,7,button,Tool 1,First extrusion tool
+0x150,7,button,Tool 2,Second extrusion tool
+0x154,7,button,1 mm,Extrusion step 1
+0x158,7,button,5 mm,Extrusion step 5
+0x15c,7,button,10 mm,Extrusion step 10
+0x160,7,button,Slow,Feed setting 1
+0x164,7,button,Medium,Feed setting 10
+0x168,7,button,Fast,Feed setting 20
+0x178,12,title,Settings,Settings screen
+0x17c,12,button,Network,Open page 22
+0x180,12,button,Info,Open page 17
+0x184,12,button,Fan,Open page 8
+0x188,31,button,Filament,Open page 28
+0x18c,12,button,Resume,Open page 2 with restore mode set
+0x190,12,button,Shortcut,Read the serial flash command at 0x854
+0x194,12,button,Language,Open page 16
+0x19c,12,button,Reset,Open dialog 15
+0x1a0,,unresolved,,No mapped reader identified
+0x1a4,10,title,Rates,Speed and flow adjustment
+0x1a8,10,button,Increase,Increase selected rate
+0x1ac,10,button,Decrease,Decrease selected rate
+0x1b0,10,button,Flow,Flow mode selected
+0x1b4,10,button,Speed,Speed mode selected
+0x1b8,10,button,Step 1,Rate increment 1
+0x1bc,,unresolved,,No mapped reader identified
+0x1c0,10,button,Step 10,Rate increment 10
+0x1c8,10,format,Speed,Speed caption with no arguments
+0x1cc,10,format,Flow,Flow caption with no arguments
+0x1d0,29,title,Level,Leveling screen
+0x1d4,29,button,Point 1,Select manual point 1
+0x1d8,29,button,Point 2,Select manual point 2
+0x1dc,29,button,Point 3,Select manual point 3
+0x1e0,29,button,Point 4,Select manual point 4
+0x1e4,29,button,Point 5,Select manual point 5
+0x1e8,29,button,Home Z,Open dialog 18
+0x1ec,29,button,Height,Open page 34
+0x1f0,29,button,Auto level,Open dialog 17 or 19
+0x1f4,29,button,Mesh,Home and open page 33
+0x1fc,22,title,Network,Wireless status screen
+0x200,22,field,IP,Address from the transfer status
+0x204,22,field,Name,Network name
+0x208,22,field,Key,Network key
+0x20c,22,status,Mode 1,Network mode equals one
+0x210,22,status,Other mode,Network mode differs from one
+0x214,22,button,Link,Open page 23
+0x218,22,status,State 14,Transfer state equals 14
+0x21c,22,status,Offline,Transfer state equals zero
+0x220,22,status,Other state,Transfer state differs from 14 and zero
+0x228,16,title,Language,Language selection
+0x22c,16,button,Lang 1,Select language ID 1
+0x230,16,button,Lang 2,Select language ID 2
+0x234,16,button,Lang 3,Select language ID 3
+0x238,16,button,Lang 7,Select language ID 7
+0x23c,16,button,Lang 12,Select language ID 12
+0x240,16,button,Lang 10,Select language ID 10
+0x244,16,button,Lang 6,Select language ID 6
+0x248,,unresolved,,No mapped reader identified
+0x24c,,unresolved,,No mapped reader identified
+0x254,23,title,Link,Identifier and code screen
+0x258,23,button,Restart,Open dialog 6 when state is 18
+0x25c,23,status,Restarting,State 18 with restart pending
+0x260,23,unset,,State 17 reads an unassigned RAM slot
+0x264,,unresolved,,No mapped reader identified
+0x26c,23,status,Ready,State 18 without restart pending
+0x270,23,status,Not ready,State outside 16 to 18
+0x274,23,status,Offline,State 16
+0x280,,unresolved,,No mapped reader identified
+0x284,27,button,Fan,Open page 8
+0x288,27,button,On,Optional switch is on
+0x28c,27,button,Off,Optional switch is off
+0x290,27,button,Heat,Open page 9 while print state is 2
+0x294,27,button,Rates,Open page 10 in other print states
+0x29c,27,button,Command 1,First custom print command
+0x2a0,27,button,Command 2,Second custom print command
+0x2a4,33,title,Mesh,Mesh point adjustment
+0x2a8,33,button,Next,Action 5008
+0x2ac,33,button,Previous,Action 5009
+0x2b0,33,button,Z-,Action 5011
+0x2b4,33,button,Z+,Action 5010
+0x2b8,33,button,Save,Record the current mesh point with action 5012
+0x2c0,33,button,0.05 mm,Selected mesh step 0.05
+0x2c4,33,button,0.1 mm,Other mesh step
+0x2c8,8,title,Fan,Fan controls
+0x2cc,8,button,Increase,Add one up to 255
+0x2d0,8,button,Decrease,Subtract one down to zero
+0x2d4,8,button,Full,Fan value 255
+0x2d8,8,button,Half,Fan value 128
+0x2dc,8,button,Off,Fan value zero
+0x2e4,,unresolved,,No mapped reader identified
+0x2ec,21,button,Confirm,Default affirmative action
+0x2f0,21,button,Cancel,Default cancel action
+0x2f4,21,prompt,Print this file?,Dialog 1
+0x2f8,21,prompt,Stop printing?,Dialog 0
+0x2fc,21,button,Resume,Confirm dialog 2
+0x300,21,button,Discard,Cancel dialog 2 and remove the recovery record
+0x304,21,prompt,Resume printing?,Dialog 2
+0x308,2,title,Files,File browser
+0x30c,2,button,Previous,Previous file page
+0x310,2,button,Next,Next file page
+0x318,2,status,Reading files,Before the directory scan
+0x31c,2,status,Empty folder,No entries in a subdirectory
+0x320,2,status,No files,No entries at the root
+0x324,6,title,Paused,Pause page in a nonprint path
+0x328,6,button,Resume,Enqueue action 1015
+0x32c,6,button,Stop,Open dialog 0
+0x330,6,button,Extrude,Open page 7
+0x334,6,button,Move,Open page 4
+0x338,6,button,Filament,Open page 28
+0x33c,6,button,Options,Open page 27
+0x340,34,title,Height,Z height adjustment
+0x344,34,button,Z+,Action 5004
+0x348,34,button,Z-,Action 5005
+0x34c,34,button,0.05 mm,Default step image
+0x350,34,button,0.1 mm,Step size times 100 equals 10
+0x354,34,button,1 mm,Step size times 100 equals 100
+0x358,34,button,Apply,Queue M251 and home after a valid edit
+0x360,13,title,Home axes,Axis homing panel
+0x364,13,button,Home all,Action 1021
+0x368,13,button,Home X,Action 1022
+0x36c,13,button,Home Y,Action 1023
+0x370,13,button,Home Z,Action 1024
+0x374,,unresolved,,No mapped reader identified
+0x37c,17,title,Info,Three serial flash text rows
+0x384,,unresolved,,No mapped reader identified
+0x388,,unresolved,,No mapped reader identified
+0x390,,unresolved,,No mapped reader identified
+0x398,5,title,Running,Page 5 in a nonprint path
+0x39c,5,button,Pause,Enqueue action 1014
+0x3a0,5,button,Stop,Open dialog 0
+0x3a4,5,button,Heat,Open page 9
+0x3a8,5,button,Filament,Open page 28 and pause if needed
+0x3ac,5,button,Options,Open page 27
+0x3b4,3,title,Print,Page 3 in a nonprint path
+0x3b8,3,button,Options,Open page 5 or return home at end of file
+0x3bc,,unresolved,,No mapped reader identified
+0x3c0,,unresolved,,No mapped reader identified
+0x3d4,32,title,Heat,Heating preset panel
+0x3d8,,unresolved,,No mapped reader identified
+0x3dc,,unresolved,,No mapped reader identified
+0x3e0,32,button,Cool,Clear preset targets and run the fan
+0x3e4,24 27,title,Options,Title for both command panels

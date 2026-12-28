@@ -1,0 +1,196 @@
+// OpenQ5 service implementation for the emulator. These are choices for
+// absent routines. They have no original function addresses.
+#include "card_job.h"
+#include "display_print.h"
+#include "nv.h"
+#include "report.h"
+#include "sd_list.h"
+#include "sd_open.h"
+
+#define REQUESTS Q5_U8(0x200027e8)
+#define STATUS Q5_U8(0x20009a24)
+#define SELECTED ((char *)0x20002268)
+#define CARD_NAME ((char *)((uintptr_t)Q5_PRINT_STATE + 0x49c))
+
+enum { RUNNING = 1, PAUSED = 2, RECOVERED = 4 };
+enum { PAUSE = 1, RESUME = 2, STOP = 4 };
+
+int openq5_register_card(Q5PrintState *job) {
+	// Register only once. Registering the same volume a second time
+	// invalidates handles and forces a complete mount.
+	return Q5_FAT_VOLUMES[1] == &job->volume || !q5_volume_register(1, &job->volume);
+}
+
+static int close_job(Q5PrintState *job) {
+	job->active = 0;
+	STATUS = 0;
+	q5_print_time_stop();
+	return !job->file.volume || !q5_file_close(&job->file);
+}
+
+int openq5_select_job(Q5PrintState *job, const char *path) {
+	if (job->active || STATUS == PAUSED || !path || !*path)
+		return 0;
+	if (job->file.volume && q5_file_close(&job->file))
+		return 0;
+	job->position = job->size = 0;
+	if (q5_file_open(&job->file, path, Q5_FILE_READ))
+		return 0;
+	job->size = job->file.size;
+	job->mounted = 1;
+	// M23 copies the path in its continuation. The file dialog already
+	// points at SELECTED. M32 needs its own copy for the retry path.
+	if (path != SELECTED)
+		q5_string_copy(SELECTED, path);
+	return 1;
+}
+
+int openq5_start_job(Q5PrintState *job) {
+	if (!job->file.volume || !(job->file.flags & Q5_FILE_READ))
+		return 0;
+	if (!job->active && STATUS != PAUSED && STATUS != RECOVERED) {
+		// Follow the history layout used by q5_resume_reopen. Reset the
+		// cursor only for a fresh job, never on a pause or an idle poll.
+		Q5_U32((uintptr_t)job + 0x940) = (uintptr_t)job + 0x8f0;
+	}
+	// M24 on a paused job sets the same bit as the Resume button.
+	// Consume it here so the next poll cannot apply the request twice.
+	REQUESTS &= ~RESUME;
+	STATUS = RUNNING;
+	job->active = 1;
+	return 1;
+}
+
+int openq5_job_poll(Q5PrintState *job) {
+	// Touch handlers set requests after this iteration has read its line.
+	// Act before the next read. An ordinary pause keeps both offsets.
+	unsigned flags = REQUESTS & (PAUSE | RESUME | STOP);
+	if (!flags)
+		return 1;
+	REQUESTS &= ~flags;
+	if (flags & STOP) {
+		int closed = close_job(job);
+		// Stop already removed the recovery file. Close alone would
+		// leave this job eligible for recovery at the next startup.
+		// Use the same completion marker as Cancel and EOF.
+		if (Q5_RESUME_RECORD->marker == Q5_RESUME_SCAN) {
+			uint8_t finished = 0xa9;
+			q5_nv_write(0x44c, &finished, 1);
+			Q5_U8(Q5_MIRROR + 0x44c) = finished;
+		}
+		return closed;
+	}
+	if (flags & PAUSE) {
+		if (job->active) {
+			job->active = 0;
+			STATUS = PAUSED;
+		}
+	} else if (STATUS == PAUSED || STATUS == RECOVERED) {
+		return openq5_start_job(job);
+	}
+	return 1;
+}
+
+static int mount(Q5PrintState *job) {
+	Q5FatDirectory dir;
+	job->mounted = openq5_register_card(job) && !q5_directory_open(&dir, "1:");
+	return job->mounted;
+}
+
+static int list_files(const char *folder) {
+	Q5FatDirectory dir;
+	if (!folder || q5_directory_open(&dir, folder))
+		return 0;
+	uint8_t label[512];
+	Q5FileInfo info = { .long_name = label, .capacity = sizeof(label) };
+	q5_output("Begin file list");
+	unsigned error;
+	while (!(error = q5_directory_read(&dir, &info)) && info.name[0])
+		q5_output((const char *)(label[0] ? label : info.name));
+	q5_output("End file list");
+	return !error;
+}
+
+// The auxiliary UART can pass a full drive name. The primary UART
+// usually passes a name relative to the card root.
+static int card_path(char *path, const char *name) {
+	if (!name || !*name)
+		return 0;
+	if (name[1] == ':') {
+		if (name[0] != '1')
+			return 0;
+		name += 2;
+	}
+	if (*name == '/' || *name == '\\')
+		++name;
+	if (!*name || q5_string_length(name) > 96)
+		return 0;
+	q5_string_copy(path, "1:/");
+	q5_string_append(path, name);
+	return 1;
+}
+
+static int run_named(Q5PrintState *job, const char *name) {
+	char path[100];
+	if (!card_path(path, name) || !openq5_select_job(job, path) || !openq5_start_job(job))
+		return 0;
+	q5_print_time_reset();
+	q5_print_time_start();
+	return 1;
+}
+
+int openq5_card_command(const OpenQ5CardCommand *request) {
+	Q5PrintState *job = request->print_state;
+	if (job != Q5_PRINT_STATE || request->mode)
+		return 0;
+	// Return 1 when the service handled the request, even on an ordinary
+	// FAT failure. Returning 0 tells the mapped caller to halt at the gap.
+	int ok;
+	switch (request->command) {
+	case 20:
+		ok = list_files(request->path);
+		break;
+	case 21:
+		ok = mount(job);
+		break;
+	case 22:
+		ok = close_job(job) && !q5_volume_register(1, 0);
+		if (ok)
+			job->mounted = 0;
+		break;
+	case 23:
+		ok = openq5_select_job(job, request->path);
+		if (ok) {
+			q5_label_uint_line(" Size:", job->size);
+			q5_output("File selected");
+		} else if (job->file.volume) {
+			// The mapped continuation copies CARD_NAME unconditionally.
+			// Keep the current retry path when we refuse a new selection.
+			q5_string_copy(CARD_NAME, SELECTED);
+		}
+		break;
+	case 24:
+		ok = openq5_start_job(job);
+		break;
+	case 25:
+		// The mapped M25 caller sets the pause flag for a running job.
+		ok = openq5_job_poll(job);
+		break;
+	case 27:
+		if (job->active || STATUS == PAUSED) {
+			q5_label_uint("SD printing byte ", job->position);
+			q5_label_uint_line("/", job->size);
+		} else {
+			q5_output("Not SD printing");
+		}
+		return 1;
+	case 32:
+		ok = run_named(job, request->path);
+		break;
+	default:
+		return 0;
+	}
+	if (!ok)
+		q5_error_line("SD request failed");
+	return 1;
+}

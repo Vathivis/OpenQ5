@@ -10,6 +10,8 @@ import ziglang
 
 OUT = Path("build/reconstruction")
 SRC = Path("src/f103")
+SERVICES = Path("src/services")
+SERVICE_MAIN = SERVICES/"application_services.c"
 # Test-only memory. Neither region is an installation address on the board.
 CODE = 0x08100000
 IMPORTS = 0x08180000
@@ -55,6 +57,17 @@ def compile_sources():
 		objects.append(obj)
 	if not owners:
 		raise ValueError("No ARM source files")
+	# Only an explicit provider refers to these replacement modules. The
+	# normal comparison link must not pull them in or count them as stock.
+	for src in sorted(SERVICES.glob("*.c")):
+		if src == SERVICE_MAIN:
+			continue
+		obj = OUT/("service_" + src.stem + ".o")
+		zig("clang", *FLAGS, "-ffunction-sections", "-I", SRC, "-c", src, "-o", obj)
+		names = symbols(ELFFile(BytesIO(obj.read_bytes())))
+		if any(not name.startswith("openq5_") or name == "openq5_resume" for name in names):
+			raise ValueError(f"Unexpected service export in {src}")
+		objects.append(obj)
 	# Build a fresh archive so removed sources cannot survive in it.
 	archive = OUT/"libopenq5.a"
 	temp = OUT/"new.a"
@@ -84,7 +97,7 @@ def link_test(archive, owners, *, application=False, provider=None):
 		if not application:
 			raise ValueError("A service provider requires an application link")
 		obj = OUT/(provider.stem+".o")
-		zig("clang", *FLAGS, "-I", SRC, "-c", provider, "-o", obj)
+		zig("clang", *FLAGS, "-I", SRC, "-I", SERVICES, "-c", provider, "-o", obj)
 		if set(symbols(ELFFile(BytesIO(obj.read_bytes())))) != {"openq5_resume"}:
 			raise ValueError("The provider must export only openq5_resume")
 		extra.append(obj)
@@ -104,6 +117,10 @@ def link_test(archive, owners, *, application=False, provider=None):
 	if undefined:
 		raise ValueError(f"Unresolved ARM symbols: {undefined}")
 	names = symbols(elf)
+	if provider is None:
+		adapters = {"openq5_entry", "openq5_vectors", "openq5_resume", *FRAGMENTS}
+		if any(k.startswith("openq5_") and k not in adapters for k in names):
+			raise ValueError("Unexpected replacement in the comparison link")
 	if not set(fragments) <= names.keys():
 		raise ValueError("Missing SD settings fragment")
 	if application and (elf["e_entry"] != names["openq5_entry"] or not elf["e_entry"] & 1

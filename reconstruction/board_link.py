@@ -64,7 +64,7 @@ class Board:
 		else:
 			elf = ELFFile(BytesIO((build.OUT/self.executable).read_bytes()))
 			self.vectors = check_vectors(self.m, entries, None, None, elf)
-			self.at(build.symbols(elf)["openq5_resume"] & ~1, self.stop)
+			self.at(build.symbols(elf)["openq5_resume"] & ~1, self.linked_call)
 		self.at(entries["q5_main"], self.prepare)
 		self.at(entries["q5_tick_count"], self.wait_clock)
 		self.timer_pending = False
@@ -143,6 +143,9 @@ class Board:
 		self.m.events.append(event)
 		u.reg_write(REGS[0], result)
 		u.reg_write(arm.UC_ARM_REG_PC, u.reg_read(arm.UC_ARM_REG_LR))
+
+	def linked_call(self, u, pc, size, stage):
+		self.stop(u, pc, size, stage)
 
 	def configuration(self):
 		# One explicit configuration input selects the Q5 motion path.

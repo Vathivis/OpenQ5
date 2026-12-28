@@ -1,29 +1,29 @@
-File offset,Caller,Kind,C interface,Request,Test,Direct test replies,Serial test replies,Service implementation
-0x10478,main_loop,direct,OPENQ5_PRINT_POLL,,reconstruction/board_card.py,0,18,missing
-0x105fa,main_loop,direct,OPENQ5_MAIN_RECORD,record,reconstruction/board_card.py,0,2,missing
-0x10602,main_loop,direct,OPENQ5_MAIN_RECORD,end (M29),reconstruction/board_card.py,0,1,missing
-0x10990,drain_commands,direct,OPENQ5_DRAIN_RECORD,end (M29),reconstruction/sd_record_service.py,24,0,missing
-0x10ac4,drain_commands,direct,OPENQ5_DRAIN_RECORD,record,reconstruction/sd_record_service.py,156,0,missing
-0x12cda,dispatch_m,direct,OPENQ5_CARD_COMMAND,M20,reconstruction/sd_command_service.py,18,2,missing
-0x12ce8,dispatch_m,direct,OPENQ5_CARD_COMMAND,M21,reconstruction/sd_command_service.py,72,1,missing
-0x12cf6,dispatch_m,direct,OPENQ5_CARD_COMMAND,M22,reconstruction/sd_command_service.py,72,1,missing
-0x12d46,dispatch_m,direct,OPENQ5_CARD_COMMAND,M23,reconstruction/sd_command_service.py,36,2,missing
-0x12d7e,dispatch_m,direct,OPENQ5_CARD_COMMAND,M24,reconstruction/sd_command_service.py,72,1,missing
-0x12dbc,dispatch_m,direct,OPENQ5_CARD_COMMAND,M25,reconstruction/sd_command_service.py,72,1,missing
-0x12de0,dispatch_m,direct,OPENQ5_CARD_COMMAND,M27,reconstruction/sd_command_service.py,72,1,missing
-0x12df8,dispatch_m,direct,OPENQ5_CARD_COMMAND,M28,reconstruction/sd_command_service.py,36,1,missing
-0x12e10,dispatch_m,direct,OPENQ5_CARD_COMMAND,M30,reconstruction/sd_command_service.py,36,1,missing
-0x12e28,dispatch_m,direct,OPENQ5_CARD_COMMAND,M32,reconstruction/sd_command_service.py,36,1,missing
-0x16ad4,printer_setup,direct,OPENQ5_PRINT_SETUP,,reconstruction/board_card.py,0,1,missing
-0x25a40,dialog_event,direct,OPENQ5_DIALOG_SELECT,,reconstruction/storage_replies.py,288,0,missing
-0x25a50,dialog_event,direct,OPENQ5_DIALOG_START,,reconstruction/storage_replies.py,216,0,missing
-0x25a68,dialog_event,direct,OPENQ5_DIALOG_RESUME,,reconstruction/storage_replies.py,288,0,missing
-0x28ed2,receive_commands,direct,OPENQ5_INPUT_RETRY,,reconstruction/storage_replies.py,148,0,missing
-0x29b38,fatal_stop,direct,OPENQ5_FATAL_PRINT,,reconstruction/storage_replies.py,144,0,missing
-0x3f6f8,config_init,direct,OPENQ5_CONFIG_FILE,,reconstruction/board_card.py,0,1,missing
-0x46c02,browser_event,direct,OPENQ5_BROWSER_NEXT,,reconstruction/storage_replies.py,672,0,missing
-0x4711c,browser_event,direct,OPENQ5_BROWSER_PREVIOUS,,reconstruction/storage_replies.py,672,0,missing
-0x4794c,browser_page,direct,OPENQ5_BROWSER_SCAN,,reconstruction/storage_replies.py,644,0,missing
-0x4fc82,ui_action,direct,OPENQ5_UI_REMOVE,,reconstruction/storage_replies.py,8,0,missing
-0x4fc8e,ui_action,direct,OPENQ5_UI_MOUNT,,reconstruction/storage_replies.py,8,0,missing
-0x72fbe,run_constructors,indirect,OPENQ5_CONSTRUCTOR,third constructor,reconstruction/board_card.py,0,1,missing
+File offset,Caller,Kind,C interface,Request,Test,Direct test replies,Serial test replies,OpenQ5 provider visits from reset,Original service body
+0x10478,main_loop,direct,OPENQ5_PRINT_POLL,,reconstruction/board_card.py,0,18,178,missing
+0x105fa,main_loop,direct,OPENQ5_MAIN_RECORD,record,reconstruction/board_card.py,0,2,0,missing
+0x10602,main_loop,direct,OPENQ5_MAIN_RECORD,end (M29),reconstruction/board_card.py,0,1,0,missing
+0x10990,drain_commands,direct,OPENQ5_DRAIN_RECORD,end (M29),reconstruction/sd_record_service.py,24,0,0,missing
+0x10ac4,drain_commands,direct,OPENQ5_DRAIN_RECORD,record,reconstruction/sd_record_service.py,156,0,0,missing
+0x12cda,dispatch_m,direct,OPENQ5_CARD_COMMAND,M20,reconstruction/sd_command_service.py,18,2,1,missing
+0x12ce8,dispatch_m,direct,OPENQ5_CARD_COMMAND,M21,reconstruction/sd_command_service.py,72,1,2,missing
+0x12cf6,dispatch_m,direct,OPENQ5_CARD_COMMAND,M22,reconstruction/sd_command_service.py,72,1,2,missing
+0x12d46,dispatch_m,direct,OPENQ5_CARD_COMMAND,M23,reconstruction/sd_command_service.py,36,2,4,missing
+0x12d7e,dispatch_m,direct,OPENQ5_CARD_COMMAND,M24,reconstruction/sd_command_service.py,72,1,5,missing
+0x12dbc,dispatch_m,direct,OPENQ5_CARD_COMMAND,M25,reconstruction/sd_command_service.py,72,1,1,missing
+0x12de0,dispatch_m,direct,OPENQ5_CARD_COMMAND,M27,reconstruction/sd_command_service.py,72,1,2,missing
+0x12df8,dispatch_m,direct,OPENQ5_CARD_COMMAND,M28,reconstruction/sd_command_service.py,36,1,0,missing
+0x12e10,dispatch_m,direct,OPENQ5_CARD_COMMAND,M30,reconstruction/sd_command_service.py,36,1,0,missing
+0x12e28,dispatch_m,direct,OPENQ5_CARD_COMMAND,M32,reconstruction/sd_command_service.py,36,1,1,missing
+0x16ad4,printer_setup,direct,OPENQ5_PRINT_SETUP,,reconstruction/board_card.py,0,1,13,missing
+0x25a40,dialog_event,direct,OPENQ5_DIALOG_SELECT,,reconstruction/storage_replies.py,288,0,1,missing
+0x25a50,dialog_event,direct,OPENQ5_DIALOG_START,,reconstruction/storage_replies.py,216,0,1,missing
+0x25a68,dialog_event,direct,OPENQ5_DIALOG_RESUME,,reconstruction/storage_replies.py,288,0,1,missing
+0x28ed2,receive_commands,direct,OPENQ5_INPUT_RETRY,,reconstruction/storage_replies.py,148,0,0,missing
+0x29b38,fatal_stop,direct,OPENQ5_FATAL_PRINT,,reconstruction/storage_replies.py,144,0,0,missing
+0x3f6f8,config_init,direct,OPENQ5_CONFIG_FILE,,reconstruction/board_card.py,0,1,13,missing
+0x46c02,browser_event,direct,OPENQ5_BROWSER_NEXT,,reconstruction/storage_replies.py,672,0,9,missing
+0x4711c,browser_event,direct,OPENQ5_BROWSER_PREVIOUS,,reconstruction/storage_replies.py,672,0,13,missing
+0x4794c,browser_page,direct,OPENQ5_BROWSER_SCAN,,reconstruction/storage_replies.py,644,0,10,missing
+0x4fc82,ui_action,direct,OPENQ5_UI_REMOVE,,reconstruction/storage_replies.py,8,0,0,missing
+0x4fc8e,ui_action,direct,OPENQ5_UI_MOUNT,,reconstruction/storage_replies.py,8,0,0,missing
+0x72fbe,run_constructors,indirect,OPENQ5_CONSTRUCTOR,third constructor,reconstruction/board_card.py,0,1,13,missing

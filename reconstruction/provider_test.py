@@ -1,4 +1,5 @@
 """Exercise an alternate service object by normal ARM calls from reset."""
+from contextvars import ContextVar
 from pathlib import Path
 
 import board_card
@@ -8,10 +9,18 @@ from machine import REGS, require
 from sd_command_service import request
 from sd_record_service import MAIN_RECORD, record
 
+REPLACEMENT = ContextVar("provider_visits", default=None)
+
 
 class LinkedResponses:
 	"""Pause at the poll without replacing any linked service call."""
 	returning = False
+
+	def linked_call(self, u, pc, size, stage):
+		# A poll resumes at its first instruction. Count the initial entry only.
+		if not self.returning and (observe := REPLACEMENT.get()) is not None:
+			observe(self.m, u.reg_read(REGS[0]), u.reg_read(REGS[1]))
+		self.stop(u, pc, size, stage)
 
 	def stop(self, u, pc, size, stage):
 		# The emulator pauses immediately before each poll. On resumption
