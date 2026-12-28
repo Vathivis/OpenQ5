@@ -1,6 +1,7 @@
 #include "display_assets.h"
 #include "display_bitmap.h"
 #include "display_draw.h"
+#include "display_image_method.h"
 #include "display_paint.h"
 #include "display_text_io.h"
 #include "lcd_bus.h"
@@ -82,7 +83,6 @@ const uint16_t *q5_image_palette(uintptr_t palette) {
 	return (const uint16_t *)COLORS;
 }
 
-typedef void (*ImageDraw)(int, int, int, int, const uint8_t *, uintptr_t, int, int);
 
 void q5_gui_image(uintptr_t image, int x, int y) {
 	x += Q5_I32(Q5_DRAW + 0x40);
@@ -99,7 +99,7 @@ void q5_gui_image(uintptr_t image, int x, int y) {
 		int width = Q5_U16(image), height = Q5_U16(image + 2);
 		const uint8_t *pixels = (const uint8_t *)Q5_U32(image + 8);
 		if (methods) {
-			ImageDraw draw = *(ImageDraw *)methods;
+			Q5ImageMethod draw = display_image_method(methods);
 			draw(x, y, width, height, pixels, palette, 1, 1);
 		} else {
 			const uint16_t *colors = q5_image_palette(palette);

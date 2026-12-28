@@ -372,3 +372,17 @@ The [G dispatcher](../src/f103/dispatch_g.c) selects 25 commands. The [direct te
 - G29 uses a three-point average. Failure at a point can leave leveling disabled. G30 requests one measurement. The low two bits of P control the start and end sequences.
 - G100 checks each axis separately. Valid changes can reach EEPROM even when another axis exceeds 10 mm.
 - G134 compares tools over three passes. The original uses arrays of six elements. The C implementation accepts the six available slots and returns early for a larger count or a reference outside that storage. The tests cover valid storage indices. No behavior is inferred for an out-of-bounds access in the original.
+
+## Startup configuration and tower homing
+
+The [startup settings](../src/f103/sd_config_defaults.c) use a check word at EEPROM offset `0x7fc` and a version at `0x5dc`. A new record writes the version last. If ten attempts to read the check word fail, the original stays in a loop. The [tests](../reconstruction/sd_config_defaults.py) compare the state at this loop. They also check the order of the field reads and writes. The optional bus test uses simulated EEPROM signals for all 481 bytes written and 424 bytes read.
+
+The [configuration initializer](../src/f103/sd_config_init.c) stops before the external call at `0x3f6f8`. A separate test starts at `0x3f6fc`. It covers all 64 combinations of changes to the six offset fields. The SPI setup writes two commands in succession to the same address, `0x920`. The external request between the two tested sections remains unresolved.
+
+The [delta homing routine](../src/f103/sd_home_delta.c) uses two approaches and signed 16-bit trim values. The [tests](../reconstruction/sd_home_delta.py) run both tower calculation modes. They vary switch states between writes and sample reads. Tool selection and motor motion use simulated services.
+
+## Touch calibration, images and widget edges
+
+The [five-point touch sequence](../src/f103/display_calibration.c) accepts readings from 51 through 4059. Failed geometry checks restart calibration. The saved Y values are in reverse order from the active values. Two [combined cases](../reconstruction/display_calibration_test.py) use the target drawing code and simulated SPI and LCD signals.
+
+The [RGB565 adapter](../src/f103/display_image_method.h) routes the image method at table `0x73134` and its RAM copy to C. Tests use synthetic pixels. The three [widget styles](../src/f103/display_effects.c) have five callbacks each. The zero-width table at `0x72f48` contributes four separate returns and a branch to the client rectangle function.

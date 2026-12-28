@@ -11,6 +11,7 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
+	"q5_config_init": "The setup request leaves the application. Defaults and the later SPI and offset checks have separate tests.",
 	"q5_printer_setup": "The setup entry and timer continuation have separate tests around an external print service.",
 	"q5_main_loop": "Three print service calls leave the application. Loop sections have separate comparisons.",
 	"q5_fatal_stop": "With an active SD print the comparison stops before a call outside the application.",

@@ -18,6 +18,14 @@ OUT = Path('build/atlas')
 # Physical file offsets. Labels describe observations, not original source names.
 ANCHORS = {
 	'F103': {
+		0x72664: 'draw_rgb565', 0x72804: 'layer_format', 0x72810: 'layer_native',
+		0x3fb94: 'touch_save', 0x5ff1c: 'abs_int', 0x5ffc4: 'compare_bytes',
+		0x71bf4: 'image_pixel', 0x71c98: 'bevel_out_rect', 0x71d02: 'bevel_in_rect',
+		0x71d9c: 'bevel_in', 0x71e3c: 'bevel_bounds', 0x71e52: 'bevel_out',
+		0x72ac4: 'border_out_rect', 0x72af4: 'border_out', 0x72b28: 'border_in_rect',
+		0x72b58: 'border_in', 0x72b8c: 'border_bounds', 0x72f3c: 'plain_in',
+		0x72f3e: 'plain_out', 0x72f40: 'plain_in_rect', 0x72f42: 'plain_out_rect',
+		0x72f44: 'plain_bounds',
 		0xb18c: 'volume_register', 0xb1d0: 'file_open', 0xb938: 'file_read', 0xc490: 'file_close',
 		0xf480: 'nv_read', 0xf8c4: 'nv_write', 0x113cc: 'dispatch_g', 0x12acc: 'dispatch_m',
 		0x14a30: 'dispatch_command', 0x15ea4: 'linear_move', 0x1973e: 'survey_entry',

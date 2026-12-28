@@ -74,6 +74,11 @@ import display_points_test
 import display_height_test
 import display_diagnostics_test
 import display_targets_test
+import display_calibration_test
+import display_compare_test
+import display_cursor_test
+import display_rgb565_test
+import display_effects_test
 import sd_blocks
 import sd_files
 import sd_names
@@ -106,6 +111,9 @@ import sd_main_loop
 import sd_config_report
 import sd_runtime
 import sd_conversion_tail
+import sd_config_defaults
+import sd_config_init
+import sd_home_delta
 import numeric_locale
 import numeric_integer
 import numeric_digits
@@ -259,7 +267,7 @@ def main():
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	if args.sd_retry_limits:
 		extra = Comparison(raw, index, sections, entries, imports)
-		for suite in (sd_power, sd_reads, sd_writes, transfer_packet):
+		for suite in (sd_power, sd_reads, sd_writes, transfer_packet, sd_config_defaults):
 			before = extra.counts.total()
 			suite.verify_limits(extra)
 			print("PASS", suite.__name__, extra.counts.total()-before, "limit cases", flush=True)
@@ -286,6 +294,8 @@ def main():
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan, sd_reopen, sd_browser_start, sd_browser_page,
 			sd_browser_event, sd_browser_clear, sd_save_position, sd_resume_file,
 			sd_spi_setup, sd_loop_queue, sd_print_inputs, sd_main_loop, sd_config_report, sd_runtime, sd_conversion_tail,
+			sd_config_defaults, sd_config_init, sd_home_delta,
+			display_calibration_test, display_compare_test, display_cursor_test, display_rgb565_test, display_effects_test,
 			display_bus, display_shapes, display_images, display_letters, display_samples, display_mapping,
 			display_events, display_leveling, display_prompts, display_confirm,
 			display_navigation_test, display_grid_test, display_choices_test, display_titles_test,
