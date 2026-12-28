@@ -148,6 +148,14 @@ static int complete(const char *text, const char *end) {
 	return !*end || *end == '#' || *end == '\r' || *end == '\n';
 }
 
+static int integer_start(const char *text, unsigned format) {
+	// The shared parsers accept additional whitespace and signs. The
+	// file format allows at most one sign with a digit directly after it.
+	if (*text == '+' || (format == SIGNED_BYTE && *text == '-'))
+		++text;
+	return *text >= '0' && *text <= '9';
+}
+
 static void apply(const Setting *field, const char *text) {
 	uintptr_t address = Q5_UI + field->offset;
 	const char *end;
@@ -159,11 +167,13 @@ static void apply(const Setting *field, const char *text) {
 		float value = q5_double_to_float(decimal);
 		if (q5_float_class(value) <= Q5_ZERO)
 			Q5_F32(address) = value;
+	} else if (!integer_start(text, field->format)) {
+		return;
 	} else if (field->format == SIGNED_BYTE) {
 		int32_t value = q5_parse_int(text, &end, 10, &error);
 		if (!error && complete(text, end) && value >= INT8_MIN && value <= INT8_MAX)
 			Q5_U8(address) = (uint8_t)value;
-	} else if (*text != '-') {
+	} else {
 		uint32_t value = q5_parse_uint_checked(text, &end, 10, &error);
 		if (error || !complete(text, end))
 			return;

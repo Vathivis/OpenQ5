@@ -13,5 +13,5 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 		return 0;
 	if (site != OPENQ5_CONFIG_FILE)
 		return site == OPENQ5_PRINT_SETUP || site == OPENQ5_PRINT_POLL;
-	return openq5_read_settings(0);
+	return openq5_read_settings(0) == OPENQ5_SETTINGS_OK;
 }

@@ -70,7 +70,7 @@ def provider_site(machine, stage, pointer):
 	return pc
 
 
-def render(index, direct, board, provider):
+def render(index, direct, board, provider, drain):
 	"""Cover every indexed outgoing direct call, plus the third constructor."""
 	names = {pc: f["name"] for f in index["functions"] for pc, target, kind in f["calls"]
 		if kind == "call" and target is not None and 0 <= target < 0x8000}
@@ -82,18 +82,21 @@ def render(index, direct, board, provider):
 	require(indirect not in names and len(rows) == len(sites))
 	require(sites == names.keys() | {indirect}, "Unmatched service sites", sites ^ (names.keys() | {indirect}))
 	require(set(direct) | set(board) == sites, "Unexpected or missing service replies")
-	require(set(provider) <= sites, "Unrecognized C service caller")
+	require(set(drain) == set(sd_record_service.SITES[sd_record_service.DRAIN_RECORD]))
+	require(set(provider) == sites - set(drain), "Missing or unexpected C service caller")
 	header = Path("src/f103/boundaries.h").read_text(encoding="utf-8")
 	interfaces = re.findall(r"^\t(OPENQ5_\w+)(?: = 1)?,?$", header, re.M)
 	require({stage for _, stage, _, _ in rows} == set(range(1, len(interfaces)+1)))
 	stream = StringIO()
 	writer = csv.writer(stream, lineterminator="\n")
 	writer.writerow(("File offset", "Caller", "Kind", "C interface", "Request", "Target group", "Test",
-		"Direct test replies", "Serial test replies", "OpenQ5 provider visits from reset", "Original service body"))
+		"Direct test replies", "Serial test replies", "OpenQ5 provider visits from reset",
+		"Separate drain frame visits", "Original service body"))
 	for pc, stage, suite, detail in sorted(rows):
 		counts = board if suite == "board_card" else direct
 		require(counts.get(pc, 0) > 0, "Untested request", hex(pc), suite)
 		writer.writerow((f"0x{pc:05x}", names.get(pc, "run_constructors"),
 			"indirect" if pc == indirect else "direct", interfaces[stage-1], detail, groups[pc],
-			f"reconstruction/{suite}.py", direct.get(pc, 0), board.get(pc, 0), provider.get(pc, 0), "missing"))
+			f"reconstruction/{suite}.py", direct.get(pc, 0), board.get(pc, 0), provider.get(pc, 0),
+			drain.get(pc, 0), "missing"))
 	return stream.getvalue()

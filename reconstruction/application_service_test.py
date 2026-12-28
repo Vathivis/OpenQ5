@@ -1,5 +1,6 @@
 """Exercise OpenQ5 replacements separately from the mapped function count."""
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from io import BytesIO
 from struct import pack
 
@@ -7,15 +8,26 @@ from elftools.elf.elffile import ELFFile
 
 import build
 import card_job_test
+import display_action_provider
+import display_dialog_provider
 import fatal_service_test
 import grid_service_test as grid
 import profile_provider_test as profile
 import recovery_service_test
 import record_service_test
+import sd_provider_drain
 import sd_provider_missing
 import sd_provider_paths
 import sd_provider_paused
+import sd_provider_record_errors
+import sd_provider_restore_fault
 import sd_provider_retry
+import sd_provider_short_write
+import sd_provider_stop_fault
+import settings_fault_test
+import thermal_provider_fatal
+import thermal_provider_fields
+import thermal_provider_missing
 import thermal_board_axes as axes
 import thermal_board_config as thermal
 import thermal_board_endstops as stops
@@ -26,6 +38,7 @@ from machine import require
 from provider_test import REPLACEMENT
 from service_coverage import provider_site
 from sd_profile import read_config
+from sd_record_service import DRAIN_RECORD
 from thermal_board_serial import WIFI
 
 FIELDS = (*thermal.FIELDS, *axes.FIELDS, *geometry.FIELDS, *stops.FIELDS, *motors.FIELDS, *power.FIELDS, WIFI)
@@ -73,7 +86,7 @@ def tail_inputs():
 	return sections, entries, names["openq5_resume"] & ~1
 
 
-def exercise(sections, entries, directory):
+def settings(sections, entries, directory):
 	data = read_config(directory) if directory is not None else None
 	fields = reader(sections, entries, data)
 	b = grid.boot(sections, entries, None, delta=False)
@@ -83,27 +96,71 @@ def exercise(sections, entries, directory):
 	b = grid.boot(sections, entries, override, delta=True)
 	grid.check_motion(b, (81.5, 81.5, 81.5, 320), 180)
 	layouts = grid.layouts(sections, entries, data)
-	control = card_job_test.verify(sections, entries)
-	recovery = recovery_service_test.verify(sections, entries)
-	paths = sd_provider_paths.exercise(sections, entries)
-	paused = sd_provider_paused.run(sections, entries)
-	retry = sd_provider_retry.run(sections, entries)
-	missing = sd_provider_missing.check(sections, entries)
-	record = record_service_test.verify(sections, entries)
-	fatal = fatal_service_test.verify(sections, entries)
-	return dict(fields=fields, layouts=layouts, requests=control, recovery=recovery, paths=paths,
-		paused=paused, retry=retry, missing=missing, record=record, fatal=fatal)
+	return dict(fields=fields, layouts=layouts)
 
 
-def verify(sections, entries, directory=None):
-	hits = Counter()
+# Each test has its own reset state and emulated media. All workers read
+# the same already linked images. No worker compiles or updates a reference.
+CASES = {
+	"no_lift": thermal_provider_fatal.verify,
+	"retry": sd_provider_retry.run,
+	"record_errors": sd_provider_record_errors.verify,
+	"drain": sd_provider_drain.verify,
+	"short_write": sd_provider_short_write.verify,
+	"settings": settings,
+	"field_inputs": thermal_provider_fields.verify,
+	"unknown_keys": thermal_provider_missing.verify,
+	"settings_faults": settings_fault_test.verify,
+	"requests": card_job_test.verify,
+	"recovery": recovery_service_test.verify,
+	"restore_fault": sd_provider_restore_fault.verify,
+	"stop_fault": sd_provider_stop_fault.verify,
+	"paths": sd_provider_paths.exercise,
+	"paused": sd_provider_paused.run,
+	"missing": sd_provider_missing.check,
+	"record": record_service_test.verify,
+	"fatal": fatal_service_test.verify,
+	"actions": display_action_provider.verify,
+	"dialogs": display_dialog_provider.verify,
+}
+
+
+def execute(name, output, sections, entries, directory):
+	build.OUT = output
+	hits, drain = Counter(), Counter()
 
 	def observe(machine, stage, pointer):
-		hits[provider_site(machine, stage, pointer)] += 1
+		# The drain routine has no known caller. Tests enter it with a
+		# separate stack after reset. Do not mix its visits into the loop.
+		target = drain if stage == DRAIN_RECORD else hits
+		target[provider_site(machine, stage, pointer)] += 1
 
 	token = REPLACEMENT.set(observe)
 	try:
-		result = exercise(sections, entries, directory)
+		extra = (directory,) if name in ("settings", "field_inputs", "unknown_keys") else ()
+		result = CASES[name](sections, entries, *extra)
+	except Exception as exc:
+		raise AssertionError(name, "OpenQ5 service check failed") from exc
 	finally:
 		REPLACEMENT.reset(token)
-	return dict(**result, visits=hits)
+	return result, hits, drain
+
+
+def verify(sections, entries, directory=None, jobs=1):
+	args = (build.OUT, sections, entries, directory)
+	if jobs == 1:
+		checks = {name: execute(name, *args) for name in CASES}
+	else:
+		with ProcessPoolExecutor(max_workers=min(jobs, len(CASES))) as pool:
+			work = {name: pool.submit(execute, name, *args) for name in CASES}
+			checks = {name: future.result() for name, future in work.items()}
+	hits, drain = Counter(), Counter()
+	results = {}
+	for name, (info, visits, separate) in checks.items():
+		hits.update(visits)
+		drain.update(separate)
+		if name == "settings":
+			results.update(info)
+		else:
+			results[name] = info
+	return dict(**results, visits=hits, drain_visits=drain)

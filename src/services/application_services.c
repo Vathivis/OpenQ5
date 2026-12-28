@@ -24,8 +24,12 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 		return 0;
 	int ok;
 	switch (site) {
-	case OPENQ5_CONFIG_FILE:
-		return openq5_read_settings(1);
+	case OPENQ5_CONFIG_FILE: {
+		OpenQ5SettingsStatus status = openq5_read_settings(1);
+		if (status != OPENQ5_SETTINGS_OK)
+			openq5_settings_fault(status);
+		return 1;
+	}
 	case OPENQ5_PRINT_SETUP:
 	case OPENQ5_UI_MOUNT:
 		ok = openq5_mount_card(state);

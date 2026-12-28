@@ -23,6 +23,9 @@ import profile_provider_test
 import browser_provider_test
 import sd_provider_job
 import direct_matrix
+import partial_coverage
+import thermal_config_address
+import thermal_config_transition
 import sd_provider_capture
 import sd_provider_capture_paths
 import application_service_test
@@ -54,6 +57,7 @@ import thermal_board_endstops
 import thermal_board_motors
 import thermal_board_serial
 import thermal_board_power
+import thermal_board_offsets
 import thermal_partial_audit
 import thermal_sensor_gaps
 import thermal_pin_gaps
@@ -373,7 +377,7 @@ def connected_checks(sections, entries, raw=None, offsets=None, update=False, jo
 		thermal_board_missing, thermal_board_sensor_codes, thermal_board_arcs, thermal_board_arc_queue,
 		thermal_board_config, thermal_board_axes, thermal_board_scripts,
 		thermal_board_geometry, thermal_board_endstops, thermal_board_motors, thermal_board_serial,
-		thermal_board_power,
+		thermal_board_power, thermal_board_offsets,
 		*board_coverage.PANEL, *board_coverage.CARD)
 	for name, result in board_matrix.collect(suites, sections, entries, raw, offsets, update, jobs):
 		print("PASS", name, result["starts"], "starts,", result["commands"], "commands,",
@@ -437,7 +441,7 @@ def main():
 		print("PASS browser jobs", sd_provider_job.verify(archive, owners), flush=True)
 		print("PASS serial capture", sd_provider_capture.verify(archive, owners), flush=True)
 		print("PASS serial file paths", sd_provider_capture_paths.verify(archive, owners), flush=True)
-		print("PASS application services", application_service_test.verify(service_code, service_entries), flush=True)
+		print("PASS application services", application_service_test.verify(service_code, service_entries, jobs=args.jobs), flush=True)
 		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -467,6 +471,7 @@ def main():
 	thermal_board_motors.check_profile(args.directory)
 	thermal_board_serial.check_profile(args.directory)
 	thermal_board_power.check_profile(args.directory)
+	thermal_board_offsets.check_profile(args.directory)
 	reader = profile_provider_test.verify(archive, owners, Comparison(raw, index, sections, entries, imports), args.directory)
 	print("PASS settings reader", reader, flush=True)
 	browser = browser_provider_test.verify(archive, owners)
@@ -477,7 +482,7 @@ def main():
 	print("PASS serial capture", capture, flush=True)
 	paths = sd_provider_capture_paths.verify(archive, owners)
 	print("PASS serial file paths", paths, flush=True)
-	services = application_service_test.verify(service_code, service_entries, args.directory)
+	services = application_service_test.verify(service_code, service_entries, args.directory, args.jobs)
 	print("PASS application services", services, flush=True)
 	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
@@ -599,8 +604,12 @@ def main():
 			display_font_profiles_linked, display_label_roles_linked, display_format_inputs_linked,
 			display_qr_writes_linked, display_card_requests_linked, display_job_requests_linked,
 			sd_partial_test_inputs, thermal_sensor_gaps, thermal_pin_gaps,
-			thermal_mode_gaps, thermal_pin_commands, thermal_pin_tools)
-	for name, counts, hits in direct_matrix.collect(suites, raw, index, sections, entries, imports, args.jobs):
+			thermal_mode_gaps, thermal_pin_commands, thermal_pin_tools, thermal_config_transition,
+			thermal_config_address)
+	traces = {}
+	for name, counts, hits, trace in direct_matrix.collect(suites, raw, index, sections, entries, imports, args.jobs):
+		if trace:
+			traces[name] = trace
 		pair.counts.update(counts)
 		pair.original.boundary_hits.update(hits)
 		print("PASS", name, counts.total(), "comparisons", flush=True)
@@ -610,12 +619,14 @@ def main():
 	files = progress.render([index, other], owners, pair.counts, flows, board)
 	hits = pair.original.boundary_hits
 	files[service_coverage.REPORT] = service_coverage.render(
-		index, hits, board["runs"]["board_card"]["boundaries"], services["visits"])
+		index, hits, board["runs"]["board_card"]["boundaries"], services["visits"], services["drain_visits"])
 	files[application_data.REPORT] = data_report
+	files[partial_coverage.REPORT] = partial_coverage.render(index, traces)
 	progress.sync(files, args.update)
 	(OUT/"settings.csv").write_text(catalog, encoding="utf-8", newline="\n")
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
+		partial_blocks=traces,
 		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
 		pin_requests=pin_checks, settings_catalog=keys, application_data=roles, settings_reader=reader,
 		browser_requests=browser, browser_jobs=browser_jobs,

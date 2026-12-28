@@ -1,0 +1,77 @@
+"""Test the OpenQ5 response to a broken profile before the Q5 initializes motion."""
+from io import BytesIO
+
+from elftools.elf.elffile import ELFFile
+import unicorn as uc
+from unicorn import arm_const as arm
+
+import build
+from board_link import CONFIG_FILE, CONSTRUCTOR
+from grid_service_test import Independent, Profile, UI, Volume, bits, card, check_motion
+from machine import REGS, require
+from sd_blocks import LOCKS, VOLUME, VOLUMES
+from sd_profile import PATH
+
+OPEN, READ, LINE = 2, 3, 4
+PART = b">EXT0_STEPS_PER_MM 123\n"
+VALID = b">DRIVE_SYSTEM 3\n>ZAXIS_STEPS_PER_MM 80\n>EXT0_STEPS_PER_MM 367\n>MIN_EXTRUDER_TEMP 175\n"
+
+
+def failed(sections, entries, address, clusters, kind, scenario, status, data):
+	fs, cluster = card(Independent(sections, entries), clusters, kind, data)
+	volume = Volume(clusters, 1, 0)
+	blocks = fs.disks[0].blocks.copy()
+	if scenario == "format":
+		blocks[0] = bytes(512)
+	b = Profile(sections, entries, bytes(2048), False)
+	b.attach_card(volume, kind, blocks, False)
+	if scenario in ("boot", "root"):
+		b.disk.fail = (False, 0 if scenario == "boot" else volume.root)
+	if status == READ:
+		b.disk.fail = (False, fs.data+cluster-2+int(scenario == "second"))
+	try:
+		b.start(0x5a)
+	except AssertionError as error:
+		# A missing symbol, timeout, invalid memory access or unrelated
+		# fault cannot satisfy this test. Require this precise UDF in ARM.
+		require(isinstance(error.__cause__, uc.UcError) and error.__cause__.errno == uc.UC_ERR_INSN_INVALID,
+			scenario, error, error.__cause__)
+		require(b.u.reg_read(arm.UC_ARM_REG_PC) == address and b.u.reg_read(REGS[0]) == status, scenario)
+		require(b.m.read(address, 2) >> 8 == 0xde)
+	else:
+		raise AssertionError("Startup accepted a damaged settings file", scenario)
+	require(b.stages == [CONSTRUCTOR, CONFIG_FILE] and b.opens == [(PATH, 1)])
+	require(b.disk.blocks == blocks and b.m.read(VOLUMES+4) == VOLUME)
+	require(not b.m.read(LOCKS) and not b.m.read(LOCKS+12))
+	require(b.visits["q5_file_close"] == int(status != OPEN))
+	require(not any(b.visits["q5_"+name] for name in ("derive_config", "init_heater_channels",
+		"serial_start", "printer_setup", "init_timers", "main_loop", "receive_commands")))
+	require(not b.calls["spi_read"] and not b.calls["spi_write"])
+	if b.disk.fail is not None:
+		require(b.disk.transfers[-1] == (*b.disk.fail, 1, True), scenario)
+	if scenario in ("second", "length", "zero"):
+		# The first line took effect in live RAM. It must not be used by
+		# the motion setup or silently carried to a later clean start.
+		require(b.m.read(UI+0x234) == bits(123))
+	return b.eeprom
+
+
+def verify(sections, entries):
+	elf = ELFFile(BytesIO((build.OUT/Profile.executable).read_bytes()))
+	address = build.symbols(elf)["openq5_settings_fault"] & ~1
+	cases = (("format", OPEN, None), ("boot", OPEN, None), ("root", OPEN, None),
+		("first", READ, VALID), ("second", READ, PART.ljust(512)+b"\n"+VALID),
+		("zero", LINE, PART+b"# bad\0line\n"), ("length", LINE, PART+b"#"*740+b"\n"))
+	for clusters, kind in ((1000, 1), (7000, 2), (70000, 2)):
+		for scenario, status, data in cases:
+			chip = failed(sections, entries, address, clusters, kind, scenario, status, data)
+		# Reboot with the retained EEPROM after the last failure. Use a
+		# complete profile and a line at the accepted limit of 740 bytes.
+		data = b"#"*739+b"\n"+VALID
+		fs, _ = card(Independent(sections, entries), clusters, kind, data)
+		b = Profile(sections, entries, chip, True)
+		b.attach_card(Volume(clusters, 1, 0), kind, fs.disks[0].blocks, False)
+		b.start(0x5a)
+		check_motion(b, (80, 80, 80, 367), 175)
+		require(b.calls["spi_read"] == 3 and b.visits["q5_init_timers"] == 1)
+	return dict(stopped=3*len(cases), restarted=3)

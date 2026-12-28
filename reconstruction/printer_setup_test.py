@@ -16,7 +16,7 @@ SERVICES = ("init_extruders", "settings_init", "update_kinematics", "home_delta"
 	"delta_queue", "survey_move", "select_extruder", "buffer_write")
 
 
-def prepare(pair, rng, geometry, delta, home, tools, variant):
+def prepare(pair, rng, geometry, delta, home, tools, variant, *, after_home=None):
 	pair.reset()
 	reports.configure(pair, bool(variant & 1))
 	pair.write(CONFIG+4, geometry, 1)
@@ -74,6 +74,8 @@ def prepare(pair, rng, geometry, delta, home, tools, variant):
 		m.write(MOTION+0x1c0, pack("<3f", 0.125, -0.5, 2))
 		m.write(0x20001cd4, bits(1))
 		m.write(MOTION+0x94, 16000)
+		if after_home is not None:
+			m.write(DERIVED+0x7e, after_home, 1)
 
 	def queue(m, a, b, c, _):
 		require((a, b, c) == (0, 1, 1))

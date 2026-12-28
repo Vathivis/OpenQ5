@@ -24,8 +24,15 @@ static int write_line(Q5File *file) {
 	if (used == sizeof(buffer))
 		return 0;
 	buffer[used++] = '\n';
+	uint32_t start = file->position;
 	uint32_t written;
-	return !q5_file_write(file, buffer, used, &written) && written == used;
+	if (!q5_file_write(file, buffer, used, &written) && written == used)
+		return 1;
+	// On a full disk the FAT routine can return success for part of a
+	// line. This writer only appends. Keep that prefix outside the file
+	// when M29 closes it. A failed upload accepts no more data.
+	file->position = file->size = start;
+	return 0;
 }
 
 int openq5_record_command(const OpenQ5Record *request) {
@@ -37,10 +44,16 @@ int openq5_record_command(const OpenQ5Record *request) {
 	int failed = file->flags & Q5_FILE_ERROR;
 	if (request->end) {
 		// The caller echoes the pending M29 after this reply.
-		if (!q5_file_close(file))
-			job->recording = 0;
-		else
+		// File sync clears CHANGED before it writes the directory.
+		// A retry after that write failed must flush the saved window
+		// before close releases the last lock.
+		Q5FatVolume *volume = file->volume;
+		int retry = failed && !(file->flags & Q5_FILE_CHANGED) && volume &&
+			volume->dirty && volume->sector == file->dir_sector;
+		if ((retry && (q5_file_validate(file) || q5_fat_sync(volume))) || q5_file_close(file))
 			failed = 1;
+		else
+			job->recording = 0;
 	} else if (!failed && !write_line(file)) {
 		failed = 1;
 	}

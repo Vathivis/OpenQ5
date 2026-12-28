@@ -1,0 +1,21 @@
+File offset,Name,Mapped block starts,Observed in direct suites,Unobserved,Unobserved offsets,Suites with direct calls
+0x0f344,pin_mode,14,14,0,,ports thermal_pin_gaps
+0x0f3c2,pin_write,5,5,0,,ports thermal_pin_gaps
+0x0f3e2,pin_read,3,3,0,,ports thermal_pin_gaps
+0x10354,main_loop,114,114,0,,display_poll_callers sd_cold_fault sd_cold_resume sd_job_close sd_main_loop sd_print_link sd_restart_fault
+0x10964,drain_commands,73,73,0,,sd_drain sd_record_service
+0x12acc,dispatch_m,878,878,0,,dispatch_m_test sd_command_service thermal_pin_commands
+0x16488,printer_setup,142,142,0,,printer_setup_test startup_services thermal_digital_fault_test thermal_missing_sensor_test thermal_pid_restart_test thermal_startup_channels_test thermal_startup_defaults_test thermal_startup_motion_test thermal_startup_waits_test
+0x25960,dialog_event,110,110,0,,display_action_sources_test display_confirm display_filament_dialog_test display_filament_test display_link_test display_request_blocks_test storage_replies
+0x27924,receive_commands,640,640,0,,display_poll_callers receiver sd_independent_resume sd_partial_test_inputs sd_receiver_retry storage_replies thermal_digital_fault_test thermal_missing_sensor_test thermal_motion_services_test thermal_pid_restart_test thermal_startup_motion_test thermal_startup_waits_test
+0x29b28,fatal_stop,14,14,0,,stop_test storage_replies thermal_linked_faults_test
+0x30154,read_temperature,77,77,0,,thermal_curve_range_test thermal_sensor_gaps thermal_sensor_test
+0x381c0,output_mode,14,14,0,,pwm thermal_pin_gaps
+0x3823c,write_output,5,5,0,,pwm thermal_pin_gaps
+0x3825a,read_input,3,3,0,,pwm thermal_pin_gaps
+0x3f30a,config_init,62,62,0,,sd_config_init startup_services thermal_config_transition
+0x46b9c,browser_event,239,239,0,,sd_browser_event sd_browser_link sd_browser_media storage_replies
+0x47888,browser_page,141,141,0,,sd_browser_media sd_browser_page storage_replies
+0x4f5e8,ui_action,890,890,0,,display_action_sources_test display_dispatch_test display_level_point_test display_level_record_test display_level_step_test display_request_blocks_test storage_replies
+0x59d14,qr_encode,196,167,29,0x59dc8 0x59dd2 0x59dd8 0x59dda 0x59dde 0x59de6 0x59e02 0x59e08 0x59e46 0x59fce 0x5a004 0x5a02a 0x5a050 0x5a45e 0x5a592 0x5a596 0x5a598 0x5a59a 0x5a5a2 0x5a5a6 0x5a5ca 0x5a5e4 0x5a7ea 0x5a7ee 0x5a7f0 0x5a7f2 0x5a7fa 0x5a7fe 0x5a80a,display_identifier_span_linked display_qr_field_linked display_qr_layout_test display_qr_test display_qr_writes_linked display_resources_linked
+0x72f90,startup_constructors,2,2,0,,startup_services startup_test

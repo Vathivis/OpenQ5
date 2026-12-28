@@ -16,6 +16,8 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 See the [review of the 20 partial F103 functions](docs/F103-partials.md) for the evidence, tests and remaining gaps. The [service table](docs/F103-services.csv) groups 27 direct calls by their 16 destinations and lists one indirect constructor call.
 
+The [block report](docs/F103-partial-blocks.csv) lists the original code reached in the direct tests. The tests reached 3,593 of 3,622 mapped block starts in these 20 functions. The 29 untested starts are in the QR encoder. Reaching a block does not verify the effects of a missing service.
+
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
@@ -46,7 +48,7 @@ The complete count includes 51 [default interrupt handlers](src/f103/default_irq
 
 The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
 
-The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,479 serial commands across 575 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
+The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,521 serial commands across 652 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
 
 The [service list](docs/F103-services.csv) shows the 27 direct calls out of the application and one indirect constructor call. Each row has a test of the caller with supplied replies. Several sites can call the same missing service.
 
@@ -178,7 +180,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_browser_page](src/f103/sd_browser_page.c) | 1 | 1,300 |
 | [sd_browser_start](src/f103/sd_browser_start.c) | 1 | 404 |
 | [sd_card](src/f103/sd_card.c) | 2 | 2,585 |
-| [sd_config_defaults](src/f103/sd_config_defaults.c) | 1 | 136 |
+| [sd_config_defaults](src/f103/sd_config_defaults.c) | 1 | 328 |
 | [sd_config_report](src/f103/sd_config_report.c) | 2 | 584 |
 | [sd_conversion_tail](src/f103/sd_conversion_tail.c) | 2 | 3,628 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 190 |
@@ -249,12 +251,12 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [transfer_status](src/f103/transfer_status.c) | 1 | 1,400 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **942** | **563,540** |
+| **Total** | **942** | **563,732** |
 
 The totals exclude the following partial implementations.
 
-- [`q5_config_init`](src/f103/sd_config_init.c) (606 comparisons). The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.
-- [`q5_printer_setup`](src/f103/printer_setup.c) (551 comparisons). Startup, M21 and action 1017 share a destination. OpenQ5 mounts a card. The original service is missing.
+- [`q5_config_init`](src/f103/sd_config_init.c) (798 comparisons). The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.
+- [`q5_printer_setup`](src/f103/printer_setup.c) (567 comparisons). Startup, M21 and action 1017 share a destination. OpenQ5 mounts a card. The original service is missing.
 - [`q5_main_loop`](src/f103/sd_main_loop.c) (4,160 comparisons). OpenQ5 polls and records in C. The original control policy, stored format and close behavior are missing.
 - [`q5_drain_commands`](src/f103/sd_drain.c) (927 comparisons). The two recording calls match the main loop. The original effects and a normal caller are unknown.
 - [`q5_dispatch_m`](src/f103/dispatch_m.c) (6,492 comparisons). OpenQ5 implements ten SD requests. Tests of the original callers require supplied replies.

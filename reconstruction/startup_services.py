@@ -127,8 +127,34 @@ def setup(pair, rng):
 				timers.check(m, timer)
 
 
+def changed_mode(pair, rng):
+	# The original rechecks the geometry after home_delta. No normal
+	# homing return was observed to change it. Supply the change here.
+	def reply(m):
+		require(("survey_move",) in m.events and ("select_extruder",) in m.events)
+		return 0
+
+	def survey(m, first, last, *_):
+		require((first, last) == (0, 1))
+		m.events.append(("survey_move",))
+		m.write(MOTION+0x8c, bytes(m.cpu.mem_read(MOTION+0x9c, 12)))
+		return variant & 1
+
+	with pair.intercept(*printer.SERVICES), answer(pair, board.PRINT_SETUP, reply):
+		for replacement, variant, masked in product((0, 2), range(4), (0, 1)):
+			printer.prepare(pair, rng, 3, 1, printer.bits(1), 1, variant, after_home=replacement)
+			pair.mock("survey_move", survey)
+			pair.call("printer_setup", masked=masked, limit=500000)
+			m = pair.original
+			require(m.events.count(("survey_move",)) == 1 and ("delta_queue",) not in m.events)
+			require(m.events.count(("service", board.PRINT_SETUP)) == 1)
+			for timer in timers.TIMERS:
+				timers.check(m, timer)
+
+
 def verify(pair):
 	rng = Random(0x72fa4)
 	constructors(pair, rng)
 	configuration(pair, rng)
 	setup(pair, rng)
+	changed_mode(pair, rng)
