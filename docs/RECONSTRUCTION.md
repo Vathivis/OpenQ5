@@ -431,3 +431,11 @@ M20, M21, M22, M23, M24, M25, M27, M28, M30 and M32 call services outside the ma
 The [button](../reconstruction/display_button_test.py) and [progress bar](../reconstruction/display_progress_event_test.py) tests pass messages through the reconstructed window callbacks. The three bitmap method pointers at `0x59cd8` and a button release branch to `0x59210` identify four additional function entries.
 
 The [manual leveling tests](../reconstruction/display_level_point_test.py) exercise forward and reverse visits to 21 points. They compare two moves per point and check the resulting mesh cells. The Q5 panel omits the four corners. On other machine geometries the original helper inherits coordinates in R11 and R4. The C helper takes them explicitly. The single-argument wrapper only handles the Q5 delta setup and remains partial.
+
+## Print completion, recording and heater waits
+
+The [print tests](../reconstruction/sd_print_link.py) feed commands from simulated FAT media through the receiver and dispatcher. At the end of a job the code sets the completion marker at EEPROM offset `0x44c` to `0xa9`. A separate lock can prevent removal of `1:/REC.TXT` while the job still reports completion. The [drain tests](../reconstruction/sd_drain.py) compare the motion and command loop and stop at both recording requests. The [retry tests](../reconstruction/sd_receiver_retry.py) also stop before the external call on repeated failure.
+
+The [queue tests](../reconstruction/thermal_full_queue_test.py) fill all eight slots and service TIM2 and TIM4 while the ninth move waits. A move accepted before a heater fault can still enter the queue after shutdown. The next extrusion request is suppressed. The tests reproduce the observed order with simulated inputs. No heater or motor was connected. The optional `--sensor-curves` check compares all 65,536 input words on each of eleven curves in two acquisition modes.
+
+The [display tests](../reconstruction/display_driver_test.py) check 63 method slots in 14 tables and route messages to all 33 window handlers. The [QR tests](../reconstruction/display_qr_layout_test.py) compare complete symbols through version 4. In versions 5 to 13, clearing or writing the grid can change the stored size or version. The tests stop before placing the data in those cases. The encoder remains partial.

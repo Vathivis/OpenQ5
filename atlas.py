@@ -18,6 +18,8 @@ OUT = Path('build/atlas')
 # Physical file offsets. Labels describe observations, not original source names.
 ANCHORS = {
 	'F103': {
+		0x5ecc0: 'display_noop', 0x23454: 'output_pair', 0x23ca4: 'spi_erase_request',
+		0x10964: 'drain_commands',
 		0x17960: 'home_y', 0x176f4: 'home_x', 0x17bcc: 'home_z',
 		0x59210: 'key_store', 0x563f4: 'widget_message', 0x5650e: 'widget_border',
 		0x59a94: 'bitmap_paint', 0x59c90: 'bitmap_draw', 0x59ca2: 'bitmap_width',

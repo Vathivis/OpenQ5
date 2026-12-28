@@ -85,6 +85,10 @@ static void interleave(Layout qr) {
 	int short_count = qr.blocks - qr.capacity % qr.blocks;
 	Q5_I32(Q5_QR_COUNT) = qr.total;
 	q5_clear_bytes((void *)Q5_QR_BYTES, qr.total);
+	// The panel reloads the version after clearing the output. If the
+	// clear also reset the version, the selected row has no blocks.
+	if (!Q5_I32(Q5_QR_VERSION))
+		return;
 	int source = 0;
 	for (int block = 0; block < qr.blocks; ++block) {
 		for (int k = 0; k < short_size; ++k)

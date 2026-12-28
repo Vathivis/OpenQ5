@@ -40,10 +40,12 @@ static void mark_version(unsigned version, int size) {
 }
 
 void q5_qr_patterns(void) {
-	int size = Q5_I32(Q5_QR_SIZE);
+	// A larger grid can share cells with the stored size. The panel
+	// reads that field separately for each finder and for the borders.
 	stamp(0, 0, 7, Q5_QR + 0x60c);
-	stamp(size - 7, 0, 7, Q5_QR + 0x60c);
-	stamp(0, size - 7, 7, Q5_QR + 0x60c);
+	stamp(Q5_I32(Q5_QR_SIZE) - 7, 0, 7, Q5_QR + 0x60c);
+	stamp(0, Q5_I32(Q5_QR_SIZE) - 7, 7, Q5_QR + 0x60c);
+	int size = Q5_I32(Q5_QR_SIZE);
 	for (int i = 0; i < 8; ++i) {
 		Q5_QR_CELL(7, i) = Q5_QR_CELL(i, 7) = 0x20;
 		Q5_QR_CELL(size - 8 + i, 7) = Q5_QR_CELL(size - 8, i) = 0x20;
@@ -70,6 +72,7 @@ void q5_qr_patterns(void) {
 				align_pattern(x, first + j * pitch);
 		}
 	}
+	size = Q5_I32(Q5_QR_SIZE);
 	for (int i = 8; i <= size - 9; ++i)
 		Q5_QR_CELL(i, 6) = Q5_QR_CELL(6, i) = i & 1 ? 0x20 : 0x30;
 }

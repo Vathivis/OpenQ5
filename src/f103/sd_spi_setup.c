@@ -56,13 +56,13 @@ void q5_spi_init(void) {
 	q5_spi_dma_request(SPI2, 1, 1);
 }
 
-static void program_page(const uint8_t *src, uint32_t address, unsigned count) {
+static void flash_command(uint8_t command, uint32_t address, const uint8_t *src, unsigned count) {
 	q5_gpio_clear(GPIO_B, SELECT);
 	exchange(6);
 	q5_gpio_set(GPIO_B, SELECT);
 
 	q5_gpio_clear(GPIO_B, SELECT);
-	exchange(2);
+	exchange(command);
 	exchange(address >> 16);
 	exchange(address >> 8);
 	exchange(address);
@@ -74,6 +74,16 @@ static void program_page(const uint8_t *src, uint32_t address, unsigned count) {
 	exchange(5);
 	while (exchange(0xa5) & 1) {}
 	q5_gpio_set(GPIO_B, SELECT);
+}
+
+// 0x23ca4. The erase request sends the low 24 address bits unchanged.
+// There is no payload and the busy check has no timeout.
+void q5_spi_erase_request(uint32_t address) {
+	flash_command(0x20, address, 0, 0);
+}
+
+static void program_page(const uint8_t *src, uint32_t address, unsigned count) {
+	flash_command(2, address, src, count);
 }
 
 // 0x23e28. Callers pass a 16-bit count. At a page-aligned address the

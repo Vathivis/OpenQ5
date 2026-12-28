@@ -9,6 +9,7 @@ char *q5_string_append(char *dest, const char *src);
 void q5_print_text(const char *text);
 void q5_print_string(const char *text);
 void q5_output(const char *text);
+void q5_output_pair(const char *first, const char *second);
 void q5_config_line(const char *text);
 void q5_warning_text(const char *text);
 void q5_warning_line(const char *text);

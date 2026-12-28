@@ -212,6 +212,17 @@ import display_level_step_test
 import display_level_point_test
 import thermal_linked_probe_test
 import thermal_motion_services_test
+import thermal_linked_waits_test
+import thermal_curve_range_test
+import thermal_curve_control_test
+import thermal_full_queue_test
+import sd_receiver_retry
+import sd_browser_link
+import sd_print_link
+import sd_drain
+import display_qr_layout_test
+import display_driver_test
+import extra_entries_test
 import default_irq_test
 import timers
 
@@ -249,7 +260,7 @@ def main():
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card, DMA and transfer limits")
-	parser.add_argument("--sensor-curves", action="store_true", help="Check all 12-bit samples on each populated temperature curve")
+	parser.add_argument("--sensor-curves", action="store_true", help="Check every ADC sample and 16-bit raw word on each available curve")
 	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
 	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
 	args = parser.parse_args()
@@ -301,6 +312,9 @@ def main():
 		extra = Comparison(raw, index, sections, entries, imports)
 		thermal_sensor_test.verify_curves(extra)
 		print("PASS", extra.counts.total(), "temperature curve samples", flush=True)
+		before = extra.counts.total()
+		thermal_curve_range_test.verify_extended(extra)
+		print("PASS", extra.counts.total()-before, "live and retained sensor inputs", flush=True)
 	if args.all_characters:
 		# Keep optional checks separate so the public counts stay reproducible.
 		extra = Comparison(raw, index, sections, entries, imports)
@@ -326,7 +340,9 @@ def main():
 			thermal_planner_test, thermal_cartesian_test, printer_setup_test, probe_result_test, probe_test, survey_test,
 			thermal_delta_producer_test, thermal_probe_move_test, thermal_linked_motion_test, thermal_plane_test,
 			thermal_g32_test, thermal_linked_probe_test, thermal_motion_services_test,
+			thermal_linked_waits_test, thermal_curve_range_test, thermal_curve_control_test, thermal_full_queue_test,
 			sd_home_axes, sd_home_xyz, sd_home_cartesian, sd_startup_link, sd_resume_link, sd_startup_resume,
+			sd_receiver_retry, sd_browser_link, sd_print_link, sd_drain, extra_entries_test,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -355,7 +371,7 @@ def main():
 			display_extrude_test, display_rates_test, display_heat_test, display_qr_grid_test,
 			display_qr_data_test, display_qr_test, display_link_test, display_filament_test,
 			display_preset_test, display_filament_dialog_test, display_points_test, display_height_test,
-			display_diagnostics_test, display_targets_test):
+			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

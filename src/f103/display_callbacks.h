@@ -21,6 +21,7 @@
 #include "display_diagnostics.h"
 #include "display_button.h"
 #include "display_progress_event.h"
+#include "sd_browser_event.h"
 
 // The ABI stores original Thumb addresses in RAM. Resolve the known tokens
 // to their C implementations and pass native application callbacks through.
@@ -58,6 +59,7 @@ static inline void display_callback(void (*handler)(Q5Message *), Q5Message *mes
 	case Q5_CALLBACK(0x49eda): q5_button_event(message); break;
 	case Q5_CALLBACK(0x4a7dc): q5_caption_event(message); break;
 	case Q5_CALLBACK(0x4a974): q5_progress_event(message); break;
+	case Q5_CALLBACK(0x46b9c): q5_browser_event(message); break;
 	default: handler(message); break;
 	}
 }

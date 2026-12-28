@@ -41,6 +41,13 @@ void q5_output(const char *text) {
 	q5_newline();
 }
 
+// 0x23454. The buffered route skips null pointers and ends with LF.
+// The serial route requires two valid strings and ends with CRLF.
+void q5_output_pair(const char *first, const char *second) {
+	q5_print_text(first);
+	q5_output(second);
+}
+
 void q5_config_line(const char *text) {
 	q5_print_text("Config:");
 	q5_output(text);

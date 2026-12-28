@@ -73,7 +73,11 @@ The UTF-8 and single-byte tables at `0x395b8` and `0x4b094` each give four funct
 
 The analyzer starts from exception vectors, project labels and plausible function entries. A direct call or an aligned Thumb pointer with an entry that saves the link register supplies additional candidates. The analyzer follows direct branches and calls. It resolves a register transfer immediately after a matching literal load. It follows a PC-relative branch table only when a nearby compare and unsigned branch give its size.
 
-On F103, 25 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.
+On F103, 27 call sites lead into the early archive area. For example, the M21 case calls 0x158. The index keeps the incoming references and excludes the opaque range [0x130, 0x8000) from analysis. The separately visible F103 routines include `volume_register`, `file_open`, `file_read`, `file_close` and `disk_status`.
+
+The command drain at `0x10964` accounts for the two recording requests at `0x10990` and `0x10ac4`. Its tests stop at both calls. The [output and SPI tests](../reconstruction/extra_entries_test.py) enter `0x23454` and `0x23ca4` directly. We have no mapped caller for these three functions. The last of the twelve LCD methods at `0x72eec` points to a return at `0x5ecc0`.
+
+The index now contains 922 of the original 924 F103 Ghidra starts. The two remaining labels at `0x4da86` and `0x7305c` are inside `string_compare_n` and `application_exit`. No direct call or Thumb pointer currently identifies either label as a separate entry.
 
 The `ram` entries come from [ram_fields.py](../ram_fields.py). Query them by name or absolute RAM address. The result lists direct loads of that address. An access through a base register and a field offset can exist even if no instruction loads the exact address. The same names appear in the [local Ghidra export](PATCHING.md). Use `--find tim2_irq`, `--find step_delta_queue` and `--find delta_endstops` to follow the [probe stop](VERIFICATION.md#f103-code-locations).
 
