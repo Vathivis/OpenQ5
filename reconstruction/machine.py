@@ -33,6 +33,7 @@ class Machine:
 		u.ctl_set_cpu_model(arm.UC_CPU_ARM_CORTEX_M3)
 		u.mem_map(SRAM, 0x10000, uc.UC_PROT_READ | uc.UC_PROT_WRITE)
 		self.events = []
+		self.boundary_hits = Counter()
 		self.banks = {}
 		self.inputs = {}
 		for start, size in [(0x40000000, 0x24000), (0x42000000, 0x241000), (0xe000e000, 0x1000)]:

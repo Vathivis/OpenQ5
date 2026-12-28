@@ -1,4 +1,6 @@
 #include "sd_browser_page.h"
+#include "boundaries.h"
+#include "sd_print_state.h"
 #include "sd_reopen_io.h"
 #include "interrupts.h"
 
@@ -12,7 +14,9 @@ uint8_t *q5_string_last(const uint8_t *text, int ch) {
 	return last;
 }
 
-// 0x47888, partial. Stop at the call instruction at 0x4794c.
+static int browser_page_continue(void);
+
+// 0x47888. A scan supplies one result at a time at 0x4794c.
 void q5_browser_page(void) {
 	q5_text_encoding_default();
 	q5_text_foreground(Q5_U32(Q5_UI + 8));
@@ -26,6 +30,10 @@ void q5_browser_page(void) {
 	q5_fill_bytes((void *)Q5_BROWSER_TYPES, 5, 0);
 	q5_fill_bytes((void *)Q5_BROWSER_NAMES, 1000, 0);
 	Q5_U32(Q5_BROWSER_CURSOR) = Q5_U32(browser_level());
+	while (openq5_resume(OPENQ5_BROWSER_SCAN, Q5_PRINT_STATE)) {
+		if (!browser_page_continue())
+			break;
+	}
 }
 
 static void empty_directory(void) {
@@ -67,7 +75,7 @@ static void empty_directory(void) {
 
 // 0x47950 is internal to 0x47888. Keep this continuation available for a
 // separate comparison with a supplied page. No external scan is performed.
-__attribute__((used)) static void browser_page_continue(void) {
+__attribute__((used)) static int browser_page_continue(void) {
 	unsigned status = Q5_U8(Q5_BROWSER_STATUS);
 	unsigned rows = Q5_U8(Q5_BROWSER_ROWS);
 	if (rows < 5) {
@@ -76,10 +84,10 @@ __attribute__((used)) static void browser_page_continue(void) {
 		++Q5_U32(Q5_BROWSER_CURSOR);
 		q5_watchdog_reload();
 		if (Q5_U8(Q5_BROWSER_STATUS) != 2)
-			return; // Next request at 0x4794c.
+			return 1;
 		if (!Q5_U8(Q5_BROWSER_ROWS)) {
 			empty_directory();
-			return;
+			return 0;
 		}
 	} else {
 		Q5_U32(browser_level() + 4) = Q5_U32(Q5_BROWSER_CURSOR);
@@ -87,4 +95,5 @@ __attribute__((used)) static void browser_page_continue(void) {
 	}
 	q5_clear_area(80, 100, 300, 150);
 	browser_draw(0);
+	return 0;
 }

@@ -27,6 +27,9 @@ def request(m, code=None):
 			require(path == 0)
 	else:
 		state, path = a, b
+		pc = u.reg_read(arm.UC_ARM_REG_PC)-FLASH
+		require(pc == SITES[code])
+		m.boundary_hits[pc] += 1
 		if code == 23:
 			require(mode == 0)
 		if code == 25:

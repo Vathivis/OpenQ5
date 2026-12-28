@@ -536,3 +536,19 @@ The [mount](../reconstruction/sd_board_mount.py), [recovery](../reconstruction/s
 The [identifier tests](../reconstruction/display_identifier_board.py) take the 20-byte status field through the panel. Of 665 [test inputs](../reconstruction/display_qr_field_linked.py), 418 produced a version 1 symbol, 246 produced version 2 and one produced no symbol. All 246 larger draws overwrote generator pointers. The large QR paths remain partial.
 
 The [timed motor tests](../reconstruction/thermal_board_disable.py) compare the order of the simulated pin writes. When the M85 timeout occurs during M99 X Z S1, the shutdown disables all motors. M99 then restores the selected X and Z pins. The stop latch stays set and the following M84 issues no motor writes. These results describe the test inputs and simulated devices only.
+
+## Service requests and replies
+
+The [service list](F103-services.csv) uses the file offsets of the visible call instructions. The [coverage check](../reconstruction/service_coverage.py) compares the list with the direct calls in the application index. It also checks the indirect constructor call when the loader reaches the third table entry. A row is a call site. The same service can have several rows. Other indirect transfers can still need review.
+
+On the original machine each test stops before the call, supplies the agreed state and advances to the following instruction. On the C machine it returns through [openq5_resume](../src/f103/boundaries.h). The tests compare the subsequent events and memory on both machines. The two reply columns count only the direct comparisons and the [serial card test](../reconstruction/board_card.py), respectively. Other board scenarios do not add to these columns. A missing row or a caller with no reply in its assigned test fails the full run. A supplied reply does not verify the missing service.
+
+The [caller tests](../reconstruction/storage_replies.py) cover repeated retries and cancellation after failed reads, a missing path and the byte `0xff`. They compare the SD controller commands and directory state on six generated cards. Page tests supply skipped records, names, folders and end markers to all three scan sites. Confirmation tests check which return values lead to another request, a recovery seek or a page change. The active fatal-stop path still issues the motor-only stop after the supplied reply. Its serial text says the heaters are disabled, but the tested targets remain set.
+
+The [recovery touch test](../reconstruction/sd_board_touch.py) reaches the print request from the pause page with file input still inactive. The [completion test](../reconstruction/sd_board_complete.py) then supplies the file activation separately. Four commands from the retained file reach dispatch. The [wake test](../reconstruction/display_wake_board.py) checks that the first short contact restores the screen without pressing a button. The [identifier route](../reconstruction/display_qr_routes_board.py) also checks a delayed first draw.
+
+## Interrupted heater settings saves
+
+The [GPIO EEPROM test](../reconstruction/thermal_board_eeprom.py) records the byte writes made during hotend and bed calibration. The [interruption test](../reconstruction/thermal_board_interrupted.py) restarts from each of 52 distinct byte images and then from the 24 distinct repaired images. The reset matrix uses a byte-array EEPROM. The two source runs use the signal-level device. A simulated interruption occurs only between completed byte writes.
+
+In 49 cases the stored checksum is invalid. The tested delta startup restores the factory heater records and writes a new checksum. It retains bytes 3 through 72, even if a write changed only part of a motion value. All 24 repaired images pass the next startup check without another write. The comparison covers the stored bytes, live gains and the response to a temperature sample.

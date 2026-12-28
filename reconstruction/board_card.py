@@ -102,4 +102,5 @@ def verify(sections, entries, raw=None, offsets=None, update=False):
 	else:
 		saved = REFERENCE.read_text(encoding="utf-8").splitlines()
 		require(rows == saved, "Card command results changed", difference(saved, rows))
-	return dict(starts=1, commands=len(COMMANDS)+1, visits=candidate.visits, interrupts=candidate.interrupts)
+	return dict(starts=1, commands=len(COMMANDS)+1, visits=candidate.visits, interrupts=candidate.interrupts,
+		boundaries=boards[0].m.boundary_hits)

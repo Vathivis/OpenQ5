@@ -1,4 +1,6 @@
 #include "sd_browser_event.h"
+#include "boundaries.h"
+#include "sd_print_state.h"
 #include "sd_browser_event_io.h"
 #include "sd_browser_page.h"
 #include "sd_reopen_io.h"
@@ -47,7 +49,10 @@ static void select_item(int handle) {
 	}
 }
 
-// 0x46b9c. The two pagination branches stop before the external scan.
+static int finish_page(unsigned reverse);
+
+// 0x46b9c. The two scan requests share a provider. Their cursor changes
+// and the order in which the caller draws the five slots differ.
 void q5_browser_event(Q5Message *message) {
 	if (!grid_release(message))
 		return;
@@ -61,6 +66,10 @@ void q5_browser_event(Q5Message *message) {
 		Q5_U8(Q5_BROWSER_ROWS) = 0;
 		Q5_U32(Q5_BROWSER_CURSOR) = Q5_U32(level + 4) + 1;
 		// 0x46c02
+		while (openq5_resume(OPENQ5_BROWSER_NEXT, Q5_PRINT_STATE)) {
+			if (!finish_page(0))
+				break;
+		}
 	} else if (handle == Q5_HANDLE(Q5_BROWSER_PREVIOUS)) {
 		q5_text_encoding_default();
 		uintptr_t level = browser_level();
@@ -71,6 +80,10 @@ void q5_browser_event(Q5Message *message) {
 		if (Q5_I32(level) >= 4)
 			Q5_U32(Q5_BROWSER_CURSOR) = Q5_U32(level) - 1;
 		// 0x4711c
+		while (openq5_resume(OPENQ5_BROWSER_PREVIOUS, Q5_PRINT_STATE)) {
+			if (!finish_page(1))
+				break;
+		}
 	} else if (handle == Q5_HANDLE(Q5_BROWSER_EXIT)) {
 		leave_directory();
 	} else {
@@ -78,9 +91,8 @@ void q5_browser_event(Q5Message *message) {
 	}
 }
 
-// Private mapped continuations for supplied page records. Neither is a
-// separate firmware entry. Stop again if a further scan would be needed.
-static void finish_page(unsigned reverse) {
+// A nonzero result requests another scan with the updated cursor.
+static int finish_page(unsigned reverse) {
 	unsigned status = Q5_U8(Q5_BROWSER_STATUS);
 	unsigned rows = Q5_U8(Q5_BROWSER_ROWS);
 	uintptr_t level = browser_level();
@@ -92,7 +104,7 @@ static void finish_page(unsigned reverse) {
 	if (!reverse || cursor)
 		Q5_U32(Q5_BROWSER_CURSOR) = reverse ? cursor - 1 : cursor + 1;
 	if (rows < 5 && status != 2)
-		return;
+		return 1;
 	if (rows) {
 		browser_clear();
 		browser_draw(reverse);
@@ -103,6 +115,7 @@ static void finish_page(unsigned reverse) {
 	}
 	if (!reverse && Q5_U8(Q5_BROWSER_STATUS) == 2)
 		Q5_U32(browser_level() + 4) = 0;
+	return 0;
 }
 
 __attribute__((used)) static void browser_next_continue(void) {

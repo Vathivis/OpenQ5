@@ -1,4 +1,6 @@
 #include "display_actions.h"
+#include "boundaries.h"
+#include "sd_print_state.h"
 #include "display_actions_io.h"
 #include "display_dialog.h"
 #include "display_request_blocks.h"
@@ -105,8 +107,24 @@ static void reset_settings(void) {
 	q5_menu_01();
 }
 
-// Return the pending dialog number at the two external file operations.
-// The original calls out of the mapped application. Do not enter the prefix.
+// 0x25a40 and 0x25a68. The caller uses the selection result in different
+// ways on the start and recovery pages. Keep the dialog pending if no
+// service response is available.
+static int confirm_file(unsigned type) {
+	OpenQ5Selection request = {Q5_PRINT_STATE, (const char *)0x20002268, 0, 0};
+	OpenQ5Boundary select = type == 1 ? OPENQ5_DIALOG_SELECT : OPENQ5_DIALOG_RESUME;
+	if (!openq5_resume(select, &request))
+		return type;
+	if (type == 2) {
+		display_resume_ready(request.result);
+	} else if (request.result) {
+		display_start_ready(request.result);
+		if (!openq5_resume(OPENQ5_DIALOG_START, Q5_PRINT_STATE))
+			return type;
+	}
+	return 0;
+}
+
 int q5_dialog_event(Q5Message *message) {
 	if (message->id != 0x26 || message->data != 2)
 		return 0;
@@ -139,9 +157,9 @@ int q5_dialog_event(Q5Message *message) {
 		Q5_U32(Q5_UI + 0x1e4) = 100;
 		q5_set_flow(Q5_I32(Q5_UI + 0x1e8));
 		q5_set_speed(Q5_I32(Q5_UI + 0x1e4));
-		return 1;
+		return confirm_file(type);
 	case 2:
-		return 2;
+		return confirm_file(type);
 	case 6:
 		q5_menu_request_restart();
 		break;

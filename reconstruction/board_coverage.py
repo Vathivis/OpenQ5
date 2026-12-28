@@ -3,15 +3,19 @@ from collections import Counter
 
 import board_link
 import display_identifier_board
+import display_qr_routes_board
 import display_targets_board
+import display_wake_board
+import sd_board_complete
 import sd_board_devices
 import sd_board_irq
 import sd_board_mount
 import sd_board_resume
+import sd_board_touch
 from machine import require
 
-PANEL = (display_targets_board, display_identifier_board)
-CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices)
+PANEL = (display_targets_board, display_identifier_board, display_wake_board, display_qr_routes_board)
+CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices, sd_board_touch, sd_board_complete)
 
 
 def measure(suite, sections, entries, raw, offsets):

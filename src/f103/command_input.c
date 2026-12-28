@@ -1,4 +1,5 @@
 #include "command.h"
+#include "boundaries.h"
 #include "thermal_periodic.h"
 #include "command_queue.h"
 #include "display_navigation.h"
@@ -342,36 +343,33 @@ static int read_file_byte(Q5PrintState *job, uint8_t *byte) {
 	q5_file_read(&job->file, &data, 1, &count);
 	// A byte of 0xff leaves the sentinel unchanged, just like a short read.
 	if (data == UINT32_MAX) {
-		if (!job->active)
-			goto cancelled;
-		q5_file_close(&job->file);
-		q5_sd_init();
-		q5_volume_register(1, &job->volume);
-		if (q5_file_open(&job->file, (const char *)0x20002268, 1))
-			goto unavailable;
-		q5_clear_backward(INPUT->line, sizeof(INPUT->line));
-		q5_file_seek(&job->file, job->position - INPUT->length);
-		INPUT->length = 0;
-		q5_file_read(&job->file, &data, 1, &count);
-		if (data == UINT32_MAX)
-			goto unavailable;
-		if (!job->active)
-			goto cancelled;
+		while (job->active) {
+			q5_file_close(&job->file);
+			q5_sd_init();
+			q5_volume_register(1, &job->volume);
+			if (!q5_file_open(&job->file, (const char *)0x20002268, 1)) {
+				q5_clear_backward(INPUT->line, sizeof(INPUT->line));
+				q5_file_seek(&job->file, job->position - INPUT->length);
+				INPUT->length = 0;
+				q5_file_read(&job->file, &data, 1, &count);
+				if (data != UINT32_MAX)
+					break;
+			}
+			q5_idle_service();
+			q5_touch_map();
+			q5_gui_pump();
+			q5_poll_ui_event();
+			// 0x28ed2. Recheck the active flag after every supplied reply.
+			if (!openq5_resume(OPENQ5_INPUT_RETRY, job))
+				return 0;
+		}
+		if (!job->active) {
+			INPUT->comment = INPUT->length = 0;
+			return 0;
+		}
 	}
 	*byte = data;
 	return 1;
-
-cancelled:
-	INPUT->comment = INPUT->length = 0;
-	return 0;
-
-unavailable:
-	q5_idle_service();
-	q5_touch_map();
-	q5_gui_pump();
-	q5_poll_ui_event();
-	// The next call at 0x28ed2 leaves the mapped application. Stop here.
-	return 0;
 }
 
 static void file_input(Q5PrintState *job) {

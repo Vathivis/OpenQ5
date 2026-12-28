@@ -148,6 +148,7 @@ class Board:
 			if stage == CONSTRUCTOR and u.reg_read(REGS[4]) != FLASH+0x730f8:
 				return
 			require(size == (2 if stage == CONSTRUCTOR else 4))
+			self.m.boundary_hits[pc-FLASH] += 1
 			state = 0 if stage == CONSTRUCTOR else u.reg_read(REGS[0])
 			self.resume = (pc+size) | 1
 		else:

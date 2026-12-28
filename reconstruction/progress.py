@@ -11,22 +11,22 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
-	"q5_config_init": "The setup request leaves the application. Defaults and the later SPI and offset checks have separate tests.",
-	"q5_printer_setup": "The setup entry and timer continuation have separate tests around an external print service.",
+	"q5_config_init": "The connected tests supply configuration input before the SPI and offset checks.",
+	"q5_printer_setup": "The connected tests continue through timer setup with a supplied print service reply.",
 	"q5_main_loop": "The poll and two recording services are missing. Linked tests provide explicit replies.",
 	"q5_drain_commands": "Two recording services are missing. Tests resume with supplied file states.",
 	"q5_dispatch_m": "Ten SD commands leave the application. The connected comparison uses simulated replies.",
-	"q5_fatal_stop": "With an active SD print the comparison stops before a call outside the application.",
+	"q5_fatal_stop": "The active print path requires a supplied reply before the lift and motor stop.",
 	"q5_qr_encode": "Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.",
-	"q5_startup_constructors": "The third constructor leaves the mapped application. Serial setup is tested separately.",
-	"q5_ui_action": "Actions 1016 and 1017 leave the application. Edits take an explicit delta. The panel omits moves that need unspecified register values.",
+	"q5_startup_constructors": "The connected tests supply a reply for the missing third constructor before serial setup.",
+	"q5_ui_action": "Actions 1016 and 1017 use supplied replies. The panel omits edits that need unspecified register values.",
 	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O." +
 		(" Unknown modes retain two stack bytes in stock and are rejected in C." if name.endswith("_mode") else "")
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
-	"q5_receive_commands": "The SD retry after a failed reopen or second short read leaves the mapped application.",
-	"q5_browser_event": "Two directory scan calls are external. The event tests check their boundaries and separate continuations.",
-	"q5_browser_page": "The directory scan leaves the application. Setup and the continuation have separate tests.",
-	"q5_dialog_event": "Confirm actions for dialog types 1 and 2 leave the mapped application.",
+	"q5_receive_commands": "A failed reopen or second short read needs a supplied retry or cancellation response.",
+	"q5_browser_event": "The page tests supply the forward and backward directory scan results.",
+	"q5_browser_page": "The initial directory scan uses supplied records.",
+	"q5_dialog_event": "Print and recovery tests supply the file selection and start responses.",
 	"q5_read_temperature": "Six sensor types reference missing tables. The comparison stops before the address-zero load.",
 }
 
@@ -133,6 +133,9 @@ def render(indexes, owners, counts, flows, connected):
 		f"{connected['commands']:,} serial commands across {connected['starts']} starts. They compare RAM, EEPROM, "
 		"serial output and simulated peripheral operations. The tests supply missing service responses. "
 		"The command and reset tests reach some of the same entries. Do not add the two counts.", "",
+		"The [service list](docs/F103-services.csv) shows the 27 direct calls out of the application and "
+		"one indirect constructor call. Each row has a test of the caller with supplied replies. "
+		"Several sites can call the same missing service.", "",
 		"Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
 		"with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. "
 		"The [reset check](reconstruction/boot_check.py) covers all 76 vector words and startup through the "

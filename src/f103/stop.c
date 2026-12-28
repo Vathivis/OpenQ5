@@ -1,4 +1,5 @@
 #include "stop.h"
+#include "boundaries.h"
 #include "command_queue.h"
 #include "gpio.h"
 #include "numbers.h"
@@ -38,7 +39,7 @@ void q5_stop_machine(int motors_only) {
 // recording the message. Keep the known boundary explicit.
 void q5_fatal_stop(const char *message) {
 	Q5_COMMAND_QUEUE->fatal = message;
-	if (Q5_PRINT_STATE->active)
+	if (Q5_PRINT_STATE->active && !openq5_resume(OPENQ5_FATAL_PRINT, Q5_PRINT_STATE))
 		return;
 	float ceiling = q5_float_add(Q5_F32(Q5_MOTION + 0x1a4), Q5_F32(Q5_MOTION + 0x1a8));
 	if (Q5_CURRENT(2) < q5_float_add(ceiling, -15)) {

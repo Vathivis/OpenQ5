@@ -23,6 +23,7 @@ def record(m, where, original, pc):
 	a, b = (u.reg_read(r) for r in REGS[:2])
 	if original:
 		end = SITES[where].index(pc-FLASH)
+		m.boundary_hits[pc-FLASH] += 1
 		state, slot = a, u.reg_read(REGS[7 if where == MAIN_RECORD else 4])
 		require(end or slot == b)
 	else:

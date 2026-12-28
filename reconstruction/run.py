@@ -19,8 +19,13 @@ import board_card
 import board_coverage
 import sd_command_service
 import sd_record_service
+import service_coverage
+import storage_replies
 import thermal_board_disable
+import thermal_board_eeprom
+import thermal_board_interrupted
 import display_qr_field_linked
+import display_qr_limits_linked
 import board_devices
 import display_reset_board
 import sd_card_diagnostic
@@ -304,7 +309,7 @@ def connected_checks(sections, entries, raw=None, offsets=None, update=False):
 	with_devices = (*board_coverage.PANEL, *board_coverage.CARD)
 	for suite in (board_link, board_card, board_devices, display_reset_board, thermal_board_test,
 			thermal_board_pid, thermal_board_gains, thermal_board_incoming, thermal_board_idle,
-			thermal_board_disable, *with_devices):
+			thermal_board_disable, thermal_board_eeprom, thermal_board_interrupted, *with_devices):
 		if suite in with_devices:
 			result = board_coverage.measure(suite, sections, entries, raw, offsets)
 		else:
@@ -352,7 +357,7 @@ def main():
 		print("PASS", display_panel_linked.self_test(sections, entries), "independent panel calls", flush=True)
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
 		for suite in (display_flash_linked, display_network_linked, display_qr_field_linked,
-				sd_independent, sd_independent_resume):
+				display_qr_limits_linked, sd_independent, sd_independent_resume):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		board = connected_checks(sections, entries)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
@@ -440,7 +445,7 @@ def main():
 			sd_job_close, sd_cold_resume, sd_restart_fault,
 			sd_cold_fault, sd_uart_upload, sd_upload_fault,
 			sd_uart_send, sd_send_fault, sd_independent, sd_independent_resume, sd_card_diagnostic,
-			sd_command_service, sd_record_service,
+			sd_command_service, sd_record_service, storage_replies,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -472,17 +477,20 @@ def main():
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
 			display_action_sources_test, display_request_blocks_test, display_overlay_test, display_setup_test,
 			display_panel_linked, display_menu_paths_test, display_resources_linked,
-			display_flash_linked, display_network_linked, display_qr_field_linked):
+			display_flash_linked, display_network_linked, display_qr_field_linked, display_qr_limits_linked):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
 	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
 	startup, flows = replay(raw, sections, entries, imports, pair.offsets, args.update)
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
-	progress.sync(progress.render([index, other], owners, pair.counts, flows, board), args.update)
+	files = progress.render([index, other], owners, pair.counts, flows, board)
+	hits = pair.original.boundary_hits
+	files[service_coverage.REPORT] = service_coverage.render(index, hits, board["runs"]["board_card"]["boundaries"])
+	progress.sync(files, args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
-		profile_fragments=profile, pid_cycles=args.pid_cycles,
+		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
 		pin_requests=pin_checks,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),

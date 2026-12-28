@@ -1,4 +1,6 @@
 #include "display_dispatch.h"
+#include "boundaries.h"
+#include "sd_print_state.h"
 #include "display_dispatch_io.h"
 #include "display_action_time.h"
 #include "display_edit.h"
@@ -201,8 +203,9 @@ void q5_ui_action(uintptr_t context, int action, int delta) {
 		Q5_U8(FLAGS) |= action == 1014 ? 1 : action == 1015 ? 2 : 4;
 		break;
 	case 1016: case 1017:
-		// The stock calls leave the mapped application. Stop at this boundary.
-		return;
+		if (!openq5_resume(action == 1016 ? OPENQ5_UI_REMOVE : OPENQ5_UI_MOUNT, Q5_PRINT_STATE))
+			return;
+		break;
 	case 1018: case 1019: case 1020: {
 		int axis = action - 1018;
 		move_axis(axis, to_steps(axis, q5_int_to_float(delta)), AXIS(JOG_FEED, axis), 1);
