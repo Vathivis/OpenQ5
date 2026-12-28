@@ -198,6 +198,20 @@ import thermal_g32_test
 import sd_home_axes
 import display_geometry_test
 import display_focus_test
+import sd_home_xyz
+import sd_home_cartesian
+import sd_startup_link
+import sd_resume_link
+import sd_startup_resume
+import display_widget_message_test
+import display_bitmap_record_test
+import display_button_test
+import display_progress_event_test
+import display_level_record_test
+import display_level_step_test
+import display_level_point_test
+import thermal_linked_probe_test
+import thermal_motion_services_test
 import default_irq_test
 import timers
 
@@ -276,7 +290,7 @@ def main():
 		print("PASS all", extra.counts.total(), "FAT uppercase inputs", flush=True)
 	if args.sd_retry_limits:
 		extra = Comparison(raw, index, sections, entries, imports)
-		for suite in (sd_power, sd_reads, sd_writes, transfer_packet, sd_config_defaults):
+		for suite in (sd_power, sd_reads, sd_writes, transfer_packet, sd_config_defaults, sd_startup_link):
 			before = extra.counts.total()
 			suite.verify_limits(extra)
 			print("PASS", suite.__name__, extra.counts.total()-before, "limit cases", flush=True)
@@ -292,7 +306,11 @@ def main():
 			application_test, saved_move_test, command_support_test, probe_travel_test, stop_test,
 			thermal_planner_test, thermal_cartesian_test, printer_setup_test, probe_result_test, probe_test, survey_test,
 			thermal_delta_producer_test, thermal_probe_move_test, thermal_linked_motion_test, thermal_plane_test,
-			thermal_g32_test, sd_home_axes, display_geometry_test, display_focus_test,
+			thermal_g32_test, thermal_linked_probe_test, thermal_motion_services_test,
+			sd_home_axes, sd_home_xyz, sd_home_cartesian, sd_startup_link, sd_resume_link, sd_startup_resume,
+			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
+			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
+			display_level_point_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
 			format_float, format_fields, command_input, receiver, dispatch, dispatch_g_test, dispatch_m_test, transfer_helpers,

@@ -19,6 +19,7 @@ PARTIAL = {
 	"q5_qr_encode": "A complete grid was tested only at 21 by 21 cells. Larger payloads stop before placement.",
 	"q5_startup_constructors": "The third constructor leaves the mapped application. Serial setup is tested separately.",
 	"q5_ui_action": "Actions 1016 and 1017 leave the application. Direct edits take an explicit delta in C.",
+	"q5_level_point": "The Q5 delta panel is tested. Other geometries rely on inherited register values and the wrapper omits the move.",
 	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O."
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
 	"q5_receive_commands": "The SD retry after a failed reopen or second short read leaves the mapped application.",

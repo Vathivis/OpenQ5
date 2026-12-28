@@ -154,11 +154,16 @@ class Comparison:
 				if key in self.entries:
 					for m, pc in zip(self.machines, (FLASH + self.offsets[key], self.entries[key])):
 						hooks.append((m, m.cpu.hook_add(uc.UC_HOOK_CODE, m.service, key, pc, pc)))
+			# With no imports, a service can already have a translated block
+			# from a previous test that ran before the first code hook.
+			for m in self.machines:
+				m.cpu.ctl_flush_tb()
 			yield
 		finally:
 			for m, hook in hooks:
 				m.cpu.hook_del(hook)
 			for m in self.machines:
+				m.cpu.ctl_flush_tb()
 				for name in names:
 					m.handlers.pop("q5_" + name, None)
 

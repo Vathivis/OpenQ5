@@ -18,6 +18,11 @@ OUT = Path('build/atlas')
 # Physical file offsets. Labels describe observations, not original source names.
 ANCHORS = {
 	'F103': {
+		0x17960: 'home_y', 0x176f4: 'home_x', 0x17bcc: 'home_z',
+		0x59210: 'key_store', 0x563f4: 'widget_message', 0x5650e: 'widget_border',
+		0x59a94: 'bitmap_paint', 0x59c90: 'bitmap_draw', 0x59ca2: 'bitmap_width',
+		0x59ca8: 'bitmap_height', 0x49dcc: 'button_paint', 0x49eda: 'button_event',
+		0x4a7dc: 'caption_event', 0x4a974: 'progress_event', 0x19958: 'level_visit',
 		0x5ef38: 'window_arrange', 0x5fd38: 'window_shift_siblings', 0x5fd80: 'window_move',
 		0x5fe44: 'window_resize', 0x5f01c: 'window_focus', 0x5f0b0: 'window_invalidate_child',
 		0x5f0b4: 'window_to_front', 0x5ff18: 'window_for_each_child', 0x5ff8e: 'window_visit_children',

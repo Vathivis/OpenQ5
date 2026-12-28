@@ -82,6 +82,7 @@ def attach(c, sections, entries, imports, offsets):
 	# Original comparisons return flags. Unsigned division leaves the remainder
 	# in R2:R3. The formatter takes a callback in its own executable.
 	special = {"q5_display_bitmap", "q5_proportional_glyph",
+		"q5_level_visit",
 		"q5_uint_float_tail", "q5_uint_double_tail",
 		"q5_construct_array", "q5_run_constructors",
 		"q5_load_runtime", "q5_initial_store", "q5_clear_regions", "q5_expand_regions",
