@@ -47,14 +47,22 @@ void q5_qr_patterns(void) {
 	stamp(0, Q5_I32(Q5_QR_SIZE) - 7, 7, Q5_QR + 0x60c);
 	int size = Q5_I32(Q5_QR_SIZE);
 	for (int i = 0; i < 8; ++i) {
-		Q5_QR_CELL(7, i) = Q5_QR_CELL(i, 7) = 0x20;
-		Q5_QR_CELL(size - 8 + i, 7) = Q5_QR_CELL(size - 8, i) = 0x20;
-		Q5_QR_CELL(7, size - 8 + i) = Q5_QR_CELL(i, size - 8) = 0x20;
+		Q5_QR_CELL(7, i) = 0x20;
+		if (i != 7)
+			Q5_QR_CELL(i, 7) = 0x20;
+		Q5_QR_CELL(size - 8 + i, 7) = 0x20;
+		Q5_QR_CELL(size - 8, i) = 0x20;
+		Q5_QR_CELL(7, size - 8 + i) = 0x20;
+		Q5_QR_CELL(i, size - 8) = 0x20;
 	}
-	for (int i = 0; i < 9; ++i)
-		Q5_QR_CELL(8, i) = Q5_QR_CELL(i, 8) = 0x20;
-	for (int i = size - 8; i < size; ++i)
-		Q5_QR_CELL(8, i) = Q5_QR_CELL(i, 8) = 0x20;
+	for (int i = 0; i < 9; ++i) {
+		Q5_QR_CELL(8, i) = 0x20;
+		Q5_QR_CELL(i, 8) = 0x20;
+	}
+	for (int i = size - 8; i < size; ++i) {
+		Q5_QR_CELL(8, i) = 0x20;
+		Q5_QR_CELL(i, 8) = 0x20;
+	}
 
 	int version = Q5_I32(Q5_QR_VERSION);
 	if (version >= 7)
@@ -73,8 +81,11 @@ void q5_qr_patterns(void) {
 		}
 	}
 	size = Q5_I32(Q5_QR_SIZE);
-	for (int i = 8; i <= size - 9; ++i)
-		Q5_QR_CELL(i, 6) = Q5_QR_CELL(6, i) = i & 1 ? 0x20 : 0x30;
+	for (int i = 8; i <= size - 9; ++i) {
+		uint8_t color = i & 1 ? 0x20 : 0x30;
+		Q5_QR_CELL(i, 6) = color;
+		Q5_QR_CELL(6, i) = color;
+	}
 }
 
 // A cell stores reserved, fixed dark, payload and masked color in bits 5, 4, 1 and 0.
@@ -135,18 +146,23 @@ void q5_qr_format(unsigned mask) {
 		if (remainder & (1u << (10 + i)))
 			remainder ^= 0x537u << i;
 	unsigned bits = ((info << 10) + remainder) ^ 0x5412u;
-	int size = Q5_I32(Q5_QR_SIZE);
+	// Finish the fixed copy before either remote copy. The stock code
+	// reloads the side length between the two runs along the far edges.
+	uint8_t color[15];
 	for (int i = 0; i < 15; ++i) {
-		uint8_t color = bits & (1u << i) ? 0x30 : 0x20;
-		if (i < 8) {
-			Q5_QR_CELL(8, i < 6 ? i : i + 1) = color;
-			Q5_QR_CELL(size - 1 - i, 8) = color;
-		} else {
-			Q5_QR_CELL(i == 8 ? 7 : 14 - i, 8) = color;
-			Q5_QR_CELL(8, size + i - 15) = color;
-		}
+		color[i] = bits & (1u << i) ? 0x30 : 0x20;
+		if (i < 8)
+			Q5_QR_CELL(8, i < 6 ? i : i + 1) = color[i];
+		else
+			Q5_QR_CELL(i == 8 ? 7 : 14 - i, 8) = color[i];
 	}
+	int size = Q5_I32(Q5_QR_SIZE);
+	for (int i = 0; i < 8; ++i)
+		Q5_QR_CELL(size - 1 - i, 8) = color[i];
+	size = Q5_I32(Q5_QR_SIZE);
 	Q5_QR_CELL(8, size - 8) = 0x30;
+	for (int i = 8; i < 15; ++i)
+		Q5_QR_CELL(8, size + i - 15) = color[i];
 }
 
 static int dark(uintptr_t cell) {

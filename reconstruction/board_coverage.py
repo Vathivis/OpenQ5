@@ -5,6 +5,7 @@ import board_link
 import display_feed_board
 import display_filament_board
 import display_identifier_board
+import display_identifier_span_board
 import display_jog_board
 import display_qr_routes_board
 import display_settings_board
@@ -16,8 +17,15 @@ import sd_board_browser
 import sd_board_cancel
 import sd_board_complete
 import sd_board_contract
+import sd_board_data_error
 import sd_board_devices
 import sd_board_empty
+import sd_board_job
+import sd_board_multi
+import sd_board_paths
+import sd_board_restore
+import sd_board_reverse
+import sd_board_stop_error
 import sd_board_irq
 import sd_board_mount
 import sd_board_partial
@@ -35,10 +43,11 @@ from machine import require
 
 PANEL = (display_targets_board, display_identifier_board, display_wake_board, display_qr_routes_board,
 	display_settings_board, display_shortcuts_board, display_tool_board, display_filament_board,
-	display_feed_board, display_jog_board)
+	display_feed_board, display_jog_board, display_identifier_span_board)
 CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices, sd_board_touch, sd_board_complete,
 	sd_board_browser, sd_board_select, sd_board_retry, sd_board_cancel, sd_board_recover, sd_board_swap, sd_board_partial,
-	sd_board_stop_retry, sd_board_size, sd_board_empty, sd_board_root, sd_board_stale, sd_board_contract)
+	sd_board_stop_retry, sd_board_size, sd_board_empty, sd_board_root, sd_board_stale, sd_board_contract,
+	sd_board_paths, sd_board_reverse, sd_board_multi, sd_board_stop_error, sd_board_data_error, sd_board_job, sd_board_restore)
 
 
 def measure(suite, sections, entries, raw, offsets):

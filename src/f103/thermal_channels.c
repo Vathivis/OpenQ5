@@ -94,8 +94,8 @@ static void init_tool(unsigned i) {
 	Q5_U32(heater + 0x54) = 60000;
 
 	// Both default tool scripts point to the same empty string in stock.
-	Q5_U32(tool + 0x88) = 0x08038330;
-	Q5_U32(tool + 0x8c) = 0x08038330;
+	Q5_U32(tool + 0x88) = Q5_EMPTY_TOOL_SCRIPT;
+	Q5_U32(tool + 0x8c) = Q5_EMPTY_TOOL_SCRIPT;
 	Q5_U8(tool + 0x90) = 255;
 	Q5_U8(tool + 0x91) = 0;
 	Q5_U32(tool + 0x94) = 0;

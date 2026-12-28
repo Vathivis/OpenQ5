@@ -155,6 +155,9 @@ static int parse_fields(Q5Command *cmd, char *line, uint8_t script) {
 
 // 0x26fd4. A 79-byte fragment is processed even without a line ending.
 void q5_ascii_command(const char *text) {
+	// Both default tool records retain the original empty string token.
+	if ((uintptr_t)text == Q5_EMPTY_TOOL_SCRIPT)
+		return;
 	char line[80];
 	Q5Command command = {0};
 	unsigned char current;

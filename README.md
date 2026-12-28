@@ -6,6 +6,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **Open verification issues** — In the [serial stop tests](docs/RECONSTRUCTION.md#serial-stop-observation), both the mapped 2.5 program and the C build replied `Unknown command:M112` and retained both simulated heater targets. In the [display tests](docs/RECONSTRUCTION.md#home-screen-temperature), a screen update changed the temperature used for the extrusion check. At a constant sensor input, the reading increased from 174.88 °C to 176.88 °C. Both builds then issued 36 simulated extruder steps. These tests use supplied service replies. No printer was connected.
 
+The [identifier screen](docs/RECONSTRUCTION.md#identifier-screen-and-motion-state) also changed two motion queue fields while the simulated printer was idle. In the [recovery test](docs/RECONSTRUCTION.md#file-selection-and-print-controls), a stopped job returned after reset when the service only closed the file. The original service is missing.
+
 ## Reconstruction progress
 
 <!-- openq5:progress -->
@@ -30,7 +32,7 @@ The [data map](docs/F103-data.csv) covers the other 89,702 bytes in the mapped a
 | Complete rewrites with passing independent stock comparisons | 942 |
 | Called directly from stock code in the command tests | 4 |
 | Complete C functions reached in the command tests without stock flash | 110 |
-| Complete C functions reached from reset with simulated services | 592 |
+| Complete C functions reached from reset with simulated services | 619 |
 | Partial C functions reached from reset with simulated services | 15 |
 | Verified in a complete standalone application | 0 |
 
@@ -38,7 +40,7 @@ The complete count includes 51 [default interrupt handlers](src/f103/default_irq
 
 The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
 
-The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 1,916 serial commands across 440 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
+The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,109 serial commands across 497 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
 
 The [service list](docs/F103-services.csv) shows the 27 direct calls out of the application and one indirect constructor call. Each row has a test of the caller with supplied replies. Several sites can call the same missing service.
 
@@ -111,7 +113,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_progress_event](src/f103/display_progress_event.c) | 1 | 1,933 |
 | [display_proportional](src/f103/display_proportional.c) | 9 | 1,118 |
 | [display_qr_data](src/f103/display_qr_data.c) | 1 | 5,072 |
-| [display_qr_grid](src/f103/display_qr_grid.c) | 6 | 2,615 |
+| [display_qr_grid](src/f103/display_qr_grid.c) | 6 | 2,821 |
 | [display_rates](src/f103/display_rates.c) | 6 | 3,746 |
 | [display_rectangles](src/f103/display_rectangles.c) | 2 | 960 |
 | [display_refresh](src/f103/display_refresh.c) | 4 | 3,348 |
@@ -165,7 +167,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [report](src/f103/report.c) | 24 | 1,155 |
 | [runtime](src/f103/runtime.c) | 8 | 1,904 |
 | [scatter](src/f103/scatter.c) | 5 | 2,294 |
-| [sd_allocate](src/f103/sd_allocate.c) | 2 | 427 |
+| [sd_allocate](src/f103/sd_allocate.c) | 2 | 446 |
 | [sd_browser_clear](src/f103/sd_browser_clear.c) | 1 | 645 |
 | [sd_browser_page](src/f103/sd_browser_page.c) | 1 | 1,300 |
 | [sd_browser_start](src/f103/sd_browser_start.c) | 1 | 404 |
@@ -173,7 +175,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_config_defaults](src/f103/sd_config_defaults.c) | 1 | 136 |
 | [sd_config_report](src/f103/sd_config_report.c) | 2 | 584 |
 | [sd_conversion_tail](src/f103/sd_conversion_tail.c) | 2 | 3,628 |
-| [sd_directory](src/f103/sd_directory.c) | 2 | 163 |
+| [sd_directory](src/f103/sd_directory.c) | 2 | 190 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
 | [sd_fat](src/f103/sd_fat.c) | 6 | 4,970 |
 | [sd_file](src/f103/sd_file.c) | 4 | 15,147 |
@@ -182,17 +184,17 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_home_delta](src/f103/sd_home_delta.c) | 1 | 948 |
 | [sd_home_xyz](src/f103/sd_home_xyz.c) | 3 | 2,058 |
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
-| [sd_list](src/f103/sd_list.c) | 3 | 2,841 |
+| [sd_list](src/f103/sd_list.c) | 3 | 2,897 |
 | [sd_loop_queue](src/f103/sd_loop_queue.c) | 3 | 2,114 |
-| [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 597 |
+| [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 621 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 9,781 |
+| [sd_open](src/f103/sd_open.c) | 1 | 9,805 |
 | [sd_position](src/f103/sd_position.c) | 1 | 1,482 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
 | [sd_print_inputs](src/f103/sd_print_inputs.c) | 1 | 1,127 |
 | [sd_read](src/f103/sd_read.c) | 1 | 973 |
-| [sd_remove](src/f103/sd_remove.c) | 1 | 957 |
-| [sd_rename](src/f103/sd_rename.c) | 1 | 335 |
+| [sd_remove](src/f103/sd_remove.c) | 1 | 994 |
+| [sd_rename](src/f103/sd_rename.c) | 1 | 359 |
 | [sd_reopen](src/f103/sd_reopen.c) | 1 | 669 |
 | [sd_resume_file](src/f103/sd_resume_file.c) | 1 | 1,067 |
 | [sd_runtime](src/f103/sd_runtime.c) | 2 | 6,700 |
@@ -238,10 +240,10 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [transfer_receive](src/f103/transfer_receive.c) | 1 | 2,041 |
 | [transfer_serial](src/f103/transfer_serial.c) | 6 | 2,855 |
 | [transfer_startup](src/f103/transfer_startup.c) | 2 | 236 |
-| [transfer_status](src/f103/transfer_status.c) | 1 | 1,340 |
+| [transfer_status](src/f103/transfer_status.c) | 1 | 1,342 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **942** | **559,996** |
+| **Total** | **942** | **560,415** |
 
 The totals exclude the following partial implementations.
 
@@ -251,15 +253,15 @@ The totals exclude the following partial implementations.
 - [`q5_drain_commands`](src/f103/sd_drain.c) (927 comparisons). Two recording services are missing. Tests resume with supplied file states.
 - [`q5_dispatch_m`](src/f103/dispatch_m.c) (4,089 comparisons). Ten SD commands leave the application. The connected comparison uses simulated replies.
 - [`q5_fatal_stop`](src/f103/stop.c) (199 comparisons). The active print path requires a supplied reply before the lift and motor stop.
-- [`q5_qr_encode`](src/f103/display_qr.c) (1,311 comparisons). Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.
+- [`q5_qr_encode`](src/f103/display_qr.c) (1,313 comparisons). Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.
 - [`q5_startup_constructors`](src/f103/startup.c) (16 comparisons). The connected tests supply a reply for the missing third constructor before serial setup.
 - [`q5_ui_action`](src/f103/display_dispatch.c) (10,004 comparisons). All three poll sites supply their inherited edit values. Actions 1016 and 1017 still require external replies.
 - [`q5_pin_mode`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c) (1,288 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O. Unknown modes retain two stack bytes in stock and are rejected in C.
 - [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (1,196 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O.
 - [`q5_receive_commands`](src/f103/command_input.c) (2,108 comparisons). A failed reopen or second short read needs a supplied retry or cancellation response.
-- [`q5_browser_event`](src/f103/sd_browser_event.c) (3,234 comparisons). The page tests supply the forward and backward directory scan results.
-- [`q5_browser_page`](src/f103/sd_browser_page.c) (800 comparisons). The initial directory scan uses supplied records.
-- [`q5_dialog_event`](src/f103/display_actions.c) (1,829 comparisons). Print and recovery tests supply the file selection and start responses.
+- [`q5_browser_event`](src/f103/sd_browser_event.c) (3,234 comparisons). An alternate C scanner supports both directions and short pages. The original scanner is missing.
+- [`q5_browser_page`](src/f103/sd_browser_page.c) (800 comparisons). The alternate C scanner reads FAT directories. The original filter and scan body are missing.
+- [`q5_dialog_event`](src/f103/display_actions.c) (1,829 comparisons). A C provider opens and starts a selected job. The comparison still supplies selection and recovery replies.
 - [`q5_read_temperature`](src/f103/thermal_sensor.c) (5,131 comparisons). Six sensor types reference missing tables. The comparison stops before the address-zero load.
 <!-- /openq5:progress -->
 

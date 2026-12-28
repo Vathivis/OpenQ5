@@ -20,6 +20,9 @@ import board_coverage
 import board_matrix
 import provider_test
 import profile_provider_test
+import browser_provider_test
+import sd_provider_job
+import direct_matrix
 import application_data
 import settings_catalog
 import sd_browser_media
@@ -35,6 +38,14 @@ import thermal_board_preset
 import thermal_board_manual
 import thermal_board_print
 import thermal_board_sensor_settings
+import thermal_board_digital
+import thermal_board_missing
+import thermal_board_sensor_codes
+import thermal_board_arcs
+import thermal_board_arc_queue
+import thermal_board_config
+import thermal_board_axes
+import thermal_board_scripts
 import display_poll_callers
 import sd_command_service
 import sd_record_service
@@ -45,6 +56,8 @@ import thermal_board_eeprom
 import thermal_board_interrupted
 import display_qr_field_linked
 import display_qr_limits_linked
+import display_qr_order_test
+import display_identifier_span_linked
 import board_devices
 import display_reset_board
 import sd_card_diagnostic
@@ -156,6 +169,7 @@ import sd_allocation
 import sd_open
 import sd_streams
 import sd_list
+import sd_directory_stride
 import sd_remove
 import sd_mkdir
 import sd_rename
@@ -331,7 +345,10 @@ def connected_checks(sections, entries, raw=None, offsets=None, update=False, jo
 		thermal_board_display_temperature, thermal_board_display_wait, thermal_board_display_interrupt,
 		thermal_board_eeprom_interrupt, thermal_board_eeprom_fault, thermal_board_card_interrupt,
 		thermal_board_profile, thermal_board_sensor_limits, thermal_board_preset, thermal_board_manual,
-		thermal_board_print, thermal_board_sensor_settings, *board_coverage.PANEL, *board_coverage.CARD)
+		thermal_board_print, thermal_board_sensor_settings, thermal_board_digital,
+		thermal_board_missing, thermal_board_sensor_codes, thermal_board_arcs, thermal_board_arc_queue,
+		thermal_board_config, thermal_board_axes, thermal_board_scripts,
+		*board_coverage.PANEL, *board_coverage.CARD)
 	for name, result in board_matrix.collect(suites, sections, entries, raw, offsets, update, jobs):
 		print("PASS", name, result["starts"], "starts,", result["commands"], "commands,",
 			len(result["visits"]), "C entries", flush=True)
@@ -349,7 +366,7 @@ def main():
 	mode.add_argument("--build-only", action="store_true", help="Compile and link without any original files")
 	mode.add_argument("--self-test", action="store_true", help="Test the ARM build against saved results without Q5.zip")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
-	parser.add_argument("--jobs", type=int, default=1, help="Independent board simulations to run at once (default 1)")
+	parser.add_argument("--jobs", type=int, default=1, help="Independent simulations to run at once (default 1)")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card, DMA and transfer limits")
 	parser.add_argument("--sensor-curves", action="store_true", help="Check every ADC sample and 16-bit raw word on each available curve")
@@ -378,10 +395,13 @@ def main():
 		print("PASS", display_panel_linked.self_test(sections, entries), "independent panel calls", flush=True)
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
 		for suite in (display_flash_linked, display_network_linked, display_qr_field_linked,
-				display_qr_limits_linked, sd_independent, sd_independent_resume, sd_browser_media):
+				display_qr_limits_linked, display_identifier_span_linked,
+				sd_independent, sd_independent_resume, sd_browser_media):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		print("PASS", provider_test.verify(archive, owners), "commands with a linked C service fixture", flush=True)
 		print("PASS settings reader", profile_provider_test.verify(archive, owners), flush=True)
+		print("PASS", browser_provider_test.verify(archive, owners), "linked browser requests", flush=True)
+		print("PASS browser jobs", sd_provider_job.verify(archive, owners), flush=True)
 		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -393,8 +413,14 @@ def main():
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
 	print("PASS", provider_test.verify(archive, owners, raw, pair.offsets), "commands with a linked C service fixture", flush=True)
 	thermal_board_sensor_settings.check_profile(args.directory)
+	thermal_board_config.check_profile(args.directory)
+	thermal_board_axes.check_profile(args.directory)
 	reader = profile_provider_test.verify(archive, owners, Comparison(raw, index, sections, entries, imports), args.directory)
 	print("PASS settings reader", reader, flush=True)
+	browser = browser_provider_test.verify(archive, owners)
+	print("PASS", browser, "linked browser requests", flush=True)
+	browser_jobs = sd_provider_job.verify(archive, owners)
+	print("PASS browser jobs", browser_jobs, flush=True)
 	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
 		len(board["visits"]), "C entries", flush=True)
@@ -455,7 +481,7 @@ def main():
 			before = extra.counts.total()
 			suite.verify_limits(extra)
 			print("PASS", suite.__name__, extra.counts.total()-before, "limit cases", flush=True)
-	for suite in (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
+	suites = (nv_bus, settings, configuration, reload, timers, ports, pwm, uart, reports,
 			thermal_adc_test, thermal_channels_test, thermal_pwm_test, thermal_sensor_test,
 			thermal_report_test, thermal_usage_test, thermal_targets_test, thermal_control_test,
 			thermal_single_test, thermal_runtime_test, thermal_tune_test, thermal_extruders_test,
@@ -489,7 +515,7 @@ def main():
 			transfer_poll,
 			limits, bed, trigonometry, kinematics, linear_move_test,
 			travel, command_slots, transfer, sd_blocks, sd_files, sd_names, sd_allocation, sd_open,
-			sd_streams, sd_list, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
+			sd_streams, sd_list, sd_directory_stride, sd_remove, sd_mkdir, sd_rename, sd_card, sd_power, sd_init,
 			sd_reads, sd_writes, sd_media, sd_position, sd_scan, sd_reopen, sd_browser_start, sd_browser_page,
 			sd_browser_event, sd_browser_clear, sd_save_position, sd_resume_file,
 			sd_spi_setup, sd_loop_queue, sd_print_inputs, sd_main_loop, sd_config_report, sd_runtime, sd_conversion_tail,
@@ -509,10 +535,12 @@ def main():
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
 			display_action_sources_test, display_poll_callers, display_request_blocks_test, display_overlay_test, display_setup_test,
 			display_panel_linked, display_menu_paths_test, display_resources_linked,
-			display_flash_linked, display_network_linked, display_qr_field_linked, display_qr_limits_linked):
-		before = pair.counts.total()
-		suite.verify(pair)
-		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
+			display_flash_linked, display_network_linked, display_qr_field_linked, display_qr_limits_linked,
+			display_qr_order_test, display_identifier_span_linked)
+	for name, counts, hits in direct_matrix.collect(suites, raw, index, sections, entries, imports, args.jobs):
+		pair.counts.update(counts)
+		pair.original.boundary_hits.update(hits)
+		print("PASS", name, counts.total(), "comparisons", flush=True)
 	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
 	startup, flows = replay(raw, sections, entries, imports, pair.offsets, args.update)
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
@@ -526,6 +554,7 @@ def main():
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
 		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
 		pin_requests=pin_checks, settings_catalog=keys, application_data=roles, settings_reader=reader,
+		browser_requests=browser, browser_jobs=browser_jobs,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")

@@ -17,16 +17,16 @@ PARTIAL = {
 	"q5_drain_commands": "Two recording services are missing. Tests resume with supplied file states.",
 	"q5_dispatch_m": "Ten SD commands leave the application. The connected comparison uses simulated replies.",
 	"q5_fatal_stop": "The active print path requires a supplied reply before the lift and motor stop.",
-	"q5_qr_encode": "Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.",
+	"q5_qr_encode": "Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.",
 	"q5_startup_constructors": "The connected tests supply a reply for the missing third constructor before serial setup.",
 	"q5_ui_action": "All three poll sites supply their inherited edit values. Actions 1016 and 1017 still require external replies.",
 	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O." +
 		(" Unknown modes retain two stack bytes in stock and are rejected in C." if name.endswith("_mode") else "")
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
 	"q5_receive_commands": "A failed reopen or second short read needs a supplied retry or cancellation response.",
-	"q5_browser_event": "The page tests supply the forward and backward directory scan results.",
-	"q5_browser_page": "The initial directory scan uses supplied records.",
-	"q5_dialog_event": "Print and recovery tests supply the file selection and start responses.",
+	"q5_browser_event": "An alternate C scanner supports both directions and short pages. The original scanner is missing.",
+	"q5_browser_page": "The alternate C scanner reads FAT directories. The original filter and scan body are missing.",
+	"q5_dialog_event": "A C provider opens and starts a selected job. The comparison still supplies selection and recovery replies.",
 	"q5_read_temperature": "Six sensor types reference missing tables. The comparison stops before the address-zero load.",
 }
 
