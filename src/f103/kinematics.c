@@ -3,6 +3,7 @@
 #include "correction.h"
 #include "numbers.h"
 #include "report.h"
+#include "single.h"
 #include "state.h"
 
 #define AGE Q5_U32(0x20002878)
@@ -180,15 +181,16 @@ void q5_update_kinematics(void) {
 			uintptr_t first = Q5_MOTION + fields[i];
 			Q5_U32(first + 4) = Q5_U32(first) = Q5_U32(first + 8);
 		}
-		Q5_MAX_STEPS(2) = q5_float_to_int(Q5_F32(Q5_MOTION + 0x1a4) * z_scale);
+		Q5_MAX_STEPS(2) = q5_float_to_int(q5_float_multiply(Q5_F32(Q5_MOTION + 0x1a4), z_scale));
 	}
 	for (unsigned i = 0; i < 3; ++i) {
 		float start = Q5_F32(Q5_MOTION + 0x198 + 8*i);
 		if (!delta) {
 			float length = Q5_F32(Q5_MOTION + 0x194 + 8*i);
-			Q5_MAX_STEPS(i) = q5_float_to_int((length + start)*Q5_STEPS_PER_MM(i));
+			float end = q5_float_add(length, start);
+			Q5_MAX_STEPS(i) = q5_float_to_int(q5_float_multiply(end, Q5_STEPS_PER_MM(i)));
 		}
-		Q5_MIN_STEPS(i) = q5_float_to_int(start * Q5_STEPS_PER_MM(i));
+		Q5_MIN_STEPS(i) = q5_float_to_int(q5_float_multiply(Q5_STEPS_PER_MM(i), start));
 	}
 	if (delta) {
 		tower_geometry(z_scale);

@@ -67,7 +67,7 @@ def attach(c, sections, entries, imports, offsets):
 
 	# The controller fixture supplies the EEPROM, UART, switch and motion completion.
 	external = {"q5_nv_read", "q5_nv_write", "q5_serial_byte", "q5_sample_endstops",
-		"q5_wait_motion", "q5_relative_move", "q5_stop_machine"}
+		"q5_wait_motion", "q5_relative_move", "q5_stop_machine", "q5_home_axes"}
 	# Count entries in the linked C code separately. The planner, for example,
 	# now calls the ramp code directly, without passing through a stock address.
 	# Calls and tail branches start new basic blocks. Use one address map
@@ -202,7 +202,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"update_kinematics", "select_extruder", "report_position", "factory_reset",
 		"dispatch_g", "survey_entry", "survey", "probe_measure", "probe_result",
-		"delta_queue", "probe_move", "probe_plane",
+		"delta_queue", "probe_move", "probe_plane", "g32_level",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_queue", "plan_ramps",
 		"linear_move", "set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), b.linked)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

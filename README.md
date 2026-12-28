@@ -9,26 +9,26 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 953 | 934 | 908 |
+| [F103](docs/F103.csv) | 954 | 943 | 919 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **328,932 bytes** of instructions. Named functions cover 323,690 of these bytes. Functions with C rewrites cover 281,452. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **328,936 bytes** of instructions. Named functions cover 324,682 of these bytes. Functions with C rewrites cover 284,160. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 | F103 verification stage | Functions |
 | --- | ---: |
-| Identified by name | 934 |
-| C implementation in the shared build, including partial entries | 926 |
+| Identified by name | 943 |
+| C implementation in the shared build, including partial entries | 937 |
 | Partial implementations | 18 |
-| Complete rewrites with passing independent stock comparisons | 908 |
-| Called directly from stock code in the command tests | 40 |
-| Complete C functions reached in the command tests, including nested calls | 107 |
+| Complete rewrites with passing independent stock comparisons | 919 |
+| Called directly from stock code in the command tests | 29 |
+| Complete C functions reached in the command tests, including nested calls | 108 |
 | Verified in a complete standalone application | 0 |
 
 The complete count includes 51 [default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. Five return immediately. The other 46 stay in a loop.
 
-The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewrites** in the stock application. Including nested calls, they reach **107 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
+The [G-code tests](reconstruction/command_check.py) redirect calls to **29 rewrites** in the stock application. Including nested calls, they reach **108 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
 
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |
@@ -68,6 +68,8 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewri
 | [display_filament](src/f103/display_filament.c) | 3 | 3,828 |
 | [display_filament_dialog](src/f103/display_filament_dialog.c) | 2 | 4,402 |
 | [display_fixed](src/f103/display_fixed.c) | 4 | 1,224 |
+| [display_focus](src/f103/display_focus.c) | 5 | 783 |
+| [display_geometry](src/f103/display_geometry.c) | 4 | 1,737 |
 | [display_grid](src/f103/display_grid.c) | 10 | 1,166 |
 | [display_heat](src/f103/display_heat.c) | 3 | 3,900 |
 | [display_height](src/f103/display_height.c) | 4 | 3,585 |
@@ -76,7 +78,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewri
 | [display_jog](src/f103/display_jog.c) | 4 | 3,902 |
 | [display_layout](src/f103/display_layout.c) | 8 | 1,526 |
 | [display_level](src/f103/display_level.c) | 2 | 686 |
-| [display_lifecycle](src/f103/display_lifecycle.c) | 11 | 3,417 |
+| [display_lifecycle](src/f103/display_lifecycle.c) | 11 | 3,418 |
 | [display_link](src/f103/display_link.c) | 5 | 2,716 |
 | [display_navigation](src/f103/display_navigation.c) | 36 | 1,366 |
 | [display_paint](src/f103/display_paint.c) | 11 | 1,406 |
@@ -112,9 +114,10 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewri
 | [format_digits](src/f103/format_digits.c) | 1 | 3,989 |
 | [format_float](src/f103/format_float.c) | 1 | 3,591 |
 | [format_output](src/f103/format_output.c) | 4 | 3,701 |
+| [g32](src/f103/g32.c) | 1 | 588 |
 | [gpio](src/f103/gpio.c) | 6 | 537 |
 | [interrupts](src/f103/interrupts.c) | 20 | 2,875 |
-| [kinematics](src/f103/kinematics.c) | 3 | 3,765 |
+| [kinematics](src/f103/kinematics.c) | 3 | 3,909 |
 | [lcd_bus](src/f103/lcd_bus.c) | 6 | 2,255 |
 | [lcd_setup](src/f103/lcd_setup.c) | 4 | 299 |
 | [limits](src/f103/limits.c) | 12 | 2,918 |
@@ -152,6 +155,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewri
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
 | [sd_fat](src/f103/sd_fat.c) | 6 | 856 |
 | [sd_file](src/f103/sd_file.c) | 4 | 3,667 |
+| [sd_home_axes](src/f103/sd_home_axes.c) | 1 | 540 |
 | [sd_home_delta](src/f103/sd_home_delta.c) | 1 | 948 |
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
 | [sd_list](src/f103/sd_list.c) | 3 | 1,929 |
@@ -213,7 +217,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewri
 | [transfer_status](src/f103/transfer_status.c) | 1 | 675 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **908** | **375,643** |
+| **Total** | **919** | **379,436** |
 
 The totals exclude the following partial implementations.
 

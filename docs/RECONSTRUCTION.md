@@ -400,3 +400,11 @@ In one fault case the next heater latch has zero duty on both channels. A new ex
 ## Probe plane
 
 The [plane calculation](../src/f103/probe_plane.c) has [tests](../reconstruction/thermal_plane_test.py) for three contacts, grid measurements, failed contacts and degenerate points. In the stock application, an unknown method can report an error and return success with nonfinite coefficients. A missed contact can leave the probe bit set. The test compares these results with the original code.
+
+## G32, homing and window movement
+
+The [G32 tests](../reconstruction/thermal_g32_test.py) check 492 cases with a simulated plane and 96 with the reconstructed plane measurement. They compare the rotation matrix, Z height, movement limits, feed and storage decisions. Another 144 comparisons check the limit arithmetic. In particular, changing the operand order for two nonfinite height words can reverse the signed Z limit. The calculation now uses the same floating-point helpers and operand order as the original.
+
+The [delta axis entry](../src/f103/sd_home_axes.c) requests all three towers even if only one axis was selected. It reports a missing maximum switch and still calls the homing routine. The [direct comparisons](../reconstruction/sd_home_axes.py) include 384 runs through that routine. The command replay supplies the homed coordinates at this boundary. It checks the rest of the G32 path, including the three simulated contacts.
+
+The [window tests](../reconstruction/display_geometry_test.py) compare moves and resizing in a seven-window tree. The [focus tests](../reconstruction/display_focus_test.py) compare both parent notification paths, stacking order and child visits. The pointer at `0x5f104` identifies the additional child invalidation entry at `0x5f0b0`.

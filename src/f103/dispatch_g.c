@@ -5,6 +5,7 @@
 #include "correction.h"
 #include "display_dispatch_io.h"
 #include "display_menu.h"
+#include "g32.h"
 #include "interrupts.h"
 #include "kinematics.h"
 #include "limits.h"
