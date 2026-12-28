@@ -189,6 +189,7 @@ import probe_result_test
 import probe_test
 import survey_test
 import dispatch_g_test
+import dispatch_m_test
 import thermal_delta_producer_test
 import thermal_probe_move_test
 import thermal_linked_motion_test
@@ -294,7 +295,7 @@ def main():
 			thermal_g32_test, sd_home_axes, display_geometry_test, display_focus_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
-			format_float, format_fields, command_input, receiver, dispatch, dispatch_g_test, transfer_helpers,
+			format_float, format_fields, command_input, receiver, dispatch, dispatch_g_test, dispatch_m_test, transfer_helpers,
 			transfer_buffer, transfer_status, transfer_serial,
 			transfer_packet, transfer_update, transfer_startup, transfer_receive, transfer_upload,
 			transfer_poll,

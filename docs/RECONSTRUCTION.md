@@ -408,3 +408,9 @@ The [G32 tests](../reconstruction/thermal_g32_test.py) check 492 cases with a si
 The [delta axis entry](../src/f103/sd_home_axes.c) requests all three towers even if only one axis was selected. It reports a missing maximum switch and still calls the homing routine. The [direct comparisons](../reconstruction/sd_home_axes.py) include 384 runs through that routine. The command replay supplies the homed coordinates at this boundary. It checks the rest of the G32 path, including the three simulated contacts.
 
 The [window tests](../reconstruction/display_geometry_test.py) compare moves and resizing in a seven-window tree. The [focus tests](../reconstruction/display_focus_test.py) compare both parent notification paths, stacking order and child visits. The pointer at `0x5f104` identifies the additional child invalidation entry at `0x5f0b0`.
+
+## M commands and SD requests
+
+The [M dispatcher](../src/f103/dispatch_m.c) selects 80 command numbers. The [comparisons](../reconstruction/dispatch_m_test.py) check temperature waits, cancellation, fan control, motion, pin requests, configuration reports, storage and error paths. M665 processes the first matching primary parameter and then each selected tower. The write to EEPROM offset `0x371` saves settings without updating the kinematics. The pair of writes to `0x734` and `0x375` updates the kinematics before saving.
+
+M20, M21, M22, M23, M24, M25, M27, M28, M30 and M32 call services outside the mapped application. Each comparison stops before the original call and at the named stop in C. The test checks the print state, path, mode where applicable, timer and RAM. It tests the M23 file name copy and the M24 and M25 menu transitions with separate post-call inputs. The other seven paths restore the stack and return immediately after the call. A block trace reached 871 of the 878 indexed block starts. It excluded those seven returns. The calls themselves remain unresolved, so the dispatcher stays partial.

@@ -19,16 +19,16 @@ The F103 index identifies **328,936 bytes** of instructions. Named functions cov
 | F103 verification stage | Functions |
 | --- | ---: |
 | Identified by name | 943 |
-| C implementation in the shared build, including partial entries | 937 |
-| Partial implementations | 18 |
+| C implementation in the shared build, including partial entries | 938 |
+| Partial implementations | 19 |
 | Complete rewrites with passing independent stock comparisons | 919 |
-| Called directly from stock code in the command tests | 29 |
-| Complete C functions reached in the command tests, including nested calls | 108 |
+| Called directly from stock code in the command tests | 4 |
+| Complete C functions reached in the command tests, including nested calls | 110 |
 | Verified in a complete standalone application | 0 |
 
 The complete count includes 51 [default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. Five return immediately. The other 46 stay in a loop.
 
-The [G-code tests](reconstruction/command_check.py) redirect calls to **29 rewrites** in the stock application. Including nested calls, they reach **108 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
+The [G-code tests](reconstruction/command_check.py) redirect calls to **4 rewrites** in the stock application. Including nested calls, they reach **110 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
 
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |
@@ -224,6 +224,7 @@ The totals exclude the following partial implementations.
 - [`q5_config_init`](src/f103/sd_config_init.c) (558 comparisons). The setup request leaves the application. Defaults and the later SPI and offset checks have separate tests.
 - [`q5_printer_setup`](src/f103/printer_setup.c) (386 comparisons). The setup entry and timer continuation have separate tests around an external print service.
 - [`q5_main_loop`](src/f103/sd_main_loop.c) (925 comparisons). Three print service calls leave the application. Loop sections have separate comparisons.
+- [`q5_dispatch_m`](src/f103/dispatch_m.c) (3,369 comparisons). Ten SD commands leave the mapped application. Requests and application continuations have separate comparisons.
 - [`q5_fatal_stop`](src/f103/stop.c) (39 comparisons). With an active SD print the comparison stops before a call outside the application.
 - [`q5_qr_encode`](src/f103/display_qr.c) (205 comparisons). A complete grid was tested only at 21 by 21 cells. Larger payloads stop before placement.
 - [`q5_startup_constructors`](src/f103/startup.c) (16 comparisons). The third constructor leaves the mapped application. Serial setup is tested separately.
