@@ -5,16 +5,17 @@ from display_leveling import PAGE
 from display_prompts import DIALOG
 from machine import REGS, require
 from provider_test import LinkedResponses
-from sd_blocks import LOCKS
+from sd_blocks import LOCKS, VOLUMES
 from sd_board_browser import press
 from sd_board_complete import foreground
 from sd_board_job import OPTIONS, OK, TOGGLE, ControlPanel
 from sd_board_mount import NAMES, SAVED
 from sd_board_restore import CHAIN, JOB, LINES, MOVE, RESTART, SAVED_AT, SeekBoard, media, progress
 from sd_browser_event import SELECTED
+from sd_command_service import CARD_COMMAND, request
 from sd_files import FILE, link
 from sd_names import short_entry
-from sd_position import ACTIVE, RECORD
+from sd_position import ACTIVE, MOUNTED, RECORD
 from sd_profile import PATH
 from sd_reopen import STATUS
 from storage_replies import RECOVER
@@ -31,6 +32,9 @@ class Recovery(LinkedResponses, SeekBoard):
 		require(self.m.read(0x2000a44c, 1) == 0)
 
 	def stop(self, u, pc, width, stage):
+		if u.reg_read(REGS[0]) == CARD_COMMAND:
+			require(request(self.m)[0] in (21, 22))
+			return
 		if u.reg_read(REGS[0]) == RECOVER:
 			# Observe the path at the recovery call. The service must supply
 			# a real handle. Its caller owns the offset and both seeks.
@@ -76,27 +80,43 @@ def check_media(b):
 			require(disk[sector] == vol.blocks[sector])
 
 
-def verify(sections, entries):
-	panel = ControlPanel(sections, entries)
+def exercise(sections, entries, panel, reinsert):
 	volume = media()
 	image, disk = fixture(volume)
 
-	def boot(stack):
+	def boot(stack, recover):
 		b = Recovery(sections, entries, bytearray(image), False)
-		b.connect(stack, panel, volume, dict(disk), False)
+		card = dict(disk)
+		if recover and reinsert:
+			# The recovery entry exists, but the job is absent from the
+			# first card. Do not supply a mount flag or open file in RAM.
+			root = bytearray(card[volume.root])
+			root[64] = 0xe5
+			card[volume.root] = bytes(root)
+		b.connect(stack, panel, volume, card, False)
 		b.start(0x55)
 		b.check()
-		require(b.opens == [(p, 1) for p in (PATH, *NAMES)])
+		expected = (PATH, *NAMES, JOB) if recover else (PATH, *NAMES)
+		require(b.opens == [(p, 1) for p in expected])
+		require(b.m.read(FILE+MOUNTED, 1))
 		return b
 
 	with ExitStack() as stack:
-		b = boot(stack)
+		b = boot(stack, True)
 		boards = [b]
 		m = b.m
-		require(m.read(PAGE, 1) == 21 and m.read(DIALOG, 1) == 2 and not m.read(FILE))
-		require(m.read(RECORD, 1) == b.eeprom[0x44c] == 0xa8 and not b.seeks)
-		press(boards, OK, 6)
-		require(b.answers == [JOB] and b.opens[-1] == (JOB, 1) and m.read(STATUS, 1) == 4)
+		require(m.read(RECORD, 1) == b.eeprom[0x44c] == 0xa8)
+		if reinsert:
+			require(m.read(PAGE, 1) == 21 and m.read(DIALOG, 1) == 2 and not m.read(FILE))
+			require(not b.seeks and b"file.open failed" in b.uart[0])
+			b.send(b"M22\n")
+			require(not m.read(VOLUMES+4) and not m.read(FILE+MOUNTED, 1))
+			b.disk.blocks[volume.root] = disk[volume.root]
+			b.send(b"M21\n")
+			require(m.read(FILE+MOUNTED, 1) and m.read(PAGE, 1) == 21)
+			press(boards, OK, 6)
+		require(b.answers == ([JOB] if reinsert else []) and b.opens[-1] == (JOB, 1))
+		require(m.read(STATUS, 1) == 4 and m.read(PAGE, 1) == 6)
 		require(b.seeks == [(SAVED_AT, 0, SAVED_AT, 0, 0), (RESTART, RESTART+len(MOVE), RESTART, 0, 1)])
 		progress(boards, 0, 0)
 		press(boards, TOGGLE, 5)
@@ -114,13 +134,19 @@ def verify(sections, entries):
 			foreground(boards, "acknowledged stop")
 			progress(boards, 6, 0, False)
 			require(not m.read(STATUS, 1) and m.read(RECORD, 1) == b.eeprom[0x44c] == 0xa9)
-			require(b.visits["q5_dispatch_command"] == 6)
+			require(b.visits["q5_dispatch_command"] == 6+2*reinsert)
 		check_media(b)
 		image, disk = b.eeprom, b.disk.blocks
 	with ExitStack() as stack:
-		b = boot(stack)
+		b = boot(stack, False)
 		m = b.m
 		require(m.read(RECORD, 1) == 0xa9 and m.read(PAGE, 1) == 1 and not b.seeks)
 		require(not m.read(FILE) and not m.read(LOCKS) and not m.read(FILE+ACTIVE, 1))
 		require(not b.visits["q5_dispatch_command"] and b.eeprom == image and b.disk.blocks == disk)
-	return dict(boots=2, seeks=2, commands=6)
+	return dict(boots=2, seeks=2, commands=6+2*reinsert)
+
+
+def verify(sections, entries):
+	panel = ControlPanel(sections, entries)
+	return {kind: exercise(sections, entries, panel, insert)
+		for kind, insert in (("ready", False), ("reinsert", True))}

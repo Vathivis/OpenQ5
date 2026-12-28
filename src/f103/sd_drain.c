@@ -14,7 +14,7 @@ static enum DrainStop drain(Q5Command *previous, int connected) {
 		q5_receive_commands();
 		previous = q5_peek_command();
 		if (previous) {
-			if (Q5_U8((uintptr_t)Q5_PRINT_STATE + 0x46e)) {
+			if (Q5_PRINT_STATE->recording) {
 				// 0x10990 (M29) or 0x10ac4 (other commands).
 				unsigned end = (previous->fields & 2) && previous->m == 29;
 				OpenQ5Record request = {Q5_PRINT_STATE, previous, end};

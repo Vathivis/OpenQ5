@@ -10,7 +10,7 @@ typedef struct {
 	uint32_t size;
 	volatile uint32_t position;
 	uint8_t reserved[8];
-	volatile uint8_t active, mounted;
+	volatile uint8_t active, mounted, recording;
 } Q5PrintState;
 
 // The marker precedes seven unaligned 32-bit values in the saved record.
@@ -26,6 +26,7 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(offsetof(Q5PrintState, size) == 0x45c, "F103 print size");
 _Static_assert(offsetof(Q5PrintState, active) == 0x46c, "F103 print state");
+_Static_assert(offsetof(Q5PrintState, recording) == 0x46e, "F103 command recording");
 _Static_assert(offsetof(Q5ResumeRecord, file_offset) == 0x24, "F103 saved offset");
 _Static_assert(offsetof(Q5ResumeRecord, output) == 0x48, "F103 saved output");
 

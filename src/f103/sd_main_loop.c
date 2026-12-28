@@ -123,7 +123,7 @@ static enum Boundary scan_pass(int connected) {
 		q5_poll_ui_event(Q5_UI_FROM_MAIN);
 		Q5Command *command = q5_peek_command();
 		if (command) {
-			if (Q5_U8((uintptr_t)Q5_PRINT_STATE + 0x46e)) {
+			if (Q5_PRINT_STATE->recording) {
 				// 0x10602 (M29) or 0x105fa (other commands).
 				unsigned end = (command->fields & 2) && command->m == 29;
 				OpenQ5Record request = {Q5_PRINT_STATE, command, end};

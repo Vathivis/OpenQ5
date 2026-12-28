@@ -59,7 +59,7 @@ static int bits(unsigned group, int mode, int length) {
 static void join(Segment *segment, int *count, int index, int mode) {
 	segment[index].mode = mode;
 	segment[index].length += segment[index + 1].length;
-	--*count;
+	Q5_I32(Q5_QR_SEGMENTS) = --*count;
 	for (int i = index + 1; i < *count; ++i)
 		segment[i] = segment[i + 1];
 }
@@ -144,6 +144,7 @@ static int encode(int at, const uint8_t *s, Segment part, unsigned group) {
 	int mode = part.mode, length = part.length;
 	at = append(at, 1u << mode, 4);
 	at = append(at, mode == KANJI ? length / 2 : length, count_bits(group, mode));
+	Q5_I32(Q5_QR_BITS) = at;
 	while (length && at >= 0) {
 		if (mode == NUMERIC) {
 			int n = length < 3 ? length : 3;
@@ -171,6 +172,7 @@ static int encode(int at, const uint8_t *s, Segment part, unsigned group) {
 			at = append(at, *s++, 8);
 			--length;
 		}
+		Q5_I32(Q5_QR_BITS) = at;
 	}
 	return at;
 }
@@ -178,28 +180,32 @@ static int encode(int at, const uint8_t *s, Segment part, unsigned group) {
 int q5_qr_payload(const uint8_t *text, int length, unsigned group) {
 	Segment segments[CAPACITY];
 	int count = 0;
+	// Publish each split and merge, then the header and every encoded group.
+	Q5_I32(Q5_QR_SEGMENTS) = 0;
 	for (int i = 0; i < length;) {
 		int mode = classify(text + i, length - i);
 		if (!count || segments[count - 1].mode != mode) {
 			if (count == CAPACITY)
 				return 0;
 			segments[count++] = (Segment){mode, 0};
+			Q5_I32(Q5_QR_SEGMENTS) = count;
 		}
 		int width = mode == KANJI ? 2 : 1;
 		segments[count - 1].length += width;
 		i += width;
 	}
-	if (!count)
+	if (!count) {
 		segments[count++] = (Segment){NUMERIC, 0};
+		Q5_I32(Q5_QR_SEGMENTS) = count;
+	}
 	combine_text(segments, &count, group);
 	combine_bytes(segments, &count, group);
-	Q5_I32(Q5_QR_SEGMENTS) = count;
+	Q5_I32(Q5_QR_BITS) = 0;
 	q5_clear_bytes((void *)Q5_QR_DATA, CAPACITY);
 	int at = 0;
 	for (int i = 0; i < count && at >= 0; ++i) {
 		at = encode(at, text, segments[i], group);
 		text += segments[i].length;
 	}
-	Q5_I32(Q5_QR_BITS) = at;
 	return at >= 0;
 }

@@ -1,11 +1,14 @@
 // OpenQ5 service implementation for the emulator. These are choices for
 // absent routines. They have no original function addresses.
 #include "card_job.h"
+#include "card_record.h"
 #include "display_print.h"
+#include "limits.h"
 #include "nv.h"
 #include "report.h"
 #include "sd_list.h"
 #include "sd_open.h"
+#include "sd_remove.h"
 
 #define REQUESTS Q5_U8(0x200027e8)
 #define STATUS Q5_U8(0x20009a24)
@@ -28,10 +31,14 @@ static int close_job(Q5PrintState *job) {
 	return !job->file.volume || !q5_file_close(&job->file);
 }
 
-int openq5_select_job(Q5PrintState *job, const char *path) {
-	if (job->active || STATUS == PAUSED || !path || !*path)
+static int release_idle_file(Q5PrintState *job) {
+	if (job->active || job->recording || STATUS == PAUSED || STATUS == RECOVERED)
 		return 0;
-	if (job->file.volume && q5_file_close(&job->file))
+	return !job->file.volume || !q5_file_close(&job->file);
+}
+
+int openq5_select_job(Q5PrintState *job, const char *path) {
+	if (!path || !*path || !release_idle_file(job))
 		return 0;
 	job->position = job->size = 0;
 	if (q5_file_open(&job->file, path, Q5_FILE_READ))
@@ -46,6 +53,9 @@ int openq5_select_job(Q5PrintState *job, const char *path) {
 }
 
 int openq5_start_job(Q5PrintState *job) {
+	// M24 and Resume post the same bit. A refused attempt must consume
+	// the request too, even if a failed reopen left no file handle.
+	REQUESTS &= ~RESUME;
 	if (!job->file.volume || !(job->file.flags & Q5_FILE_READ))
 		return 0;
 	if (!job->active && STATUS != PAUSED && STATUS != RECOVERED) {
@@ -53,9 +63,6 @@ int openq5_start_job(Q5PrintState *job) {
 		// cursor only for a fresh job, never on a pause or an idle poll.
 		Q5_U32((uintptr_t)job + 0x940) = (uintptr_t)job + 0x8f0;
 	}
-	// M24 on a paused job sets the same bit as the Resume button.
-	// Consume it here so the next poll cannot apply the request twice.
-	REQUESTS &= ~RESUME;
 	STATUS = RUNNING;
 	job->active = 1;
 	return 1;
@@ -91,10 +98,26 @@ int openq5_job_poll(Q5PrintState *job) {
 	return 1;
 }
 
-static int mount(Q5PrintState *job) {
+int openq5_mount_card(Q5PrintState *job) {
 	Q5FatDirectory dir;
 	job->mounted = openq5_register_card(job) && !q5_directory_open(&dir, "1:");
 	return job->mounted;
+}
+
+int openq5_release_card(Q5PrintState *job) {
+	if (job->recording || !close_job(job) || q5_volume_register(1, 0))
+		return 0;
+	job->mounted = 0;
+	return 1;
+}
+
+int openq5_abort_print(Q5PrintState *job) {
+	// OpenQ5 policy for the missing active-file hook. A file close alone
+	// leaves the targets and PWM requests in place through the motor stop.
+	// Clear them before any storage I/O. Preserve the recovery evidence.
+	q5_clear_heater_targets();
+	REQUESTS &= ~(PAUSE | RESUME | STOP);
+	return close_job(job);
 }
 
 static int list_files(const char *folder) {
@@ -141,6 +164,7 @@ static int run_named(Q5PrintState *job, const char *name) {
 
 int openq5_card_command(const OpenQ5CardCommand *request) {
 	Q5PrintState *job = request->print_state;
+	char path[100];
 	if (job != Q5_PRINT_STATE || request->mode)
 		return 0;
 	// Return 1 when the service handled the request, even on an ordinary
@@ -151,19 +175,17 @@ int openq5_card_command(const OpenQ5CardCommand *request) {
 		ok = list_files(request->path);
 		break;
 	case 21:
-		ok = mount(job);
+		ok = openq5_mount_card(job);
 		break;
 	case 22:
-		ok = close_job(job) && !q5_volume_register(1, 0);
-		if (ok)
-			job->mounted = 0;
+		ok = openq5_release_card(job);
 		break;
 	case 23:
 		ok = openq5_select_job(job, request->path);
 		if (ok) {
 			q5_label_uint_line(" Size:", job->size);
 			q5_output("File selected");
-		} else if (job->file.volume) {
+		} else if (job->file.volume || job->active || STATUS == PAUSED || STATUS == RECOVERED) {
 			// The mapped continuation copies CARD_NAME unconditionally.
 			// Keep the current retry path when we refuse a new selection.
 			q5_string_copy(CARD_NAME, SELECTED);
@@ -171,6 +193,9 @@ int openq5_card_command(const OpenQ5CardCommand *request) {
 		break;
 	case 24:
 		ok = openq5_start_job(job);
+		// The caller uses the ready byte to enter the print screen.
+		if (!ok)
+			job->mounted = 0;
 		break;
 	case 25:
 		// The mapped M25 caller sets the pause flag for a running job.
@@ -184,6 +209,12 @@ int openq5_card_command(const OpenQ5CardCommand *request) {
 			q5_output("Not SD printing");
 		}
 		return 1;
+	case 28:
+	case 30:
+		ok = card_path(path, request->path) && release_idle_file(job);
+		if (ok)
+			ok = request->command == 28 ? openq5_begin_record(job, path) : !q5_fat_unlink(path);
+		break;
 	case 32:
 		ok = run_named(job, request->path);
 		break;

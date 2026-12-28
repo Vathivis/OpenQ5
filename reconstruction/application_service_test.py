@@ -7,11 +7,15 @@ from elftools.elf.elffile import ELFFile
 
 import build
 import card_job_test
+import fatal_service_test
 import grid_service_test as grid
 import profile_provider_test as profile
 import recovery_service_test
+import record_service_test
+import sd_provider_missing
 import sd_provider_paths
 import sd_provider_paused
+import sd_provider_retry
 import thermal_board_axes as axes
 import thermal_board_config as thermal
 import thermal_board_endstops as stops
@@ -83,7 +87,12 @@ def exercise(sections, entries, directory):
 	recovery = recovery_service_test.verify(sections, entries)
 	paths = sd_provider_paths.exercise(sections, entries)
 	paused = sd_provider_paused.run(sections, entries)
-	return dict(fields=fields, layouts=layouts, requests=control, recovery=recovery, paths=paths, paused=paused)
+	retry = sd_provider_retry.run(sections, entries)
+	missing = sd_provider_missing.check(sections, entries)
+	record = record_service_test.verify(sections, entries)
+	fatal = fatal_service_test.verify(sections, entries)
+	return dict(fields=fields, layouts=layouts, requests=control, recovery=recovery, paths=paths,
+		paused=paused, retry=retry, missing=missing, record=record, fatal=fatal)
 
 
 def verify(sections, entries, directory=None):

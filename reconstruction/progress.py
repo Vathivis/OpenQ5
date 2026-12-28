@@ -12,22 +12,22 @@ END = "<!-- /openq5:progress -->"
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
 	"q5_config_init": "The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.",
-	"q5_printer_setup": "The OpenQ5 build registers a card. The original setup service is missing.",
-	"q5_main_loop": "OpenQ5 polls the print controls in C. The original poll and recording services are missing.",
-	"q5_drain_commands": "Two recording services are missing. Tests resume with supplied file states.",
-	"q5_dispatch_m": "OpenQ5 implements eight SD requests in C. The comparison supplies replies for all ten original requests.",
-	"q5_fatal_stop": "The active print path requires a supplied reply before the lift and motor stop.",
+	"q5_printer_setup": "Startup, M21 and action 1017 share a destination. OpenQ5 mounts a card. The original service is missing.",
+	"q5_main_loop": "OpenQ5 polls and records in C. The original control policy, stored format and close behavior are missing.",
+	"q5_drain_commands": "The two recording calls match the main loop. The original effects and a normal caller are unknown.",
+	"q5_dispatch_m": "OpenQ5 implements ten SD requests. Tests of the original callers require supplied replies.",
+	"q5_fatal_stop": "OpenQ5 clears heater targets before closing an active file. Original service effects are unknown.",
 	"q5_qr_encode": "Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.",
 	"q5_startup_constructors": "The wrapper returns the original record pointer. Tests supply the third constructor effects before serial setup.",
-	"q5_ui_action": "All three poll sites supply their inherited edit values. Actions 1016 and 1017 still require external replies.",
-	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O." +
-		(" Unknown modes retain two stack bytes in stock and are rejected in C." if name.endswith("_mode") else "")
+	"q5_ui_action": "Actions 1016 and 1017 share targets with M22 and M21. The original release and mount effects are unknown.",
+	**{"q5_" + name: ("C rejects pin 89 before a stock clock write. Unknown modes reuse two stack bytes in stock."
+		if name.endswith("_mode") else "C rejects pin 89. The original low-address bus response is unknown.")
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
-	"q5_receive_commands": "A failed reopen or second short read needs a supplied retry or cancellation response.",
+	"q5_receive_commands": "A failed reopen or second short read calls the same missing poll as the main loop. OpenQ5 handles queued actions.",
 	"q5_browser_event": "An alternate C scanner supports both directions and short pages. The original scanner is missing.",
 	"q5_browser_page": "The alternate C scanner reads FAT directories. The original filter and scan body are missing.",
 	"q5_dialog_event": "A C provider opens and starts a selected job. The comparison still supplies selection and recovery replies.",
-	"q5_read_temperature": "Six sensor types reference missing tables. The comparison stops before the address-zero load.",
+	"q5_read_temperature": "Six types reference absent tables. Conditional loads are tested in isolation. C stops before the first read.",
 }
 
 

@@ -7,6 +7,9 @@
 // Replacement policy for the missing services. All storage operations use
 // the reconstructed FAT implementation. Only test links use these functions.
 int openq5_register_card(Q5PrintState *job);
+int openq5_mount_card(Q5PrintState *job);
+int openq5_release_card(Q5PrintState *job);
+int openq5_abort_print(Q5PrintState *job);
 int openq5_select_job(Q5PrintState *job, const char *path);
 int openq5_start_job(Q5PrintState *job);
 int openq5_job_poll(Q5PrintState *job);

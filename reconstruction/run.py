@@ -54,6 +54,13 @@ import thermal_board_endstops
 import thermal_board_motors
 import thermal_board_serial
 import thermal_board_power
+import thermal_partial_audit
+import thermal_sensor_gaps
+import thermal_pin_gaps
+import thermal_mode_gaps
+import thermal_pin_commands
+import thermal_pin_tools
+import sd_partial_test_inputs
 import display_poll_callers
 import sd_command_service
 import sd_record_service
@@ -69,6 +76,10 @@ import display_identifier_span_linked
 import display_resource_index_linked
 import display_font_profiles_linked
 import display_label_roles_linked
+import display_format_inputs_linked
+import display_qr_writes_linked
+import display_card_requests_linked
+import display_job_requests_linked
 import board_devices
 import display_reset_board
 import sd_card_diagnostic
@@ -388,6 +399,7 @@ def main():
 	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
 	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
 	parser.add_argument("--pid-cycles", action="store_true", help="Compare continuous timer interrupts during PID tuning")
+	parser.add_argument("--partial-limits", action="store_true", help="Check panel stores and isolated GPIO and curve responses")
 	args = parser.parse_args()
 	if args.jobs < 1:
 		parser.error("--jobs must be positive")
@@ -395,7 +407,7 @@ def main():
 	if not independent and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only or --self-test")
 	if independent and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves
-			or args.arithmetic_limits or args.settings_reports or args.pid_cycles):
+			or args.arithmetic_limits or args.settings_reports or args.pid_cycles or args.partial_limits):
 		parser.error("Updating the tracker or running additional stock comparisons requires Q5.zip")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
@@ -415,6 +427,8 @@ def main():
 		for suite in (display_flash_linked, display_network_linked, display_qr_field_linked,
 				display_qr_limits_linked, display_identifier_span_linked,
 				display_resource_index_linked, display_font_profiles_linked, display_label_roles_linked,
+				display_format_inputs_linked, display_qr_writes_linked, display_card_requests_linked,
+				display_job_requests_linked,
 				sd_independent, sd_independent_resume, sd_browser_media):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		print("PASS", provider_test.verify(archive, owners), "commands with a linked C service fixture", flush=True)
@@ -431,6 +445,17 @@ def main():
 		return
 	raw = stock(args.directory, source[0])
 	index = atlas.analyze(raw, "F103")
+	caller_count = thermal_partial_audit.verify_index(index, raw)
+	print("PASS", caller_count, "temperature and GPIO call sites", flush=True)
+	if args.partial_limits:
+		# These cases include conditional observations and intentional
+		# differences. Keep their counters out of the verified totals.
+		for suite in (thermal_sensor_gaps, thermal_mode_gaps):
+			suite.verify_extended(Comparison(raw, index, sections, entries, imports))
+		extended = Comparison(raw, index, sections, entries, imports)
+		display_qr_writes_linked.verify(extended, full=True)
+		require(display_qr_writes_linked.self_test(sections, entries, full=True) == extended.counts.total())
+		print("PASS", extended.counts.total(), "panel calls with complete store traces", flush=True)
 	pair = Comparison(raw, index, sections, entries, imports)
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
 	print("PASS", provider_test.verify(archive, owners, raw, pair.offsets), "commands with a linked C service fixture", flush=True)
@@ -571,7 +596,10 @@ def main():
 			display_panel_linked, display_menu_paths_test, display_resources_linked,
 			display_flash_linked, display_network_linked, display_qr_field_linked, display_qr_limits_linked,
 			display_qr_order_test, display_identifier_span_linked, display_resource_index_linked,
-			display_font_profiles_linked, display_label_roles_linked)
+			display_font_profiles_linked, display_label_roles_linked, display_format_inputs_linked,
+			display_qr_writes_linked, display_card_requests_linked, display_job_requests_linked,
+			sd_partial_test_inputs, thermal_sensor_gaps, thermal_pin_gaps,
+			thermal_mode_gaps, thermal_pin_commands, thermal_pin_tools)
 	for name, counts, hits in direct_matrix.collect(suites, raw, index, sections, entries, imports, args.jobs):
 		pair.counts.update(counts)
 		pair.original.boundary_hits.update(hits)
@@ -592,7 +620,7 @@ def main():
 		pin_requests=pin_checks, settings_catalog=keys, application_data=roles, settings_reader=reader,
 		browser_requests=browser, browser_jobs=browser_jobs,
 		serial_capture=capture, serial_paths=paths,
-		application_services=services,
+		application_services=services, thermal_call_sites=caller_count, partial_limits=args.partial_limits,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
