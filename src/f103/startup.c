@@ -1,5 +1,7 @@
 #include "startup.h"
+#include "boundaries.h"
 #include "state.h"
+#include "transfer_serial.h"
 
 // 0x2a694. Only the timer number and peripheral pointer are initialized.
 // Channel configuration, counters and padding survive the constructor.
@@ -47,9 +49,10 @@ void q5_run_constructors(const uint32_t *begin, const uint32_t *end) {
 }
 
 // 0x72f90, partial. Only the first two constructor calls are available in
-// order. The third leaves the mapped application. Serial setup is tested
-// independently with its own inputs.
+// order. Serial setup follows an unresolved third constructor.
 void q5_startup_constructors(void) {
 	q5_init_timer_objects();
 	q5_init_motion_objects();
+	if (openq5_resume(OPENQ5_CONSTRUCTOR, 0))
+		q5_serial_init();
 }

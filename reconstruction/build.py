@@ -42,7 +42,7 @@ def compile_sources():
 			if src.name == "aeabi.c" and name == "__aeabi_fcmpgt":
 				continue
 			# The test reset adapter and vector table are not stock functions.
-			if src.name == "vectors.c" and name in ("openq5_entry", "openq5_vectors"):
+			if src.name == "vectors.c" and name in ("openq5_entry", "openq5_vectors", "openq5_resume"):
 				continue
 			if name in owners:
 				raise ValueError(f"Duplicate definition of {name}")

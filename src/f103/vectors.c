@@ -1,3 +1,4 @@
+#include "boundaries.h"
 #include "default_irq.h"
 #include "interrupts.h"
 #include "platform.h"
@@ -11,6 +12,14 @@
 _Noreturn void openq5_entry(void);
 _Noreturn void openq5_entry(void) {
 	q5_reset_handler(0);
+}
+
+// Keep the isolated comparisons at the first missing call. Only the
+// connected emulator fixture supplies a response and requests continuation.
+int openq5_resume(OpenQ5Boundary site, void *state) {
+	(void)site;
+	(void)state;
+	return 0;
 }
 
 // Test link only. The handler addresses belong to the independently linked

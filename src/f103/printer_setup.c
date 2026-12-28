@@ -1,4 +1,5 @@
 #include "services.h"
+#include "boundaries.h"
 #include "command_support.h"
 #include "config.h"
 #include "gpio.h"
@@ -7,6 +8,7 @@
 #include "numeric_arithmetic.h"
 #include "position.h"
 #include "report.h"
+#include "sd_print_state.h"
 #include "single.h"
 #include "single_runtime.h"
 #include "state.h"
@@ -126,7 +128,9 @@ static void startup_home(void) {
 	q5_set_autolevel(restore);
 }
 
-// 0x16488. Stop at the print state service outside the mapped application.
+static void printer_setup_continue(void);
+
+// 0x16488. The print state service is outside the mapped application.
 void q5_printer_setup(void) {
 	BOOT_FLAGS |= 0x40;
 	configure_outputs();
@@ -148,10 +152,11 @@ void q5_printer_setup(void) {
 		q5_report_position("Printer::setup ");
 	}
 	q5_select_extruder(0);
+	if (openq5_resume(OPENQ5_PRINT_SETUP, Q5_PRINT_STATE))
+		printer_setup_continue();
 }
 
-// 0x16ad8. The caller state immediately after that service is an independent
-// test input. This block does not run as part of the partial setup routine.
+// 0x16ad8. The caller state after the service is an independent test input.
 __attribute__((used)) static void printer_setup_continue(void) {
 	q5_init_timers();
 	q5_pin_mode(47, 1);

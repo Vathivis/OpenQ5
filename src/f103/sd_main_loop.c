@@ -1,4 +1,5 @@
 #include "sd_main_loop.h"
+#include "boundaries.h"
 #include "command.h"
 #include "display_menu.h"
 #include "display_navigation.h"
@@ -43,7 +44,7 @@ static void display_status(void) {
 }
 
 // 0x10354. The first call beyond the application at 0x10478 is unconditional.
-void q5_main_loop(void) {
+static void before_scan(void) {
 	q5_watchdog_reload();
 	display_status();
 	q5_poll_print_inputs();
@@ -102,7 +103,7 @@ enum Boundary { SCAN, RECORD, END_FILE };
 static enum Boundary next_pass(void) {
 	q5_idle_service();
 	q5_transfer_poll();
-	q5_main_loop();
+	before_scan();
 	return SCAN;
 }
 
@@ -136,4 +137,13 @@ __attribute__((used)) static enum Boundary loop_after_record(Q5Command *command)
 	q5_echo_command(command);
 	q5_finish_command(command);
 	return next_pass();
+}
+
+void q5_main_loop(void) {
+	before_scan();
+	while (openq5_resume(OPENQ5_PRINT_POLL, Q5_PRINT_STATE)) {
+		// Recording requests still stop here, even in a connected test.
+		if (loop_after_scan() != SCAN)
+			return;
+	}
 }
