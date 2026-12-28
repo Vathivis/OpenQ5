@@ -36,6 +36,9 @@ PANEL = ("gui_init", "screen_image", "menu_01")
 
 
 class Board:
+	devices = (*PANEL, "spi_read", "nv_read", "nv_write")
+	limits = dict(count=6500000)
+
 	def __init__(self, sections, entries, image, delta, raw=None):
 		self.delta = delta
 		self.original = raw is not None
@@ -63,12 +66,14 @@ class Board:
 		self.at(entries["q5_tick_count"], self.wait_clock)
 		self.timer_pending = False
 		self.restarting = False
-		devices = (*PANEL, "spi_read", "nv_read", "nv_write")
-		for name in devices:
+		for name in self.devices:
 			self.at(entries["q5_"+name], self.device, name)
 		if not self.original:
-			self.code = {pc: key for key, pc in entries.items() if key[3:] not in devices}
-			self.u.hook_add(uc.UC_HOOK_BLOCK, self.visit, None, build.CODE, build.IMPORTS-1)
+			self.code = {pc: key for key, pc in entries.items() if key[3:] not in self.devices}
+			self.trace_entries()
+
+	def trace_entries(self):
+		self.u.hook_add(uc.UC_HOOK_BLOCK, self.visit, None, build.CODE, build.IMPORTS-1)
 
 	def visit(self, u, pc, size, data):
 		if name := self.code.get(pc):
@@ -87,12 +92,20 @@ class Board:
 		self.card.select()
 		self.card.wide()
 		self.card.feed(self.m)
-		self.m.feed(SPI_STATUS, [2, 1])
-		self.m.feed(SPI_DATA, [0x5a])
+		self.start_spi()
 		self.m.write(USART3, 0x80)
 		self.m.write(USART1, 0x80)
 		self.m.write(0x40010808, 0x14)  # PA2 and PA4 high
 		self.m.write(0x40021004, 0x1d040a)  # PLL selected and ready
+
+	def start_spi(self):
+		self.m.feed(SPI_STATUS, [2, 1])
+		self.m.feed(SPI_DATA, [0x5a])
+
+	def ready_spi(self):
+		for port in (SPI_STATUS, SPI_DATA):
+			require(not self.m.inputs.pop(port))
+		self.m.write(SPI_STATUS, 3)
 
 	def wait_clock(self, u, pc, size, data):
 		# The wireless module polls the clock until 500 ms have elapsed.
@@ -141,9 +154,7 @@ class Board:
 		require(stage == min(len(self.stages)+1, PRINT_POLL), "Service order", self.stages, stage)
 		require(state == (0 if stage == CONSTRUCTOR else FILE), "Service argument", stage, hex(state))
 		if stage == CONFIG_FILE:
-			for port in (SPI_STATUS, SPI_DATA):
-				require(not self.m.inputs.pop(port))
-			self.m.write(SPI_STATUS, 3)
+			self.ready_spi()
 			# One explicit configuration input selects the Q5 motion path.
 			if self.delta:
 				self.m.write(0x2000a44c, 3, 1)
@@ -168,7 +179,7 @@ class Board:
 	def run_to_poll(self, start):
 		self.paused = False
 		try:
-			self.u.emu_start(start, 0, count=6500000)
+			self.u.emu_start(start, 0, **self.limits)
 			while self.timer_pending:
 				require(self.clock_reads <= 2)
 				self.timer_pending = False
@@ -176,7 +187,7 @@ class Board:
 					self.interrupt("systick_irq")
 				self.clock_reads += 1
 				self.restarting = True
-				self.u.emu_start(self.entries["q5_tick_count"] | 1, 0, count=6500000)
+				self.u.emu_start(self.entries["q5_tick_count"] | 1, 0, **self.limits)
 		except uc.UcError as error:
 			raise AssertionError("Board stopped", hex(self.u.reg_read(arm.UC_ARM_REG_PC)), self.stages) from error
 		require(self.paused and not any(self.m.inputs.values()), "Missing poll or peripheral reads",

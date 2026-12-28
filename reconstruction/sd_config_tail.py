@@ -20,6 +20,9 @@ FRAME = SP - 0x460
 LINE = FRAME + 0x18
 CONFIG = UI + 0x21c
 VALUE = FILE + 0x228
+# The normal print volume starts at FILE+0x228. The configuration frame
+# uses that area for a value and two path pointers, so mount it separately.
+CONFIG_VOLUME = SRAM + 0x3800
 ADDRESS = UI + 0x174
 CHANGED = 0x2000ce60
 SAVED = (4, 5, 6, 7, 8, 10, 11)
@@ -240,7 +243,7 @@ def finish_media(pair, view):
 	card.counts = Counter()
 	old, new = SRAM+0x8000, SRAM+0x8080
 	for clusters, kind, existing in product((1024, 7000, 70000), (1, 2), ("absent", "replace", "locked")):
-		session = Session(card, kind, clusters, 1, 0)
+		session = Session(card, kind, clusters, 1, 0, volume=CONFIG_VOLUME)
 		destination = b"1:/Q5.OLD"
 		if existing != "absent":
 			require(session.call(opened, destination, mode=7, file=SECOND) == 0)

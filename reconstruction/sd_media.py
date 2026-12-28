@@ -72,10 +72,10 @@ class Disk:
 
 
 class Session:
-	def __init__(self, pair, kind, clusters, size, partition):
+	def __init__(self, pair, kind, clusters, size, partition, *, volume=VOLUME):
 		pair.reset()
 		nvic(pair)
-		require(pair.call("volume_register", 1, VOLUME, results=1) == 0)
+		require(pair.call("volume_register", 1, volume, results=1) == 0)
 		fat, blocks = boot_volume(clusters, size=size, partition=partition)
 		*metadata, sector = sorted(blocks)
 		card = Card(kind)
@@ -87,7 +87,7 @@ class Session:
 		require(command_list(pair.original.events) == card.commands)
 		self.pair = pair
 		self.first = partition+(32 if fat == 3 else 1)
-		self.width = pair.original.read(VOLUME+28)
+		self.width = pair.original.read(volume+28)
 		self.data = sector-(size if fat == 3 else 0)
 		table = bytearray(512)
 		for index in range(4 if fat == 3 else 3):

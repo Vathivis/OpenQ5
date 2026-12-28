@@ -14,6 +14,13 @@ import atlas
 import arm_runtime
 import boot_check
 import board_link
+import sd_profile
+import sd_independent
+import sd_independent_resume
+import display_flash_linked
+import display_network_linked
+import thermal_digital_fault_test
+import thermal_pid_restart_test
 import sd_uart_send
 import sd_send_fault
 import display_resources_linked
@@ -287,12 +294,13 @@ def main():
 	parser.add_argument("--sensor-curves", action="store_true", help="Check every ADC sample and 16-bit raw word on each available curve")
 	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
 	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
+	parser.add_argument("--pid-cycles", action="store_true", help="Compare continuous timer interrupts during PID tuning")
 	args = parser.parse_args()
 	independent = args.build_only or args.self_test
 	if not independent and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only or --self-test")
 	if independent and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves
-			or args.arithmetic_limits or args.settings_reports):
+			or args.arithmetic_limits or args.settings_reports or args.pid_cycles):
 		parser.error("Updating the tracker or running additional stock comparisons requires Q5.zip")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
@@ -306,6 +314,8 @@ def main():
 		print("PASS", boot_check.verify(sections, entries), "independent reset cases", flush=True)
 		print("PASS", display_panel_linked.self_test(sections, entries), "independent panel calls", flush=True)
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
+		for suite in (display_flash_linked, display_network_linked, sd_independent, sd_independent_resume):
+			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		board = board_link.verify(sections, entries)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -320,6 +330,8 @@ def main():
 		len(board["visits"]), "C entries", flush=True)
 	parts = sd_config_tail.verify(Comparison(raw, index, sections, entries, imports), index)
 	print("PASS", parts, "settings fragment comparisons,", len(index["fragment_blocks"]), "blocks", flush=True)
+	profile = sd_profile.verify(Comparison(raw, index, sections, entries, imports), args.directory)
+	print("PASS", profile, "settings comparisons from FAT12, FAT16 and FAT32", flush=True)
 	check_comparator(pair)
 	display_bus.check_comparator(pair)
 	thermal_sensor_test.check_absent(pair)
@@ -328,6 +340,10 @@ def main():
 	print("PASS missing pin descriptor boundaries", flush=True)
 	default_irq_test.verify(pair, index["vectors"])
 	print("PASS", len(default_irq_test.SLOTS), "default IRQ entries", flush=True)
+	if args.pid_cycles:
+		extra = Comparison(raw, index, sections, entries, imports)
+		thermal_pid_restart_test.verify_extended(extra)
+		print("PASS", extra.counts.total(), "continuous PID checks", flush=True)
 	if args.settings_reports:
 		extra = Comparison(raw, index, sections, entries, imports)
 		thermal_settings_report_test.verify_extended(extra)
@@ -378,12 +394,12 @@ def main():
 			thermal_linked_waits_test, thermal_curve_range_test, thermal_curve_control_test, thermal_full_queue_test,
 			thermal_linked_faults_test, thermal_startup_channels_test, thermal_startup_defaults_test,
 			thermal_startup_motion_test, thermal_startup_waits_test,
-			thermal_missing_sensor_test,
+			thermal_missing_sensor_test, thermal_digital_fault_test, thermal_pid_restart_test,
 			sd_home_axes, sd_home_xyz, sd_home_cartesian, sd_startup_link, sd_resume_link, sd_startup_resume,
 			sd_receiver_retry, sd_browser_link, sd_print_link, sd_drain, extra_entries_test,
 			sd_job_close, sd_cold_resume, sd_restart_fault,
 			sd_cold_fault, sd_uart_upload, sd_upload_fault,
-			sd_uart_send, sd_send_fault,
+			sd_uart_send, sd_send_fault, sd_independent, sd_independent_resume,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -414,7 +430,8 @@ def main():
 			display_preset_test, display_filament_dialog_test, display_points_test, display_height_test,
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
 			display_action_sources_test, display_request_blocks_test, display_overlay_test, display_setup_test,
-			display_panel_linked, display_menu_paths_test, display_resources_linked):
+			display_panel_linked, display_menu_paths_test, display_resources_linked,
+			display_flash_linked, display_network_linked):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
@@ -424,6 +441,7 @@ def main():
 	progress.sync(progress.render([index, other], owners, pair.counts, flows, board), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
+		profile_fragments=profile, pid_cycles=args.pid_cycles,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
