@@ -157,7 +157,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 	# Run the survey and motion fixture first, while the initial mode is active.
 	tests += ["G33 L0", "G33 R0", "G33 L0", "G28", "G32 S2", "M500", "M501",
 		"M206 T0 P105 S16", "M206 T1 P893 S20", "M206 T2 P125 S0", "M206 T3 P808 X18",
-		"M501", "G28", "G90", "G1 X12 Y-7 Z20 F4500", "G1 X0 Y0 Z20", "M114", "M502"]
+		"M501", "G28", "G90", "G1 X12 Y-7 Z20 F4500", "G1 X0 Y0 Z20", "M114", "G30", "M502"]
 	total = contacts = queued = 0
 	in_fixture = True
 	for command in tests:
@@ -183,6 +183,8 @@ def drive(raw, sections, entries, imports, offsets, single):
 			require(b.read(E+0x546, "25i") == (0,)*25, "Mesh not reset")
 		if command == "G32 S2":
 			require(len(b.contacts) == 3, "Missing plane measurements")
+		if command == "G30":
+			require(len(b.contacts) == 1, "G30 must request one measurement")
 		if command == "G1 X12 Y-7 Z20 F4500":
 			require(b.queue and all(unpack_from("<I", move, 0x180)[0] > 0 for move in b.queue),
 				"No acceleration after reload")
@@ -192,6 +194,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 	require(total > 0 and queued > 0 and all(b.linked["q5_" + name] for name in (
 		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"update_kinematics", "select_extruder", "report_position", "factory_reset",
+		"dispatch_g", "survey_entry", "survey", "probe_measure", "probe_result",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_queue", "plan_ramps",
 		"linear_move", "set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), b.linked)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

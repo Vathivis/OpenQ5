@@ -180,6 +180,7 @@ import printer_setup_test
 import probe_result_test
 import probe_test
 import survey_test
+import dispatch_g_test
 import default_irq_test
 import timers
 
@@ -275,7 +276,7 @@ def main():
 			thermal_planner_test, thermal_cartesian_test, printer_setup_test, probe_result_test, probe_test, survey_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
-			format_float, format_fields, command_input, receiver, dispatch, transfer_helpers,
+			format_float, format_fields, command_input, receiver, dispatch, dispatch_g_test, transfer_helpers,
 			transfer_buffer, transfer_status, transfer_serial,
 			transfer_packet, transfer_update, transfer_startup, transfer_receive, transfer_upload,
 			transfer_poll,

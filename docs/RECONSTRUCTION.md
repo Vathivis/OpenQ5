@@ -360,4 +360,15 @@ The [survey tests](../reconstruction/survey_test.py) check all 46 possible failu
 
 The [Cartesian queue](../src/f103/cartesian_queue.c) uses the recovered single-precision multiplication for ramp calculations. The [tests](../reconstruction/thermal_cartesian_test.py) include 20 short moves with simulated TIM2 interrupts. For an inconsistent geometry setting the original reads a fifth distance from stack memory. The comparison supplies those bytes explicitly. This case does not establish a default value on a printer.
 
-Separate checks cover the configuration report, leveling point selection, height controls, diagnostic screens and temperature targets. The two unsigned conversion tails use the intermediate registers of their callers. They have direct tests and are excluded from general command redirection.
+Separate checks cover the configuration report, leveling point selection, height controls, diagnostic screens and touch calibration targets. The two unsigned conversion tails use the intermediate registers of their callers. They have direct tests and are excluded from general command redirection.
+
+## G command dispatch
+
+The [G dispatcher](../src/f103/dispatch_g.c) selects 25 commands. The [direct tests](../reconstruction/dispatch_g_test.py) check the command arguments, output bytes, settings writes, order of service calls and final RAM. They supply motion, heating and measurement services. The command replay also runs the linked survey and probe code.
+
+- G0 and G1 save the print position before checking the saved Z height. A skipped move leaves the command time unchanged.
+- G4 uses seconds when both S and P are present. It still services the printer once at zero duration.
+- G28 with E alone resets the extruder position. It does not home the three axes.
+- G29 uses a three-point average. Failure at a point can leave leveling disabled. G30 requests one measurement. The low two bits of P control the start and end sequences.
+- G100 checks each axis separately. Valid changes can reach EEPROM even when another axis exceeds 10 mm.
+- G134 compares tools over three passes. The original uses arrays of six elements. The C implementation accepts the six available slots and returns early for a larger count or a reference outside that storage. The tests cover valid storage indices. No behavior is inferred for an out-of-bounds access in the original.
