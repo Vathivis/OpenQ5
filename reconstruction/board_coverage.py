@@ -2,6 +2,8 @@
 from collections import Counter
 
 import board_link
+import constructor_state
+import thermal_resume_targets
 import display_feed_board
 import display_filament_board
 import display_identifier_board
@@ -27,6 +29,7 @@ import sd_board_contract
 import sd_board_data_error
 import sd_board_devices
 import sd_board_empty
+import sd_board_filter
 import sd_board_job
 import sd_board_multi
 import sd_board_paths
@@ -41,11 +44,15 @@ import sd_board_resume
 import sd_board_retry
 import sd_board_retry_queue
 import sd_board_root
+import sd_board_root_retry
+import sd_board_scan_fault
 import sd_board_select
 import sd_board_short_write
+import sd_board_short_folder
 import sd_board_size
 import sd_board_stale
 import sd_board_stop_retry
+import sd_board_stop_result
 import sd_board_swap
 import sd_board_touch
 from machine import require
@@ -59,7 +66,8 @@ CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices, sd_boar
 	sd_board_paths, sd_board_reverse, sd_board_multi, sd_board_stop_error, sd_board_data_error, sd_board_job,
 	sd_board_restore, sd_board_capture, sd_board_capture_drain, sd_board_capture_paths,
 	sd_board_capture_replay, sd_board_capture_reselect, sd_board_retry_queue,
-	sd_board_close_fault, sd_board_short_write)
+	sd_board_close_fault, sd_board_short_write, sd_board_filter, sd_board_short_folder,
+	sd_board_root_retry, sd_board_scan_fault, sd_board_stop_result, constructor_state, thermal_resume_targets)
 
 
 def measure(suite, sections, entries, raw, offsets):
@@ -75,10 +83,11 @@ def measure(suite, sections, entries, raw, offsets):
 	finally:
 		board_link.RESET_COUNTS.reset(token)
 	counters = log["runs"]
-	require(counters and len(counters) == result["resets"], suite.__name__, len(counters), result)
+	starts = result["resets"] if "resets" in result else result["boots"]
+	require(counters and len(counters) == starts, suite.__name__, len(counters), result)
 	visits, interrupts = Counter(), Counter()
 	for called, handled in counters:
 		visits.update(called)
 		interrupts.update(handled)
-	return dict(starts=len(counters), commands=result.get("commands", result.get("serial")),
+	return dict(starts=len(counters), commands=result.get("commands", result.get("serial", log["commands"])),
 		visits=visits, interrupts=interrupts, checks=result)

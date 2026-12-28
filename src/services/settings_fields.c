@@ -7,7 +7,7 @@
 #include "numeric_input.h"
 #include "state.h"
 
-enum Format { BYTE, SIGNED_BYTE, WORD, FLOAT };
+enum Format { BYTE, SIGNED_BYTE, WORD, FLOAT, POINT, COLOR };
 
 typedef struct {
 	const char *key;
@@ -136,6 +136,30 @@ static const Setting settings[] = {
 	{"STEPPER_HIGH_DELAY", 0x310, WORD},
 };
 
+// Mapped drawing, menu and command consumers establish these RAM roles.
+// The mapping from a file key to each role is an OpenQ5 policy.
+static const Setting display[] = {
+	{"cfg_language_type", 0x085, BYTE},
+	{"cfg_leveling_mode", 0x0c1, BYTE},
+	{"cfg_point_number", 0x0c2, BYTE},
+	{"cfg_point1", 0x0c4, POINT},
+	{"cfg_point2", 0x0cc, POINT},
+	{"cfg_point3", 0x0d4, POINT},
+	{"cfg_point4", 0x0dc, POINT},
+	{"cfg_point5", 0x0e4, POINT},
+	{"setmenu_func1_display", 0x09b, BYTE},
+	{"moreitem_pic_cnt", 0x09a, BYTE},
+	{"morefunc_cnt", 0x0c0, BYTE},
+	{"cfg_BUTTON_3D_effects", 0x092, BYTE},
+	{"cfg_background_color", 0x004, COLOR},
+	{"cfg_title_color", 0x008, COLOR},
+	{"cfg_state_background_color", 0x00c, COLOR},
+	{"cfg_state_text_color", 0x010, COLOR},
+	{"cfg_filename_color", 0x014, COLOR},
+	{"cfg_filename_background_color", 0x018, COLOR},
+	{"cfg_printingstat_word_background_color", 0x01c, COLOR}
+};
+
 static int space(char c) {
 	return c == ' ' || c == '\t';
 }
@@ -151,16 +175,52 @@ static int complete(const char *text, const char *end) {
 static int integer_start(const char *text, unsigned format) {
 	// The shared parsers accept additional whitespace and signs. The
 	// file format allows at most one sign with a digit directly after it.
-	if (*text == '+' || (format == SIGNED_BYTE && *text == '-'))
+	if (*text == '+' || ((format == SIGNED_BYTE || format == POINT) && *text == '-'))
 		++text;
 	return *text >= '0' && *text <= '9';
+}
+
+static void point(uintptr_t address, const char *text) {
+	const char *end;
+	int error = 0;
+	if (!integer_start(text, POINT))
+		return;
+	int32_t x = q5_parse_int(text, &end, 10, &error);
+	while (space(*end))
+		++end;
+	if (error || *end != ',')
+		return;
+	text = end + 1;
+	while (space(*text))
+		++text;
+	if (!integer_start(text, POINT))
+		return;
+	int32_t y = q5_parse_int(text, &end, 10, &error);
+	if (!error && complete(text, end)) {
+		Q5_I32(address) = x;
+		Q5_I32(address + 4) = y;
+	}
+}
+
+static void color(uintptr_t address, const char *text) {
+	if (text[0] != '0' || (text[1] != 'x' && text[1] != 'X'))
+		return;
+	const char *end;
+	int error = 0;
+	uint32_t value = q5_parse_uint_checked(text, &end, 16, &error);
+	if (!error && end == text + 8 && complete(text, end))
+		Q5_U32(address) = value;
 }
 
 static void apply(const Setting *field, const char *text) {
 	uintptr_t address = Q5_UI + field->offset;
 	const char *end;
 	int error = 0;
-	if (field->format == FLOAT) {
+	if (field->format == POINT) {
+		point(address, text);
+	} else if (field->format == COLOR) {
+		color(address, text);
+	} else if (field->format == FLOAT) {
 		double decimal = q5_parse_double_checked(text, &end, 0, &error);
 		if (error || !complete(text, end))
 			return;
@@ -184,11 +244,11 @@ static void apply(const Setting *field, const char *text) {
 	}
 }
 
-void openq5_apply_setting(const uint8_t *line) {
+static void apply_line(const uint8_t *line, const Setting *table, unsigned count) {
 	if (*line != '>')
 		return;
-	for (unsigned i = 0; i < sizeof(settings)/sizeof(settings[0]); ++i) {
-		const char *key = settings[i].key;
+	for (unsigned i = 0; i < count; ++i) {
+		const char *key = table[i].key;
 		const char *p = (const char *)line + 1;
 		while (*key && *key == *p) {
 			++p;
@@ -202,7 +262,15 @@ void openq5_apply_setting(const uint8_t *line) {
 			++p;
 		while (space(*p))
 			++p;
-		apply(&settings[i], p);
+		apply(&table[i], p);
 		return;
 	}
+}
+
+void openq5_apply_setting(const uint8_t *line) {
+	apply_line(line, settings, sizeof(settings)/sizeof(settings[0]));
+}
+
+void openq5_apply_display_setting(const uint8_t *line) {
+	apply_line(line, display, sizeof(display)/sizeof(display[0]));
 }

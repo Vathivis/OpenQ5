@@ -12,10 +12,10 @@ enum {
 	Q5_BROWSER_NEXT = Q5_BROWSER + 0x10c,
 	Q5_BROWSER_EXIT = Q5_BROWSER + 0x124,
 	Q5_BROWSER_LABELS = 0x2000ad54,
-	Q5_BROWSER_NAMES = Q5_BROWSER_PATH + 100,
-	Q5_BROWSER_TYPES = Q5_BROWSER_NAMES + 5 * 200,
-	Q5_BROWSER_ROWS = Q5_BROWSER_TYPES + 5,
-	Q5_BROWSER_STATUS = Q5_BROWSER_ROWS + 1
+	Q5_BROWSER_NAMES = Q5_PRINT_ADDRESS + offsetof(Q5PrintState, names),
+	Q5_BROWSER_TYPES = Q5_PRINT_ADDRESS + offsetof(Q5PrintState, types),
+	Q5_BROWSER_ROWS = Q5_PRINT_ADDRESS + offsetof(Q5PrintState, rows),
+	Q5_BROWSER_STATUS = Q5_PRINT_ADDRESS + offsetof(Q5PrintState, scan_status)
 };
 
 uint8_t *q5_string_last(const uint8_t *text, int ch);

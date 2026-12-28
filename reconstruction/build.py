@@ -16,6 +16,7 @@ SERVICE_MAIN = SERVICES/"application_services.c"
 CODE = 0x08100000
 IMPORTS = 0x08180000
 FRAGMENTS = ("openq5_config_address_tail", "openq5_config_line_tail", "openq5_config_finish_file")
+CONFIG_IO = ("openq5_config_line_to", "openq5_config_save")
 FLAGS = (
 	"--target=thumbv7m-none-eabi", "-mcpu=cortex-m3", "-mthumb", "-mfloat-abi=soft",
 	"-isystem", Path(ziglang.__file__).parent/"lib/include",
@@ -49,7 +50,7 @@ def compile_sources():
 				continue
 			if src.name == "boundaries.c" and name == "openq5_resume":
 				continue
-			if src.name == "sd_config_tail.c" and name in FRAGMENTS:
+			if src.name == "sd_config_tail.c" and name in (*FRAGMENTS, *CONFIG_IO):
 				continue
 			if name in owners:
 				raise ValueError(f"Duplicate definition of {name}")
@@ -77,7 +78,8 @@ def compile_sources():
 	return archive, owners
 
 
-def link_test(archive, owners, *, application=False, provider=None):
+def link_test(archive, owners, *, application=False, provider=None, panel_guards=True,
+		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True):
 	# A missing implementation must have an explicit service declaration.
 	headers = [SRC/"services.h", *sorted(SRC.glob("command_io.h")), *sorted(SRC.glob("numeric_input.h")),
 		*sorted(SRC.glob("sd_*_io.h")),
@@ -97,11 +99,33 @@ def link_test(archive, owners, *, application=False, provider=None):
 		if not application:
 			raise ValueError("A service provider requires an application link")
 		obj = OUT/(provider.stem+".o")
-		zig("clang", *FLAGS, "-I", SRC, "-I", SERVICES, "-c", provider, "-o", obj)
+		flags = []
+		if provider == SERVICE_MAIN:
+			if reject_uploads:
+				flags.append("-DOPENQ5_REJECT_UPLOADS")
+			if not staged_settings:
+				flags.append("-DOPENQ5_IMMEDIATE_SETTINGS")
+			if not display_fields:
+				flags.append("-DOPENQ5_SCALAR_SETTINGS")
+		zig("clang", *FLAGS, *flags, "-I", SRC, "-I", SERVICES, "-c", provider, "-o", obj)
 		if set(symbols(ELFFile(BytesIO(obj.read_bytes())))) != {"openq5_resume"}:
 			raise ValueError("The provider must export only openq5_resume")
 		extra.append(obj)
 		out = OUT/(provider.stem+".elf")
+		# Only the application service link gets the earlier selection
+		# checks. The unchanged archive supplies every comparison build.
+		if provider == SERVICE_MAIN:
+			guards = {}
+			if panel_guards:
+				guards.update(sd_browser_event="OPENQ5_PANEL_GUARDS", display_actions="OPENQ5_PANEL_GUARDS")
+			if confirm_recovery:
+				guards["sd_reopen"] = "OPENQ5_CONFIRM_RECOVERY"
+			if reject_uploads:
+				guards.update(sd_main_loop="OPENQ5_REJECT_UPLOADS", sd_drain="OPENQ5_REJECT_UPLOADS")
+			for name, policy in guards.items():
+				guard = OUT/("guarded_" + name + ".o")
+				zig("clang", *FLAGS, "-D"+policy, "-I", SRC, "-I", SERVICES, "-c", SRC/(name+".c"), "-o", guard)
+				extra.append(guard)
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []
 	entry = ["--entry=openq5_entry", "-uopenq5_vectors"] if application else ["--entry=0"]
@@ -118,7 +142,7 @@ def link_test(archive, owners, *, application=False, provider=None):
 		raise ValueError(f"Unresolved ARM symbols: {undefined}")
 	names = symbols(elf)
 	if provider is None:
-		adapters = {"openq5_entry", "openq5_vectors", "openq5_resume", *FRAGMENTS}
+		adapters = {"openq5_entry", "openq5_vectors", "openq5_resume", *FRAGMENTS, *CONFIG_IO}
 		if any(k.startswith("openq5_") and k not in adapters for k in names):
 			raise ValueError("Unexpected replacement in the comparison link")
 	if not set(fragments) <= names.keys():

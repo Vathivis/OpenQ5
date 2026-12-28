@@ -65,7 +65,7 @@ static void before_scan(void) {
 
 static void save_recovery(void) {
 	float z = Q5_CURRENT(2);
-	if (q5_float_equal(Q5_F32(SAVED_Z), z) || Q5_U8(0x20009a24) != 1)
+	if (q5_float_equal(Q5_F32(SAVED_Z), z) || Q5_PRINT_STATUS != 1)
 		return;
 	// Even a failed open consumes this change in Z.
 	Q5_F32(SAVED_Z) = z;
@@ -123,7 +123,7 @@ static enum Boundary scan_pass(int connected) {
 		q5_poll_ui_event(Q5_UI_FROM_MAIN);
 		Q5Command *command = q5_peek_command();
 		if (command) {
-			if (Q5_PRINT_STATE->recording) {
+			if (q5_recording_line(command->from_script)) {
 				// 0x10602 (M29) or 0x105fa (other commands).
 				unsigned end = (command->fields & 2) && command->m == 29;
 				OpenQ5Record request = {Q5_PRINT_STATE, command, end};

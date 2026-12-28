@@ -6,6 +6,9 @@
 #include "sd_reopen_io.h"
 #include "display_grid.h"
 #include "report.h"
+#ifdef OPENQ5_PANEL_GUARDS
+#include "card_job.h"
+#endif
 
 static void leave_directory(void) {
 	if (Q5_U8(Q5_BROWSER_DEPTH)) {
@@ -35,6 +38,12 @@ static void select_item(int handle) {
 		if (handle != Q5_HANDLE(Q5_BROWSER + 24 * i) || !*path)
 			continue;
 		int folder = Q5_U8(Q5_BROWSER_TYPES + slot) == 1;
+#ifdef OPENQ5_PANEL_GUARDS
+		// The selection service runs after the caller has already
+		// overwritten the name used to reopen the active file.
+		if (!folder && openq5_job_busy(Q5_PRINT_STATE))
+			return;
+#endif
 		char *dest = (char *)(folder ? Q5_BROWSER_PATH : Q5_BROWSER + 0x13c);
 		q5_fill_bytes(dest, folder ? 100 : 150, 0);
 		q5_string_copy(dest, path);

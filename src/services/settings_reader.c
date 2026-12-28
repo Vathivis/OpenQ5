@@ -5,9 +5,42 @@
 #include "sd_open.h"
 #include "sd_print_state.h"
 
-enum { LINE_BYTES = 1024, MAX_INPUT = 740 };
+enum { LINE_BYTES = 1024, MAX_INPUT = 740, PENDING_BYTES = 1536 };
 
-static OpenQ5SettingsStatus read_lines(ConfigFile *input, int include_fields) {
+// Store the requests in file order, including repeated keys. Five text
+// records of 201 bytes and all numeric outputs fit together. An excess of
+// duplicate records rejects the whole file before the first write.
+typedef struct {
+	unsigned used;
+	uint8_t bytes[PENDING_BYTES];
+} Pending;
+
+static void collect(void *context, ConfigStorage kind, uint16_t cell,
+		const void *value, unsigned count) {
+	Pending *changes = context;
+	if (count > UINT8_MAX || changes->used + 4 + count > PENDING_BYTES) {
+		changes->used = PENDING_BYTES + 1;
+		return;
+	}
+	uint8_t *p = changes->bytes + changes->used;
+	p[0] = kind;
+	p[1] = count;
+	p[2] = cell;
+	p[3] = cell >> 8;
+	q5_copy_bytes(p + 4, value, count);
+	changes->used += 4 + count;
+}
+
+static void commit(const Pending *changes) {
+	for (unsigned i = 0; i < changes->used; ) {
+		const uint8_t *p = changes->bytes + i;
+		uint16_t cell = p[2] | (p[3] << 8);
+		openq5_config_save(0, p[0], cell, p + 4, p[1]);
+		i += 4 + p[1];
+	}
+}
+
+static OpenQ5SettingsStatus read_lines(ConfigFile *input, unsigned options, Pending *changes) {
 	// Keep the same padded input as the stock fragment tests. The parser
 	// can scan past a delimiter for the second member of a coordinate.
 	uint8_t block[128], line[LINE_BYTES];
@@ -30,11 +63,19 @@ static OpenQ5SettingsStatus read_lines(ConfigFile *input, int include_fields) {
 			line[used++] = byte;
 			if (byte == '\n') {
 				q5_clear_bytes(line + used, sizeof(line) - used);
-				if (include_fields)
+				if (options & OPENQ5_SCALARS)
 					openq5_apply_setting(line);
+				if (options & OPENQ5_DISPLAY_FIELDS)
+					openq5_apply_display_setting(line);
 				// The screen byte is an exit value in the known code. Its
 				// destination lies outside that code, so do not apply it.
-				(void)openq5_config_line_tail(input, line, 0);
+				if (options & OPENQ5_STAGE_WRITES) {
+					(void)openq5_config_line_to(input, line, 0, (ConfigWriter){collect, changes});
+					if (changes->used > PENDING_BYTES)
+						return OPENQ5_SETTINGS_CAPACITY;
+				} else {
+					(void)openq5_config_line_tail(input, line, 0);
+				}
 				used = 0;
 			}
 		}
@@ -43,7 +84,7 @@ static OpenQ5SettingsStatus read_lines(ConfigFile *input, int include_fields) {
 	}
 }
 
-OpenQ5SettingsStatus openq5_read_settings(int include_fields) {
+OpenQ5SettingsStatus openq5_read_settings(unsigned options) {
 	ConfigFile input;
 	q5_clear_bytes(&input, sizeof(input));
 	Q5FatVolume *volume = &Q5_PRINT_STATE->volume;
@@ -52,10 +93,14 @@ OpenQ5SettingsStatus openq5_read_settings(int include_fields) {
 	unsigned status = q5_file_open(&input.file, "1:/robin_nano_config.txt", Q5_FILE_READ);
 	if (status)
 		return status == 4 ? OPENQ5_SETTINGS_OK : OPENQ5_SETTINGS_OPEN;
-	OpenQ5SettingsStatus result = read_lines(&input, include_fields);
+	Pending changes;
+	changes.used = 0;
+	OpenQ5SettingsStatus result = read_lines(&input, options, &changes);
 	// Leave the file on the card. The test only handles part of the profile.
 	if (q5_file_close(&input.file) && result == OPENQ5_SETTINGS_OK)
 		return OPENQ5_SETTINGS_CLOSE;
+	if (result == OPENQ5_SETTINGS_OK)
+		commit(&changes);
 	return result;
 }
 

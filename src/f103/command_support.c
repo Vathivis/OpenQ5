@@ -8,11 +8,12 @@
 void q5_record_position(Q5PrintState *state) {
 	if (!state->active)
 		return;
-	uintptr_t base = (uintptr_t)state;
-	uintptr_t slot = Q5_U32(base + 0x940);
+	uintptr_t slot = state->next_position;
 	Q5_U32(slot) = state->position;
 	slot += sizeof(uint32_t);
-	Q5_U32(base + 0x940) = slot > base + 0x93c ? base + 0x8f0 : slot;
+	if (slot > (uintptr_t)&state->history[Q5_PRINT_HISTORY-1])
+		slot = (uintptr_t)state->history;
+	state->next_position = slot;
 }
 
 // 0x22618. M81 leaves a single line of text in the center of the display.

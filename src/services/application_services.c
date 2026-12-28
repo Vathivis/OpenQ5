@@ -10,7 +10,11 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 	if (site == OPENQ5_CONSTRUCTOR)
 		return state == 0;
 	if (site == OPENQ5_CARD_COMMAND)
-		return openq5_card_command(state);
+#ifdef OPENQ5_REJECT_UPLOADS
+		return openq5_card_command(state, 1);
+#else
+		return openq5_card_command(state, 0);
+#endif
 	if (site == OPENQ5_MAIN_RECORD || site == OPENQ5_DRAIN_RECORD)
 		return openq5_record_command(state);
 	if (site == OPENQ5_DIALOG_SELECT || site == OPENQ5_DIALOG_RESUME) {
@@ -25,7 +29,14 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 	int ok;
 	switch (site) {
 	case OPENQ5_CONFIG_FILE: {
-		OpenQ5SettingsStatus status = openq5_read_settings(1);
+		unsigned options = OPENQ5_SCALARS;
+#ifndef OPENQ5_IMMEDIATE_SETTINGS
+		options |= OPENQ5_STAGE_WRITES;
+#endif
+#ifndef OPENQ5_SCALAR_SETTINGS
+		options |= OPENQ5_DISPLAY_FIELDS;
+#endif
+		OpenQ5SettingsStatus status = openq5_read_settings(options);
 		if (status != OPENQ5_SETTINGS_OK)
 			openq5_settings_fault(status);
 		return 1;

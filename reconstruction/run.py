@@ -24,6 +24,13 @@ import browser_provider_test
 import sd_provider_job
 import direct_matrix
 import partial_coverage
+import display_busy_dialog_linked
+import display_reply_registers_linked
+import sd_partial_test_results
+import thermal_config_colors
+import thermal_config_commands
+import thermal_config_language
+import thermal_config_points
 import thermal_config_address
 import thermal_config_transition
 import sd_provider_capture
@@ -432,7 +439,7 @@ def main():
 				display_qr_limits_linked, display_identifier_span_linked,
 				display_resource_index_linked, display_font_profiles_linked, display_label_roles_linked,
 				display_format_inputs_linked, display_qr_writes_linked, display_card_requests_linked,
-				display_job_requests_linked,
+				display_job_requests_linked, display_busy_dialog_linked, display_reply_registers_linked,
 				sd_independent, sd_independent_resume, sd_browser_media):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		print("PASS", provider_test.verify(archive, owners), "commands with a linked C service fixture", flush=True)
@@ -441,7 +448,8 @@ def main():
 		print("PASS browser jobs", sd_provider_job.verify(archive, owners), flush=True)
 		print("PASS serial capture", sd_provider_capture.verify(archive, owners), flush=True)
 		print("PASS serial file paths", sd_provider_capture_paths.verify(archive, owners), flush=True)
-		print("PASS application services", application_service_test.verify(service_code, service_entries, jobs=args.jobs), flush=True)
+		print("PASS application services",
+			application_service_test.verify(archive, owners, service_code, service_entries, jobs=args.jobs), flush=True)
 		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -482,7 +490,7 @@ def main():
 	print("PASS serial capture", capture, flush=True)
 	paths = sd_provider_capture_paths.verify(archive, owners)
 	print("PASS serial file paths", paths, flush=True)
-	services = application_service_test.verify(service_code, service_entries, args.directory, args.jobs)
+	services = application_service_test.verify(archive, owners, service_code, service_entries, args.directory, args.jobs)
 	print("PASS application services", services, flush=True)
 	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
@@ -605,7 +613,8 @@ def main():
 			display_qr_writes_linked, display_card_requests_linked, display_job_requests_linked,
 			sd_partial_test_inputs, thermal_sensor_gaps, thermal_pin_gaps,
 			thermal_mode_gaps, thermal_pin_commands, thermal_pin_tools, thermal_config_transition,
-			thermal_config_address)
+			thermal_config_address, thermal_config_points, thermal_config_colors, thermal_config_commands,
+			thermal_config_language, display_busy_dialog_linked, display_reply_registers_linked, sd_partial_test_results)
 	traces = {}
 	for name, counts, hits, trace in direct_matrix.collect(suites, raw, index, sections, entries, imports, args.jobs):
 		if trace:

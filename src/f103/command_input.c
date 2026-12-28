@@ -330,7 +330,7 @@ static void finish_file(Q5PrintState *job) {
 	Q5_U8(Q5_MIRROR + 0x44c) = marker;
 	q5_print_text("mks Done");
 	q5_newline();
-	Q5_U8(0x20009a24) = 0;
+	Q5_PRINT_STATUS = 0;
 	if (Q5_U8(Q5_CONFIG + 0xf8) == 1) {
 		Q5_U8(Q5_CONFIG + 0xf8) = 0;
 		q5_gpio_clear(0x40010800, 8);

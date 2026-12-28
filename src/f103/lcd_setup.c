@@ -1,9 +1,9 @@
 #include "lcd_setup.h"
 #include "clocks.h"
 #include "gpio.h"
-#include "registers.h"
+#include "state.h"
 
-#define PANEL Q5_U16(0x20009a26)
+#define PANEL Q5_U16(Q5_LCD_IDENTIFIER)
 #define COMMAND Q5_U16(0x6001fffe)
 #define DATA Q5_U16(0x60020000)
 #define FSMC(bank) Q5_U32(0xa0000000u + 4 * (bank))

@@ -10,6 +10,12 @@
 #include "serial.h"
 #include "services.h"
 #include "travel.h"
+#ifdef OPENQ5_PANEL_GUARDS
+#include "card_job.h"
+#include "display_navigation.h"
+#include "display_print.h"
+#include "report.h"
+#endif
 
 enum {
 	ACTIONS = 0x2000cc90, HEAD = ACTIONS + 40, TAIL = ACTIONS + 41,
@@ -78,7 +84,12 @@ static void cancel(void) {
 static void stop_print(void) {
 	if (!Q5_U8(Q5_DIALOG + 1))
 		Q5_U8(Q5_DIALOG + 1) = 1;
+#ifdef OPENQ5_PANEL_GUARDS
+	if (!openq5_remove_recovery())
+		q5_error_line("SD recovery cleanup failed");
+#else
 	q5_fat_unlink((const char *)0x20001ce0);
+#endif
 	Q5_U32(Q5_UI + 0x1dc) = 0;
 	Q5_U8(Q5_UI + 0x1d8) = 0;
 	q5_menu_enqueue(0x454);
@@ -121,6 +132,13 @@ static int confirm_file(unsigned type) {
 		display_start_ready(request.result);
 		if (!openq5_resume(OPENQ5_DIALOG_START, Q5_PRINT_STATE))
 			return type;
+#ifdef OPENQ5_PANEL_GUARDS
+	} else {
+		// Selection failed after the confirmation started the timer.
+		q5_print_time_stop();
+		q5_menu_clear();
+		q5_menu_01();
+#endif
 	}
 	return 0;
 }
@@ -135,6 +153,12 @@ int q5_dialog_event(Q5Message *message) {
 		}
 		return 0;
 	}
+#ifdef OPENQ5_PANEL_GUARDS
+	// A serial job can start while a selection dialog is already open.
+	// Leave Cancel available without resetting the running job's clock.
+	if (Q5_U8(Q5_DIALOG) == 1 && openq5_job_busy(Q5_PRINT_STATE))
+		return 0;
+#endif
 	close_dialog();
 	unsigned type = Q5_U8(Q5_DIALOG);
 	switch (type) {

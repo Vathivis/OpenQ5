@@ -18,9 +18,10 @@ static void reset_menu(uint8_t screen) {
 void q5_resume_reopen(void *print) {
 	Q5PrintState *job = print;
 	q5_copy_bytes(SELECTED_PATH, (const void *)Q5_RESUME_RECORD->path, 32);
-	Q5_U32((uintptr_t)print + 0x940) = (uintptr_t)print + 0x8f0;
+	job->next_position = (uintptr_t)job->history;
 	if (!job->active && job->mounted) {
 		q5_file_close(&job->file);
+#ifndef OPENQ5_CONFIRM_RECOVERY
 		if (!q5_file_open(&job->file, SELECTED_PATH, Q5_FILE_READ)) {
 			// The message always reads the global file, even for another context.
 			q5_label_uint_line(" Size:", Q5_PRINT_STATE->file.size);
@@ -34,13 +35,16 @@ void q5_resume_reopen(void *print) {
 				q5_menu_01();
 				return;
 			}
-			Q5_U8((uintptr_t)Q5_PRINT_STATE + 0x944) = 4;
+			Q5_PRINT_STATUS = 4;
 			reset_menu(3);
 			q5_menu_06();
 			return;
 		}
 		q5_output("file.open failed");
+#endif
 	}
+	// The separate confirmation build reaches dialog 2 before opening
+	// a job or restoring its heater targets, even on a readable card.
 	reset_menu(1);
 	q5_dialog_screen(2);
 }

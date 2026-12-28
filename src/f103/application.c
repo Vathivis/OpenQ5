@@ -88,7 +88,7 @@ static void display_setup(void) {
 	q5_spi_read((void *)(Q5_UI + 0x218), 0x104e, 1);
 	q5_gui_init();
 	touch_range(3518, 389, 284, 3770);
-	uint16_t panel = Q5_U16(0x20009a26);
+	uint16_t panel = Q5_U16(Q5_LCD_IDENTIFIER);
 	if (panel == 0x9341 || panel == 0x8552) {
 		int reverse = Q5_U8(Q5_UI + 0x218) == 0xee;
 		unsigned x0 = panel == 0x9341 ? 400 : 352;

@@ -87,16 +87,36 @@ void openq5_config_address_tail(ConfigFile *f,
 	}
 }
 
-static void config_byte(uintptr_t live, uint16_t cell, uint8_t value) {
-	Q5_U8(live) = value;
-	value = Q5_U8(live);
-	q5_nv_write(cell, &value, 1);
-	Q5_U8(Q5_MIRROR + cell) = value;
+void openq5_config_save(void *context, ConfigStorage kind, uint16_t cell,
+		const void *value, unsigned count) {
+	(void)context;
+	// A queued value can be unaligned, including the 32-bit cells.
+	if (kind == CONFIG_TEXT) {
+		q5_spi_write(value, cell, count);
+	} else if (kind == CONFIG_BYTE) {
+		q5_nv_write(cell, value, 1);
+		Q5_U8(Q5_MIRROR + cell) = *(const uint8_t *)value;
+	} else if (kind == CONFIG_FLOAT) {
+		float number;
+		__builtin_memcpy(&number, value, sizeof(number));
+		q5_nv_float(cell, number);
+	} else {
+		int32_t number;
+		__builtin_memcpy(&number, value, sizeof(number));
+		q5_nv_int32(cell, number);
+	}
 }
 
-static void config_integer(uintptr_t live, uint16_t cell, uint32_t value) {
+static void config_byte(ConfigWriter out, uintptr_t live, uint16_t cell, uint8_t value) {
+	Q5_U8(live) = value;
+	value = Q5_U8(live);
+	out.write(out.context, CONFIG_BYTE, cell, &value, sizeof(value));
+}
+
+static void config_integer(ConfigWriter out, uintptr_t live, uint16_t cell, uint32_t value) {
 	Q5_U32(live) = value;
-	q5_nv_int32(cell, Q5_I32(live));
+	value = Q5_U32(live);
+	out.write(out.context, CONFIG_INT, cell, &value, sizeof(value));
 }
 
 static int hex_digit(int c) {
@@ -114,6 +134,10 @@ static int hex_digit(int c) {
 // Tests provide the inherited counter and enough padding for the longest scan.
 int openq5_config_line_tail(ConfigFile *f,
 		const uint8_t *line, unsigned used) {
+	return openq5_config_line_to(f, line, used, (ConfigWriter){openq5_config_save, 0});
+}
+
+int openq5_config_line_to(ConfigFile *f, const uint8_t *line, unsigned used, ConfigWriter out) {
 	for (unsigned i = 0; i < sizeof(config_fields)/sizeof(*config_fields); ++i) {
 		const ConfigField *field = &config_fields[i];
 		const uint8_t *p = q5_string_find(line, (const uint8_t *)field->key);
@@ -136,36 +160,40 @@ int openq5_config_line_tail(ConfigFile *f,
 			Q5_U32(0x2000ce60) = 1;
 			break;
 		case BYTE_SETTING:
-			config_byte(live, cell, q5_parse_uint(f->value, 0, 10));
+			config_byte(out, live, cell, q5_parse_uint(f->value, 0, 10));
 			break;
-		case TOOL_OFFSET:
+		case TOOL_OFFSET: {
 			Q5_F32(live) = q5_double_to_float(q5_parse_double(f->value, 0, 0));
-			q5_nv_float(cell, Q5_F32(live));
+			float value = Q5_F32(live);
+			out.write(out.context, CONFIG_FLOAT, cell, &value, sizeof(value));
 			break;
+		}
 		case STANDBY_MODE:
-			config_byte(live, cell, q5_double_to_int(q5_parse_double(f->value, 0, 0)));
+			config_byte(out, live, cell, q5_double_to_int(q5_parse_double(f->value, 0, 0)));
 			break;
 		case STANDBY_TIME:
-			config_integer(live, cell, q5_double_to_uint(q5_parse_double(f->value, 0, 0)));
+			config_integer(out, live, cell, q5_double_to_uint(q5_parse_double(f->value, 0, 0)));
 			break;
 		case PROBE_PAIR:
-			config_integer(live, cell, q5_parse_uint(f->value, 0, 10));
+			config_integer(out, live, cell, q5_parse_uint(f->value, 0, 10));
 			config_value(f, p + 1, 0, 20, 0, 0);
-			config_integer(live + 4, cell + 4, q5_parse_uint(f->value, 0, 10));
+			config_integer(out, live + 4, cell + 4, q5_parse_uint(f->value, 0, 10));
 			break;
 		case G33_RADIUS:
-			config_integer(live, cell, q5_parse_uint(f->value, 0, 10));
+			config_integer(out, live, cell, q5_parse_uint(f->value, 0, 10));
 			break;
 		case FLASH_TEXT:
-			q5_spi_write(f->value, cell, (uint16_t)(q5_string_length(f->value) + 1));
+			out.write(out.context, CONFIG_TEXT, cell, f->value, q5_string_length(f->value) + 1);
 			break;
 		case TEST_MODE:
 			Q5_U8(live) = q5_parse_uint(f->value, 0, 10);
 			break;
-		case PRESET:
+		case PRESET: {
 			Q5_F32(live) = q5_double_to_float(q5_parse_double(f->value, 0, 0));
-			q5_nv_int32(cell, q5_float_to_int(Q5_F32(live)));
+			int32_t value = q5_float_to_int(Q5_F32(live));
+			out.write(out.context, CONFIG_INT, cell, &value, sizeof(value));
 			break;
+		}
 		}
 	}
 	const uint8_t *screen = q5_string_find(line, (const uint8_t *)">cfg_screen_overturn_180:0");

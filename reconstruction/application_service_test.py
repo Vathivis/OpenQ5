@@ -1,6 +1,7 @@
 """Exercise OpenQ5 replacements separately from the mapped function count."""
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from io import BytesIO
 from struct import pack
 
@@ -9,31 +10,49 @@ from elftools.elf.elffile import ELFFile
 import build
 import card_job_test
 import display_action_provider
+import display_busy_selection_provider
 import display_dialog_provider
+import display_missing_recovery_provider
+import display_recovery_choice
+import display_selection_provider
 import fatal_service_test
 import grid_service_test as grid
 import profile_provider_test as profile
 import recovery_service_test
 import record_service_test
+import rejected_upload_test
 import sd_provider_drain
+import sd_provider_filter
 import sd_provider_missing
 import sd_provider_paths
 import sd_provider_paused
 import sd_provider_record_errors
 import sd_provider_restore_fault
 import sd_provider_retry
+import sd_provider_root_retry
+import sd_provider_scan_fault
+import sd_provider_short_drain
+import sd_provider_short_folder
 import sd_provider_short_write
 import sd_provider_stop_fault
+import sd_provider_stop_guard
 import settings_fault_test
+import thermal_confirm_restart
+import thermal_display_settings
+import thermal_fatal_restart
+import thermal_integer_policy
 import thermal_provider_fatal
 import thermal_provider_fields
 import thermal_provider_missing
+import thermal_settings_persistence
+import thermal_settings_staged
 import thermal_board_axes as axes
 import thermal_board_config as thermal
 import thermal_board_endstops as stops
 import thermal_board_geometry as geometry
 import thermal_board_motors as motors
 import thermal_board_power as power
+from board_link import RESET_COUNTS
 from machine import require
 from provider_test import REPLACEMENT
 from service_coverage import provider_site
@@ -103,31 +122,64 @@ def settings(sections, entries, directory):
 # the same already linked images. No worker compiles or updates a reference.
 CASES = {
 	"no_lift": thermal_provider_fatal.verify,
+	"fatal_restart": thermal_fatal_restart.verify,
+	"display_fields": thermal_display_settings.verify,
+	"stop_retry": sd_provider_stop_guard.verify,
+	"upload_during_job": rejected_upload_test.verify,
+	"missing_recovery": display_missing_recovery_provider.verify,
 	"retry": sd_provider_retry.run,
 	"record_errors": sd_provider_record_errors.verify,
 	"drain": sd_provider_drain.verify,
+	"short_drain": sd_provider_short_drain.verify,
 	"short_write": sd_provider_short_write.verify,
+	"filter": sd_provider_filter.verify,
+	"short_folder": sd_provider_short_folder.verify,
+	"root_retry": sd_provider_root_retry.verify,
+	"scan_fault": sd_provider_scan_fault.verify,
 	"settings": settings,
 	"field_inputs": thermal_provider_fields.verify,
-	"unknown_keys": thermal_provider_missing.verify,
+	"integers": thermal_integer_policy.verify,
+	"staged_settings": thermal_settings_staged.verify,
 	"settings_faults": settings_fault_test.verify,
 	"requests": card_job_test.verify,
 	"recovery": recovery_service_test.verify,
 	"restore_fault": sd_provider_restore_fault.verify,
-	"stop_fault": sd_provider_stop_fault.verify,
 	"paths": sd_provider_paths.exercise,
 	"paused": sd_provider_paused.run,
 	"missing": sd_provider_missing.check,
 	"record": record_service_test.verify,
 	"fatal": fatal_service_test.verify,
 	"actions": display_action_provider.verify,
-	"dialogs": display_dialog_provider.verify,
+	"selection": display_selection_provider.verify,
+	"busy": display_busy_selection_provider.verify,
 }
 
+# Keep the earlier service policies executable. Do not mix their counts
+# with the current link or with tests of the mapped original callers.
+BASELINE = {
+	"missing_recovery": partial(display_missing_recovery_provider.verify, panel_guards=False),
+	"unknown_keys": thermal_provider_missing.verify,
+	"early_writes": thermal_settings_persistence.verify,
+	"close_fault": thermal_settings_staged.baseline,
+	"stop_fault": sd_provider_stop_fault.verify,
+	"actions": display_action_provider.verify,
+	"dialogs": display_dialog_provider.verify,
+	"selection": partial(display_selection_provider.verify, panel_guards=False),
+	"busy": partial(display_busy_selection_provider.verify, panel_guards=False),
+}
+CONFIRM = {
+	"fatal_restart": thermal_confirm_restart.verify,
+	"choices": display_recovery_choice.verify,
+	"recovery": partial(recovery_service_test.verify, confirm_recovery=True),
+}
+SUITES = {"services": CASES, "baseline": BASELINE, "confirm": CONFIRM}
 
-def execute(name, output, sections, entries, directory):
+
+def execute(variant, name, output, sections, entries, directory):
+	saved = build.OUT
 	build.OUT = output
 	hits, drain = Counter(), Counter()
+	board = {"runs": [], "commands": 0}
 
 	def observe(machine, stage, pointer):
 		# The drain routine has no known caller. Tests enter it with a
@@ -136,27 +188,54 @@ def execute(name, output, sections, entries, directory):
 		target[provider_site(machine, stage, pointer)] += 1
 
 	token = REPLACEMENT.set(observe)
+	resets = RESET_COUNTS.set(board)
 	try:
-		extra = (directory,) if name in ("settings", "field_inputs", "unknown_keys") else ()
-		result = CASES[name](sections, entries, *extra)
+		extra = (directory,) if name in ("settings", "field_inputs", "unknown_keys", "display_fields") else ()
+		result = SUITES[variant][name](sections, entries, *extra)
 	except Exception as exc:
-		raise AssertionError(name, "OpenQ5 service check failed") from exc
+		raise AssertionError(variant, name, "OpenQ5 service check failed") from exc
 	finally:
+		build.OUT = saved
+		RESET_COUNTS.reset(resets)
 		REPLACEMENT.reset(token)
-	return result, hits, drain
+	return result, hits, drain, (len(board["runs"]), board["commands"])
 
 
-def verify(sections, entries, directory=None, jobs=1):
-	args = (build.OUT, sections, entries, directory)
+def alternate(archive, owners, name, **options):
+	saved = build.OUT
+	try:
+		build.OUT = saved/name
+		build.OUT.mkdir(exist_ok=True)
+		code, entries, imports = build.link_test(archive, owners, application=True,
+			provider=build.SERVICE_MAIN, **options)
+		require(not imports and entries.keys() == owners.keys())
+		return build.OUT, code, entries
+	finally:
+		build.OUT = saved
+
+
+def verify(archive, owners, sections, entries, directory=None, jobs=1):
+	links = {
+		"services": (build.OUT, sections, entries),
+		"baseline": alternate(archive, owners, "baseline", panel_guards=False,
+			staged_settings=False, display_fields=False, reject_uploads=False),
+		"confirm": alternate(archive, owners, "confirm", confirm_recovery=True),
+	}
+	args = {(variant, name): (*links[variant], directory)
+		for variant, cases in SUITES.items() for name in cases}
 	if jobs == 1:
-		checks = {name: execute(name, *args) for name in CASES}
+		checks = {key: execute(*key, *spec) for key, spec in args.items()}
 	else:
-		with ProcessPoolExecutor(max_workers=min(jobs, len(CASES))) as pool:
-			work = {name: pool.submit(execute, name, *args) for name in CASES}
-			checks = {name: future.result() for name, future in work.items()}
+		with ProcessPoolExecutor(max_workers=min(jobs, len(args))) as pool:
+			work = {key: pool.submit(execute, *key, *spec) for key, spec in args.items()}
+			checks = {key: future.result() for key, future in work.items()}
 	hits, drain = Counter(), Counter()
-	results = {}
-	for name, (info, visits, separate) in checks.items():
+	results = {"baseline": {}, "confirm": {}, "completed": {}}
+	for (variant, name), (info, visits, separate, completed) in checks.items():
+		results["completed"].setdefault(variant, {})[name] = completed
+		if variant != "services":
+			results[variant][name] = info
+			continue
 		hits.update(visits)
 		drain.update(separate)
 		if name == "settings":

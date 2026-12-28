@@ -6,13 +6,14 @@ import unicorn as uc
 from unicorn import arm_const as arm
 
 import build
+import profile_provider_test
 from board_link import CONFIG_FILE, CONSTRUCTOR
 from grid_service_test import Independent, Profile, UI, Volume, bits, card, check_motion
 from machine import REGS, require
 from sd_blocks import LOCKS, VOLUME, VOLUMES
 from sd_profile import PATH
 
-OPEN, READ, LINE = 2, 3, 4
+OPEN, READ, LINE, CAPACITY = 2, 3, 4, 6
 PART = b">EXT0_STEPS_PER_MM 123\n"
 VALID = b">DRIVE_SYSTEM 3\n>ZAXIS_STEPS_PER_MM 80\n>EXT0_STEPS_PER_MM 367\n>MIN_EXTRUDER_TEMP 175\n"
 
@@ -58,11 +59,22 @@ def failed(sections, entries, address, clusters, kind, scenario, status, data):
 
 def verify(sections, entries):
 	elf = ELFFile(BytesIO((build.OUT/Profile.executable).read_bytes()))
-	address = build.symbols(elf)["openq5_settings_fault"] & ~1
+	names = build.symbols(elf)
+	address = names["openq5_settings_fault"] & ~1
+	# Seven 205-byte records followed by one 101-byte record fill the
+	# queue exactly. One extra input byte must prevent every write.
+	text = [bytes([65+i])*200 for i in range(7)] + [b"H"*96]
+	full = b"\n".join(b">message_version:"+v for v in text)
+	require(sum(len(v)+5 for v in text) == 1536)
 	cases = (("format", OPEN, None), ("boot", OPEN, None), ("root", OPEN, None),
 		("first", READ, VALID), ("second", READ, PART.ljust(512)+b"\n"+VALID),
 		("zero", LINE, PART+b"# bad\0line\n"), ("length", LINE, PART+b"#"*740+b"\n"))
 	for clusters, kind in ((1000, 1), (7000, 2), (70000, 2)):
+		ui, mirror, changed, events = profile_provider_test.test_card(
+			sections, entries, names["openq5_resume"] & ~1, full, clusters, kind)
+		require(not any(ui) and not any(mirror) and not changed)
+		require(events == [("spi", 0x111a, v+b"\0") for v in text])
+		failed(sections, entries, address, clusters, kind, "capacity", CAPACITY, full+b"H")
 		for scenario, status, data in cases:
 			chip = failed(sections, entries, address, clusters, kind, scenario, status, data)
 		# Reboot with the retained EEPROM after the last failure. Use a
@@ -74,4 +86,4 @@ def verify(sections, entries):
 		b.start(0x5a)
 		check_motion(b, (80, 80, 80, 367), 175)
 		require(b.calls["spi_read"] == 3 and b.visits["q5_init_timers"] == 1)
-	return dict(stopped=3*len(cases), restarted=3)
+	return dict(stopped=3*len(cases), restarted=3, capacity=3, over_capacity=3)

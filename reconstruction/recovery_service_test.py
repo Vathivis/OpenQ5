@@ -80,7 +80,7 @@ def check_media(b):
 			require(disk[sector] == vol.blocks[sector])
 
 
-def exercise(sections, entries, panel, reinsert):
+def exercise(sections, entries, panel, reinsert, confirm_recovery):
 	volume = media()
 	image, disk = fixture(volume)
 
@@ -96,7 +96,7 @@ def exercise(sections, entries, panel, reinsert):
 		b.connect(stack, panel, volume, card, False)
 		b.start(0x55)
 		b.check()
-		expected = (PATH, *NAMES, JOB) if recover else (PATH, *NAMES)
+		expected = (PATH, *NAMES, JOB) if recover and not confirm_recovery else (PATH, *NAMES)
 		require(b.opens == [(p, 1) for p in expected])
 		require(b.m.read(FILE+MOUNTED, 1))
 		return b
@@ -106,16 +106,19 @@ def exercise(sections, entries, panel, reinsert):
 		boards = [b]
 		m = b.m
 		require(m.read(RECORD, 1) == b.eeprom[0x44c] == 0xa8)
-		if reinsert:
+		if reinsert or confirm_recovery:
 			require(m.read(PAGE, 1) == 21 and m.read(DIALOG, 1) == 2 and not m.read(FILE))
-			require(not b.seeks and b"file.open failed" in b.uart[0])
+			require(not b.seeks and (b"file.open failed" in b.uart[0]) == (not confirm_recovery))
+			require(not b.visits["q5_resume_position"] and not b.visits["q5_resume_print"])
+		if reinsert:
 			b.send(b"M22\n")
 			require(not m.read(VOLUMES+4) and not m.read(FILE+MOUNTED, 1))
 			b.disk.blocks[volume.root] = disk[volume.root]
 			b.send(b"M21\n")
 			require(m.read(FILE+MOUNTED, 1) and m.read(PAGE, 1) == 21)
+		if reinsert or confirm_recovery:
 			press(boards, OK, 6)
-		require(b.answers == ([JOB] if reinsert else []) and b.opens[-1] == (JOB, 1))
+		require(b.answers == ([JOB] if reinsert or confirm_recovery else []) and b.opens[-1] == (JOB, 1))
 		require(m.read(STATUS, 1) == 4 and m.read(PAGE, 1) == 6)
 		require(b.seeks == [(SAVED_AT, 0, SAVED_AT, 0, 0), (RESTART, RESTART+len(MOVE), RESTART, 0, 1)])
 		progress(boards, 0, 0)
@@ -146,7 +149,7 @@ def exercise(sections, entries, panel, reinsert):
 	return dict(boots=2, seeks=2, commands=6+2*reinsert)
 
 
-def verify(sections, entries):
+def verify(sections, entries, *, confirm_recovery=False):
 	panel = ControlPanel(sections, entries)
-	return {kind: exercise(sections, entries, panel, insert)
+	return {kind: exercise(sections, entries, panel, insert, confirm_recovery)
 		for kind, insert in (("ready", False), ("reinsert", True))}

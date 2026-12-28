@@ -1,8 +1,8 @@
 /* Stock F103 halfword bus. Coordinates are already narrowed by the drawing layer. */
 #include "lcd_bus.h"
-#include "registers.h"
+#include "state.h"
 
-#define PANEL Q5_U16(0x20009a26)
+#define PANEL Q5_U16(Q5_LCD_IDENTIFIER)
 #define COMMAND Q5_U16(0x6001fffe)
 #define DATA Q5_U16(0x60020000)
 

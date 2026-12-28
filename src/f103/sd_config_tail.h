@@ -23,4 +23,20 @@ void openq5_config_address_tail(ConfigFile *f, const uint8_t *line, const uint8_
 int openq5_config_line_tail(ConfigFile *f, const uint8_t *line, unsigned used);
 unsigned openq5_config_finish_file(ConfigFile *f);
 
+// Internal adapters. The comparison entry writes immediately. The file
+// service can collect the same requests until a successful close.
+typedef enum {
+	CONFIG_BYTE, CONFIG_INT, CONFIG_FLOAT, CONFIG_TEXT
+} ConfigStorage;
+typedef void (*ConfigWrite)(void *context, ConfigStorage kind, uint16_t cell,
+		const void *value, unsigned count);
+typedef struct {
+	ConfigWrite write;
+	void *context;
+} ConfigWriter;
+
+int openq5_config_line_to(ConfigFile *f, const uint8_t *line, unsigned used, ConfigWriter out);
+void openq5_config_save(void *context, ConfigStorage kind, uint16_t cell,
+		const void *value, unsigned count);
+
 #endif

@@ -2,18 +2,20 @@
 // absent routines. They have no original function addresses.
 #include "card_job.h"
 #include "card_record.h"
+#include "command_queue.h"
 #include "display_print.h"
 #include "limits.h"
 #include "nv.h"
 #include "report.h"
 #include "sd_list.h"
+#include "sd_mount.h"
 #include "sd_open.h"
 #include "sd_remove.h"
 
 #define REQUESTS Q5_U8(0x200027e8)
-#define STATUS Q5_U8(0x20009a24)
+#define STATUS Q5_PRINT_STATUS
 #define SELECTED ((char *)0x20002268)
-#define CARD_NAME ((char *)((uintptr_t)Q5_PRINT_STATE + 0x49c))
+#define CARD_NAME Q5_PRINT_STATE->path
 
 enum { RUNNING = 1, PAUSED = 2, RECOVERED = 4 };
 enum { PAUSE = 1, RESUME = 2, STOP = 4 };
@@ -31,8 +33,41 @@ static int close_job(Q5PrintState *job) {
 	return !job->file.volume || !q5_file_close(&job->file);
 }
 
+int openq5_job_busy(const Q5PrintState *job) {
+	return job->active || job->recording || STATUS == PAUSED || STATUS == RECOVERED;
+}
+
+// Only the confirmed Stop action uses this policy. Do not retry an
+// arbitrary delete or switch to another volume on an I/O error.
+int openq5_remove_recovery(void) {
+	Q5FatVolume *volume = &Q5_PRINT_STATE->volume;
+	if (Q5_FAT_VOLUMES[1] != volume || !volume->type ||
+			volume->drive != 1 || (q5_disk_status(1) & 5))
+		return 0;
+	uint8_t alias[12];
+	Q5FatDirectory dir = {.volume = volume, .short_name = alias, .long_name = Q5_FAT_LONG_NAME};
+	const uint8_t *name = (const uint8_t *)"/mks_pft.sys";
+	unsigned status = q5_fat_walk(&dir, name);
+	if (status == 1 && !volume->dirty)
+		status = q5_fat_walk(&dir, name);
+	if (status == 4)
+		return 1;
+	if (status || !dir.entry || (dir.entry[11] & 0x11) || q5_fat_check_lock(&dir, 2))
+		return 0;
+	uint32_t cluster = q5_fat_entry_cluster(volume, dir.entry);
+	if (q5_fat_erase_entry(&dir))
+		return 0;
+	// A second unlink would see the deleted entry in RAM. Retry the
+	// sector before releasing the chain, while its head is still known.
+	if (q5_fat_flush(volume) && q5_fat_flush(volume))
+		return 0;
+	if (cluster && q5_fat_release(volume, cluster))
+		return 0;
+	return !q5_fat_sync(volume);
+}
+
 static int release_idle_file(Q5PrintState *job) {
-	if (job->active || job->recording || STATUS == PAUSED || STATUS == RECOVERED)
+	if (openq5_job_busy(job))
 		return 0;
 	return !job->file.volume || !q5_file_close(&job->file);
 }
@@ -61,7 +96,7 @@ int openq5_start_job(Q5PrintState *job) {
 	if (!job->active && STATUS != PAUSED && STATUS != RECOVERED) {
 		// Follow the history layout used by q5_resume_reopen. Reset the
 		// cursor only for a fresh job, never on a pause or an idle poll.
-		Q5_U32((uintptr_t)job + 0x940) = (uintptr_t)job + 0x8f0;
+		job->next_position = (uintptr_t)job->history;
 	}
 	STATUS = RUNNING;
 	job->active = 1;
@@ -162,7 +197,7 @@ static int run_named(Q5PrintState *job, const char *name) {
 	return 1;
 }
 
-int openq5_card_command(const OpenQ5CardCommand *request) {
+int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
 	Q5PrintState *job = request->print_state;
 	char path[100];
 	if (job != Q5_PRINT_STATE || request->mode)
@@ -214,6 +249,9 @@ int openq5_card_command(const OpenQ5CardCommand *request) {
 		ok = card_path(path, request->path) && release_idle_file(job);
 		if (ok)
 			ok = request->command == 28 ? openq5_begin_record(job, path) : !q5_fat_unlink(path);
+		if (!ok && reject_uploads && request->command == 28 && !job->recording &&
+				Q5_COMMAND_QUEUE->pending && !Q5_COMMAND_QUEUE->slots->from_script)
+			job->recording = OPENQ5_DISCARD_UPLOAD;
 		break;
 	case 32:
 		ok = run_named(job, request->path);

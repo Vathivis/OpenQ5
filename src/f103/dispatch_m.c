@@ -48,8 +48,8 @@
 #define HEIGHT Q5_F32(Q5_MOTION + 0x1a4)
 #define EXTRA_FLAGS Q5_U8(Q5_MOTION + 0x10e)
 #define GRID ((Q5Correction *)Q5_MOTION)
-#define CARD_STATE Q5_U8(0x20009a24)
-#define CARD_NAME ((char *)((uintptr_t)Q5_PRINT_STATE + 0x49c))
+#define CARD_STATE Q5_PRINT_STATUS
+#define CARD_NAME Q5_PRINT_STATE->path
 #define FAN_SPEED Q5_U8(0x2000202a)
 #define FAN_OVERRIDE Q5_U8(0x20002029)
 
@@ -80,7 +80,7 @@ static void card_command(Q5Command *command) {
 	case 23:
 		if (!text)
 			return;
-		q5_clear_bytes(CARD_NAME, 100);
+		q5_clear_bytes(CARD_NAME, sizeof(CARD_NAME));
 		if (!q5_string_find((const uint8_t *)command->text, (const uint8_t *)"1:"))
 			q5_string_copy(CARD_NAME, "1:/");
 		q5_string_append(CARD_NAME, command->text);
@@ -120,7 +120,7 @@ static __attribute__((used)) void selected_file(void) {
 
 // 0x12d82 and 0x12dc0
 static __attribute__((used)) void print_transition(int start) {
-	if (!Q5_U8((uintptr_t)Q5_PRINT_STATE + 0x46d))
+	if (!Q5_PRINT_STATE->mounted)
 		return;
 	q5_menu_clear();
 	if (start) {

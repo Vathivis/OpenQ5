@@ -11,11 +11,19 @@ typedef enum {
 	OPENQ5_SETTINGS_OPEN,
 	OPENQ5_SETTINGS_READ,
 	OPENQ5_SETTINGS_LINE,
-	OPENQ5_SETTINGS_CLOSE
+	OPENQ5_SETTINGS_CLOSE,
+	OPENQ5_SETTINGS_CAPACITY
 } OpenQ5SettingsStatus;
 
-OpenQ5SettingsStatus openq5_read_settings(int include_fields);
+enum {
+	OPENQ5_SCALARS = 1,
+	OPENQ5_STAGE_WRITES = 2,
+	OPENQ5_DISPLAY_FIELDS = 4
+};
+
+OpenQ5SettingsStatus openq5_read_settings(unsigned options);
 _Noreturn void openq5_settings_fault(OpenQ5SettingsStatus status);
 void openq5_apply_setting(const uint8_t *line);
+void openq5_apply_display_setting(const uint8_t *line);
 
 #endif

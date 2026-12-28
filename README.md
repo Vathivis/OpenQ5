@@ -6,11 +6,11 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **Open verification issues** — In the [serial stop tests](docs/RECONSTRUCTION.md#serial-stop-observation), both the mapped 2.5 program and the C build replied `Unknown command:M112` and retained both simulated heater targets. In the [display tests](docs/RECONSTRUCTION.md#home-screen-temperature), a screen update changed the temperature used for the extrusion check. At a constant sensor input, the reading increased from 174.88 °C to 176.88 °C. Both builds then issued 36 simulated extruder steps. These tests use supplied service replies. No printer was connected.
 
-The [identifier screen](docs/RECONSTRUCTION.md#identifier-screen-and-motion-state) also changed two motion queue fields while the simulated printer was idle. In the [recovery test](docs/RECONSTRUCTION.md#file-selection-and-print-controls), a stopped job returned after reset when the service only closed the file. The original service is missing.
+The [identifier screen](docs/RECONSTRUCTION.md#identifier-screen-and-motion-state) also changed two motion queue fields while the simulated printer was idle. In the [recovery test](docs/RECONSTRUCTION.md#file-selection-and-print-controls), a stopped job returned after reset when the service only closed the file. The original service is missing. In the [restart tests](docs/RECONSTRUCTION.md#recovery-after-an-error), a saved job could request full heater power while paused or after the file search failed.
 
 In the [power-off test](docs/RECONSTRUCTION.md#power-and-filament-inputs), both builds kept the heater targets and requested full power after `M81` at a simulated 25 °C. The test supplied an inactive print service. The effect of a physical power module is unknown.
 
-The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a configuration file from an emulated SD card. In the [grid tests](docs/RECONSTRUCTION.md#grid-settings-on-the-card), changing the grid size changed the `G32` contact count with method 1. The delta `G33` path made 21 contacts in every case. The radius changed the spacing.
+The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a configuration file from an emulated SD card. In the [grid tests](docs/RECONSTRUCTION.md#grid-settings-on-the-card), changing the grid size changed the `G32` contact count with method 1. The delta `G33` path made 21 contacts in every case. The radius changed the spacing. The [settings review](docs/F103-settings.md) explains the separate manual point count and lists the keys the reader still ignores.
 
 ## Reconstruction progress
 
@@ -48,7 +48,7 @@ The complete count includes 51 [default interrupt handlers](src/f103/default_irq
 
 The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
 
-The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,521 serial commands across 652 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
+The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,574 serial commands across 702 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
 
 The [service list](docs/F103-services.csv) shows the 27 direct calls out of the application and one indirect constructor call. Each row has a test of the caller with supplied replies. Several sites can call the same missing service.
 
@@ -57,7 +57,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |
 | [angles](src/f103/angles.c) | 3 | 3,007 |
-| [application](src/f103/application.c) | 3 | 2,176 |
+| [application](src/f103/application.c) | 3 | 3,056 |
 | [arc_length](src/f103/arc_length.c) | 4 | 12,360 |
 | [arc_move](src/f103/arc_move.c) | 1 | 982 |
 | [arc_segments](src/f103/arc_segments.c) | 1 | 232 |
@@ -80,12 +80,12 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_bitmap_record](src/f103/display_bitmap_record.c) | 4 | 1,077 |
 | [display_button](src/f103/display_button.c) | 4 | 1,332 |
 | [display_calibration](src/f103/display_calibration.c) | 2 | 581 |
-| [display_catalog](src/f103/display_catalog.c) | 1 | 286 |
+| [display_catalog](src/f103/display_catalog.c) | 1 | 288 |
 | [display_choices](src/f103/display_choices.c) | 18 | 1,566 |
 | [display_compare](src/f103/display_compare.c) | 2 | 3,205 |
 | [display_cursor](src/f103/display_cursor.c) | 2 | 2,904 |
 | [display_diagnostics](src/f103/display_diagnostics.c) | 3 | 982 |
-| [display_dialog](src/f103/display_dialog.c) | 4 | 383 |
+| [display_dialog](src/f103/display_dialog.c) | 4 | 454 |
 | [display_dirty](src/f103/display_dirty.c) | 11 | 1,334 |
 | [display_draw](src/f103/display_draw.c) | 23 | 4,434 |
 | [display_driver](src/f103/display_driver.c) | 1 | 2 |
@@ -97,14 +97,14 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_fixed](src/f103/display_fixed.c) | 4 | 1,268 |
 | [display_focus](src/f103/display_focus.c) | 5 | 783 |
 | [display_geometry](src/f103/display_geometry.c) | 4 | 1,737 |
-| [display_grid](src/f103/display_grid.c) | 10 | 1,226 |
+| [display_grid](src/f103/display_grid.c) | 10 | 1,374 |
 | [display_heat](src/f103/display_heat.c) | 3 | 3,916 |
 | [display_height](src/f103/display_height.c) | 4 | 3,585 |
-| [display_home](src/f103/display_home.c) | 7 | 2,196 |
+| [display_home](src/f103/display_home.c) | 7 | 2,260 |
 | [display_job](src/f103/display_job.c) | 7 | 2,424 |
 | [display_jog](src/f103/display_jog.c) | 4 | 3,902 |
 | [display_layout](src/f103/display_layout.c) | 8 | 1,526 |
-| [display_level](src/f103/display_level.c) | 2 | 687 |
+| [display_level](src/f103/display_level.c) | 2 | 1,841 |
 | [display_level_point](src/f103/display_level_point.c) | 2 | 2,561 |
 | [display_level_record](src/f103/display_level_record.c) | 1 | 1,702 |
 | [display_level_step](src/f103/display_level_step.c) | 2 | 976 |
@@ -115,7 +115,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_pointer](src/f103/display_pointer.c) | 7 | 936 |
 | [display_points](src/f103/display_points.c) | 4 | 1,812 |
 | [display_preset](src/f103/display_preset.c) | 4 | 972 |
-| [display_print](src/f103/display_print.c) | 9 | 3,471 |
+| [display_print](src/f103/display_print.c) | 9 | 3,599 |
 | [display_print_page](src/f103/display_print_page.c) | 2 | 907 |
 | [display_progress](src/f103/display_progress.c) | 8 | 2,627 |
 | [display_progress_event](src/f103/display_progress_event.c) | 1 | 1,933 |
@@ -126,16 +126,16 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_rectangles](src/f103/display_rectangles.c) | 2 | 960 |
 | [display_refresh](src/f103/display_refresh.c) | 4 | 3,348 |
 | [display_rgb565](src/f103/display_rgb565.c) | 3 | 2,845 |
-| [display_start](src/f103/display_start.c) | 7 | 165 |
+| [display_start](src/f103/display_start.c) | 7 | 169 |
 | [display_storage](src/f103/display_storage.c) | 9 | 1,155 |
 | [display_targets](src/f103/display_targets.c) | 5 | 1,051 |
 | [display_text](src/f103/display_text.c) | 15 | 1,668 |
-| [display_titles](src/f103/display_titles.c) | 9 | 2,123 |
+| [display_titles](src/f103/display_titles.c) | 9 | 2,189 |
 | [display_touch](src/f103/display_touch.c) | 8 | 583 |
 | [display_visible](src/f103/display_visible.c) | 8 | 2,311 |
 | [display_widget_message](src/f103/display_widget_message.c) | 2 | 1,734 |
 | [display_widgets](src/f103/display_widgets.c) | 20 | 581 |
-| [display_windows](src/f103/display_windows.c) | 18 | 3,719 |
+| [display_windows](src/f103/display_windows.c) | 18 | 3,804 |
 | [dma](src/f103/dma.c) | 5 | 252 |
 | [double](src/f103/double.c) | 2 | 3,208 |
 | [epr](src/f103/epr.c) | 6 | 5,460 |
@@ -180,23 +180,23 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_browser_page](src/f103/sd_browser_page.c) | 1 | 1,300 |
 | [sd_browser_start](src/f103/sd_browser_start.c) | 1 | 404 |
 | [sd_card](src/f103/sd_card.c) | 2 | 2,585 |
-| [sd_config_defaults](src/f103/sd_config_defaults.c) | 1 | 328 |
+| [sd_config_defaults](src/f103/sd_config_defaults.c) | 1 | 684 |
 | [sd_config_report](src/f103/sd_config_report.c) | 2 | 584 |
 | [sd_conversion_tail](src/f103/sd_conversion_tail.c) | 2 | 3,628 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 190 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
-| [sd_fat](src/f103/sd_fat.c) | 6 | 4,970 |
-| [sd_file](src/f103/sd_file.c) | 4 | 15,291 |
+| [sd_fat](src/f103/sd_fat.c) | 6 | 5,258 |
+| [sd_file](src/f103/sd_file.c) | 4 | 16,395 |
 | [sd_home_axes](src/f103/sd_home_axes.c) | 1 | 540 |
 | [sd_home_cartesian](src/f103/sd_home_cartesian.c) | 1 | 1,916 |
 | [sd_home_delta](src/f103/sd_home_delta.c) | 1 | 948 |
 | [sd_home_xyz](src/f103/sd_home_xyz.c) | 3 | 2,058 |
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
 | [sd_list](src/f103/sd_list.c) | 3 | 2,897 |
-| [sd_loop_queue](src/f103/sd_loop_queue.c) | 3 | 2,114 |
+| [sd_loop_queue](src/f103/sd_loop_queue.c) | 3 | 3,374 |
 | [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 621 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 10,129 |
+| [sd_open](src/f103/sd_open.c) | 1 | 10,993 |
 | [sd_position](src/f103/sd_position.c) | 1 | 1,482 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
 | [sd_print_inputs](src/f103/sd_print_inputs.c) | 1 | 1,127 |
@@ -208,8 +208,8 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_runtime](src/f103/sd_runtime.c) | 2 | 6,700 |
 | [sd_save_position](src/f103/sd_save_position.c) | 1 | 1,577 |
 | [sd_scan](src/f103/sd_scan.c) | 1 | 1,161 |
-| [sd_spi_setup](src/f103/sd_spi_setup.c) | 3 | 577 |
-| [sd_stream](src/f103/sd_stream.c) | 2 | 5,122 |
+| [sd_spi_setup](src/f103/sd_spi_setup.c) | 3 | 579 |
+| [sd_stream](src/f103/sd_stream.c) | 2 | 5,698 |
 | [sd_write](src/f103/sd_write.c) | 1 | 763 |
 | [serial](src/f103/serial.c) | 22 | 13,001 |
 | [settings](src/f103/settings.c) | 6 | 218 |
@@ -251,25 +251,25 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [transfer_status](src/f103/transfer_status.c) | 1 | 1,400 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **942** | **563,732** |
+| **Total** | **942** | **570,784** |
 
 The totals exclude the following partial implementations.
 
 - [`q5_config_init`](src/f103/sd_config_init.c) (798 comparisons). The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.
 - [`q5_printer_setup`](src/f103/printer_setup.c) (567 comparisons). Startup, M21 and action 1017 share a destination. OpenQ5 mounts a card. The original service is missing.
 - [`q5_main_loop`](src/f103/sd_main_loop.c) (4,160 comparisons). OpenQ5 polls and records in C. The original control policy, stored format and close behavior are missing.
-- [`q5_drain_commands`](src/f103/sd_drain.c) (927 comparisons). The two recording calls match the main loop. The original effects and a normal caller are unknown.
-- [`q5_dispatch_m`](src/f103/dispatch_m.c) (6,492 comparisons). OpenQ5 implements ten SD requests. Tests of the original callers require supplied replies.
+- [`q5_drain_commands`](src/f103/sd_drain.c) (1,647 comparisons). The two recording calls match the main loop. The original effects and a normal caller are unknown.
+- [`q5_dispatch_m`](src/f103/dispatch_m.c) (9,372 comparisons). OpenQ5 implements ten SD requests. Tests of the original callers require supplied replies.
 - [`q5_fatal_stop`](src/f103/stop.c) (199 comparisons). OpenQ5 clears heater targets before closing an active file. Original service effects are unknown.
 - [`q5_qr_encode`](src/f103/display_qr.c) (1,374 comparisons). Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.
 - [`q5_startup_constructors`](src/f103/startup.c) (48 comparisons). The wrapper returns the original record pointer. Tests supply the third constructor effects before serial setup.
-- [`q5_ui_action`](src/f103/display_dispatch.c) (10,004 comparisons). Actions 1016 and 1017 share targets with M22 and M21. The original release and mount effects are unknown.
+- [`q5_ui_action`](src/f103/display_dispatch.c) (10,072 comparisons). Actions 1016 and 1017 share targets with M22 and M21. The original release and mount effects are unknown.
 - [`q5_pin_mode`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c) (3,724 comparisons). C rejects pin 89 before a stock clock write. Unknown modes reuse two stack bytes in stock.
 - [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (5,372 comparisons). C rejects pin 89. The original low-address bus response is unknown.
-- [`q5_receive_commands`](src/f103/command_input.c) (3,016 comparisons). A failed reopen or second short read calls the same missing poll as the main loop. OpenQ5 handles queued actions.
-- [`q5_browser_event`](src/f103/sd_browser_event.c) (3,234 comparisons). An alternate C scanner supports both directions and short pages. The original scanner is missing.
-- [`q5_browser_page`](src/f103/sd_browser_page.c) (800 comparisons). The alternate C scanner reads FAT directories. The original filter and scan body are missing.
-- [`q5_dialog_event`](src/f103/display_actions.c) (1,829 comparisons). A C provider opens and starts a selected job. The comparison still supplies selection and recovery replies.
+- [`q5_receive_commands`](src/f103/command_input.c) (3,304 comparisons). A failed reopen or second short read calls the same missing poll as the main loop. OpenQ5 handles queued actions.
+- [`q5_browser_event`](src/f103/sd_browser_event.c) (4,402 comparisons). An alternate C scanner supports both directions and short pages. The original scanner is missing.
+- [`q5_browser_page`](src/f103/sd_browser_page.c) (1,392 comparisons). The alternate C scanner reads FAT directories. The original filter and scan body are missing.
+- [`q5_dialog_event`](src/f103/display_actions.c) (1,833 comparisons). A C provider opens and starts a selected job. The comparison still supplies selection and recovery replies.
 - [`q5_read_temperature`](src/f103/thermal_sensor.c) (5,275 comparisons). Six types reference absent tables. Conditional loads are tested in isolation. C stops before the first read.
 <!-- /openq5:progress -->
 

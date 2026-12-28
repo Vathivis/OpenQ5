@@ -40,6 +40,15 @@ int openq5_record_command(const OpenQ5Record *request) {
 	if (job != Q5_PRINT_STATE || !job->recording || !Q5_COMMAND_QUEUE->pending ||
 			request->slot != Q5_COMMAND_QUEUE->slots)
 		return 0;
+	if (job->recording == OPENQ5_DISCARD_UPLOAD) {
+		// The open failed. There is no upload handle to close. A
+		// different reader can still own the descriptor. Only the end
+		// marker or a reset permits serial execution again.
+		if (request->end)
+			job->recording = 0;
+		q5_error_line("SD recording failed");
+		return 1;
+	}
 	Q5File *file = &job->file;
 	int failed = file->flags & Q5_FILE_ERROR;
 	if (request->end) {
