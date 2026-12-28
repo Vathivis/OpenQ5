@@ -4,6 +4,7 @@
 # ///
 """Build OpenQ5 from source and compare function behavior against a local Q5.zip."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import sys
@@ -14,6 +15,14 @@ import atlas
 import arm_runtime
 import boot_check
 import board_link
+import board_devices
+import display_reset_board
+import sd_card_diagnostic
+import thermal_board_test
+import thermal_board_pid
+import thermal_board_gains
+import thermal_board_incoming
+import thermal_board_idle
 import sd_profile
 import sd_independent
 import sd_independent_resume
@@ -282,6 +291,23 @@ def replay(raw, sections, entries, imports, offsets, update=False):
 	return startup, flows
 
 
+def connected_checks(sections, entries, raw=None, offsets=None, update=False):
+	"""Count every C entry used by each independent reset scenario once per visit."""
+	runs = {}
+	visits, interrupts = Counter(), Counter()
+	for suite in (board_link, board_devices, display_reset_board, thermal_board_test,
+			thermal_board_pid, thermal_board_gains, thermal_board_incoming, thermal_board_idle):
+		result = suite.verify(sections, entries, raw, offsets, update)
+		print("PASS", suite.__name__, result["starts"], "starts,", result["commands"], "commands,",
+			len(result["visits"]), "C entries", flush=True)
+		require(result["visits"] and result["visits"].keys() <= entries.keys(), suite.__name__)
+		runs[suite.__name__] = result
+		visits.update(result["visits"])
+		interrupts.update(result["interrupts"])
+	return dict(starts=sum(r["starts"] for r in runs.values()), commands=sum(r["commands"] for r in runs.values()),
+		visits=visits, interrupts=interrupts, runs=runs)
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("directory", type=Path, nargs="?", help="Directory holding the original Q5.zip")
@@ -316,7 +342,7 @@ def main():
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
 		for suite in (display_flash_linked, display_network_linked, sd_independent, sd_independent_resume):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
-		board = board_link.verify(sections, entries)
+		board = connected_checks(sections, entries)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
 		replay(None, sections, entries, imports, offsets)
@@ -325,7 +351,7 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
-	board = board_link.verify(sections, entries, raw, pair.offsets, args.update)
+	board = connected_checks(sections, entries, raw, pair.offsets, args.update)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
 		len(board["visits"]), "C entries", flush=True)
 	parts = sd_config_tail.verify(Comparison(raw, index, sections, entries, imports), index)
@@ -338,6 +364,8 @@ def main():
 	print("PASS missing sensor table boundaries", flush=True)
 	ports.check_missing_pin(pair)
 	print("PASS missing pin descriptor boundaries", flush=True)
+	pin_checks = ports.mode_requests(pair)
+	print("PASS", pin_checks, "GPIO mode request checks", flush=True)
 	default_irq_test.verify(pair, index["vectors"])
 	print("PASS", len(default_irq_test.SLOTS), "default IRQ entries", flush=True)
 	if args.pid_cycles:
@@ -399,7 +427,7 @@ def main():
 			sd_receiver_retry, sd_browser_link, sd_print_link, sd_drain, extra_entries_test,
 			sd_job_close, sd_cold_resume, sd_restart_fault,
 			sd_cold_fault, sd_uart_upload, sd_upload_fault,
-			sd_uart_send, sd_send_fault, sd_independent, sd_independent_resume,
+			sd_uart_send, sd_send_fault, sd_independent, sd_independent_resume, sd_card_diagnostic,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -442,6 +470,7 @@ def main():
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
 		profile_fragments=profile, pid_cycles=args.pid_cycles,
+		pin_requests=pin_checks,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")

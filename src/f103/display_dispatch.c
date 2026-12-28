@@ -82,7 +82,7 @@ static void level_next(int increment) {
 	if (point == 0 || point == 4 || point == 20 || point == 24)
 		point += increment;
 	Q5_U8(POINT) = point;
-	q5_level_point((int8_t)point);
+	q5_level_point((int8_t)point, 0);
 }
 
 static void set_temperatures(float nozzle, float bed) {

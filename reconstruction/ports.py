@@ -35,6 +35,54 @@ def check_missing_pin(pair):
 	pair.reset()
 
 
+def mode_requests(pair):
+	"""Check the two mode entries at the call sites, before any peripheral access."""
+	def clock(m, mask, enable, *_):
+		m.events.append(("clock", mask, enable))
+
+	def configure(m, port, descriptor, *_):
+		pins, speed, mode = struct.unpack("<HBB", m.cpu.mem_read(descriptor, 4))
+		m.events.append(("config", port, pins, speed, mode))
+
+	pair.reset()
+	original, rewritten = pair.machines
+	before = bytes(DATA)
+	modes = (4, 0x10, 0x48, 0x28, 0x18, 0x1c, 0)
+	total = 0
+	with pair.intercept("gpio_configure", "apb2_clock"):
+		pair.mock("apb2_clock", clock)
+		pair.mock("gpio_configure", configure)
+		for name, pin, mode in product(("q5_pin_mode", "q5_output_mode"), range(90), (*range(8), 255, 0xffffffff)):
+			address = 0x08076684 + 24*pin
+			port, mask, enable = struct.unpack("<III", original.cpu.mem_read(address, 12))
+			if pin == 89:
+				require((port, mask, enable) == (0, 0, 0x20202020))
+			else:
+				require(0x40010800 <= port <= 0x40012000 and mask.bit_count() == 1)
+			for seed in (0x1053, 0x28aa, 0x48ff):
+				# Stack frame of both original wrappers. The input modes
+				# retain speed. An unknown mode retains both bytes.
+				original.write(SP-22, seed, 2)
+				args = (pin, mode)
+				original.run(FLASH+pair.offsets[name], args, [0]*13, 0, 200, 0)
+				speed = 3 if mode in (1, 4, 5) else seed & 255
+				encoded = modes[mode] if mode < len(modes) else seed >> 8
+				expected = [("clock", enable, 1), ("config", port, mask, speed, encoded)]
+				require(original.events == expected, name, pin, mode, original.events, expected)
+				rewritten.run(pair.entries[name], args, [0]*13, 0, 200, 0)
+				if pin == 89 or mode >= len(modes):
+					require(not rewritten.events)
+				else:
+					# The C entry initializes the unused input speed to 3.
+					expected[1] = ("config", port, mask, 3, encoded)
+					require(rewritten.events == expected, name, pin, mode, rewritten.events)
+				total += 1
+	for m in pair.machines:
+		require(m.cpu.mem_read(SRAM, DATA) == before)
+	pair.reset()
+	return total
+
+
 def interrupts(pair):
 	aircr, config = 0xe000ed0c, 0x20000110
 	for group in range(8):

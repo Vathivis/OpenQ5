@@ -1,7 +1,7 @@
 """Check point order, both move destinations and the wait between them."""
 from itertools import product
 from random import Random
-from struct import pack
+from struct import pack, unpack
 from unittest.mock import patch
 
 from display_confirm import ACTIONS
@@ -9,11 +9,12 @@ from display_dispatch_test import AXES, FLAGS, MACHINE, NOW, STEPS
 from display_level_record_test import CELLS, INITIAL, MIRROR, MOTION, mesh_io
 from display_level_step_test import AUTO, WARNING, Z_RATE, motion_io, prepare
 from display_print_test import bits
-from machine import FLASH, require
+from machine import DATA, FLASH, SRAM, require
 
 XY_RATE = MIRROR+0x348
 HEIGHT = MIRROR+0x328
 GRID = 0x20003b40
+INPUTS = GRID+0x40
 POINT = FLAGS+1
 
 
@@ -25,18 +26,51 @@ def setup(pair, auto, height, lift=0, xy=24, z=2):
 	pair.write(GRID, pack("<4i", -1, -2, 128, 256))
 
 
-def visit(pair, grid, point, x=0, y=0):
+def visit(pair, grid, point, x=0, y=0, col=0, row=0, wrapper=False):
 	run = pair.original.run
+	data = pack("<ffii", x, y, col, row)
+	pair.write(INPUTS, data)
 
 	def seed(entry, argv, registers, *args):
-		if entry == FLASH+0x19958:
+		if entry in (FLASH+0x19958, FLASH+0x19344):
 			registers = list(registers)
-			registers[11], registers[4] = argv[2:]
-			argv = argv[:2]
+			registers[11], registers[4], registers[9], registers[7] = unpack("<4I", data)
+			argv = argv[:-1]
 		return run(entry, argv, registers, *args)
 
 	with patch.object(pair.original, "run", seed):
-		pair.call("level_visit", grid, point, bits(x), bits(y))
+		if wrapper:
+			pair.call("level_point", point, INPUTS)
+		else:
+			pair.call("level_visit", grid, point, INPUTS)
+
+
+def inherited(pair):
+	# Non-delta X and Y come from R11 and R4. Above point 24 the grid
+	# can also retain R9 and R7. Point 255 can wrap during corner skipping.
+	for mode, index in product((0, 1, 3, 7), range(256)):
+		setup(pair, index & 1, 1)
+		pair.write(MACHINE+4, mode, 1)
+		col, row = ((-2, 6), (0, 4), (4, 0), (0, 0))[index % 4]
+		visit(pair, MOTION, index-256, 13.25, -5.75, col, row, wrapper=True)
+		if index >= 25:
+			if mode == 3 and index == 255:
+				col, row = 1, 4
+			require(pair.original.cpu.mem_read(MOTION, 8) == pack("<ff", col, row))
+		if mode != 3:
+			require(pair.original.cpu.mem_read(AXES, 8) == pack("<ff", 13.25, -5.75))
+	for mode, index, col, row in product((0, 3), (24, 25, 26, 255, 256, 0x80000000, 0xffffffff), (0, 3), (2, 4)):
+		setup(pair, 1, 0.125)
+		pair.write(MACHINE+4, mode, 1)
+		visit(pair, GRID, index, 2.5, 1.75, col, row)
+	# A C caller that cannot provide the register state cannot request
+	# an inherited move. These refusal checks are outside the stock count.
+	m = pair.rewrite
+	for mode, point in ((0, 0), (1, 13), (3, 25), (3, 255)):
+		pair.write(MACHINE+4, mode, 1)
+		before = m.cpu.mem_read(SRAM, DATA)
+		m.run(pair.entries["q5_level_point"], (point, 0), [0]*13, 0, 1000, 0)
+		require(not m.events and m.cpu.mem_read(SRAM, DATA) == before)
 
 
 def points(pair, replies):
@@ -76,7 +110,7 @@ def points(pair, replies):
 	for point in range(25):
 		setup(pair, 1, 4)
 		replies["changes"] = [(Z_RATE, bits(3)), (0x20001cd4, bits(-1)), (AXES, bits(2.125)), (AUTO, bytes([0]))]
-		pair.call("level_point", point)
+		pair.call("level_point", point, 0)
 		require(pair.original.events[-1][0] == "survey" and pair.original.events[-1][5] == bits(3))
 	replies.clear()
 	replies["queue"] = 1
@@ -133,13 +167,14 @@ def verify(pair):
 	pair.reset(rng.randbytes(65536))
 	with motion_io(pair) as replies:
 		points(pair, replies)
+		inherited(pair)
 		for point, upper in product(range(25), (0, 0x100, -0x100, 0x7fff0000)):
 			setup(pair, 0, 1)
-			pair.call("level_point", point+upper)
+			pair.call("level_point", point+upper, 0)
 		for _ in range(256):
 			setup(pair, rng.randrange(2), rng.uniform(-5, 10))
 			pair.write(MOTION+8, rng.randbytes(8))
 			pair.write(MOTION+0x3c, pack("<2f", rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02)))
-			pair.call("level_point", rng.randrange(25))
+			pair.call("level_point", rng.randrange(25), 0)
 		queued(pair)
 		traverse(pair)

@@ -598,9 +598,12 @@ def config_fragments(md, raw, origin):
 
 def analyze(raw, board):
 	origin, nvec = (base, 76) if board == 'F103' else (f4base, 98)
-	# Calls into the early F103 archive region do not give coherent Thumb
-	# paths. Keep the edges without treating these bytes as callable code.
+	# Record the identity of the input file. Keep only the vectors and
+	# mapped application in the byte buffer available to disassembly.
+	identity = sha(raw)
 	first = 0x8000 if board == 'F103' else 4*nvec
+	if board == 'F103':
+		raw = raw[:4*nvec] + bytes(first-4*nvec) + raw[first:]
 	md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
 	roots = defaultdict(set)
 	vectors = []
@@ -629,7 +632,7 @@ def analyze(raw, board):
 		literals.update(slots)
 	totals, ranges = coverage(len(raw), nvec, first, sizes, tables, literals, pieces)
 	loads = [(k, *literals[k]) for k in sorted(literals)]
-	return dict(board=board, base=origin, size=len(raw), sha256=sha(raw), initial_sp=word(raw, 0),
+	return dict(board=board, base=origin, size=len(raw), sha256=identity, initial_sp=word(raw, 0),
 		vectors=vectors, commands=cases, defaults=defaults, coverage=totals, ranges=ranges,
 		fragments=fragments, fragment_blocks=parts,
 		functions=functions, blocks=blocks, tables=[(k, *tables[k]) for k in sorted(tables)],

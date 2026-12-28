@@ -19,9 +19,9 @@ PARTIAL = {
 	"q5_fatal_stop": "With an active SD print the comparison stops before a call outside the application.",
 	"q5_qr_encode": "Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.",
 	"q5_startup_constructors": "The third constructor leaves the mapped application. Serial setup is tested separately.",
-	"q5_ui_action": "Actions 1016 and 1017 leave the application. Direct edits take an explicit delta in C.",
-	"q5_level_point": "The Q5 delta panel is tested. Other geometries rely on inherited register values and the wrapper omits the move.",
-	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O."
+	"q5_ui_action": "Actions 1016 and 1017 leave the application. Edits take an explicit delta. The panel omits moves that need unspecified register values.",
+	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O." +
+		(" Unknown modes retain two stack bytes in stock and are rejected in C." if name.endswith("_mode") else "")
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},
 	"q5_receive_commands": "The SD retry after a failed reopen or second short read leaves the mapped application.",
 	"q5_browser_event": "Two directory scan calls are external. The event tests check their boundaries and separate continuations.",
@@ -129,8 +129,8 @@ def render(indexes, owners, counts, flows, connected):
 		f"{sum(r['commands'] for r in flows):,} commands, {sum(r['segments'] for r in flows):,} motion segments, "
 		f"{sum(r['queued'] for r in flows):,} queue records and {sum(r['contacts'] for r in flows):,} "
 		"simulated probe contacts across both tower calculation modes.", "",
-		f"The [connected board test](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) runs "
-		f"{connected['commands']:,} serial commands across {connected['starts']} starts. It compares RAM, EEPROM, "
+		f"The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run "
+		f"{connected['commands']:,} serial commands across {connected['starts']} starts. They compare RAM, EEPROM, "
 		"serial output and simulated peripheral operations. Four missing services have explicit test responses. "
 		"The command and reset tests reach some of the same entries. Do not add the two counts.", "",
 		"Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "

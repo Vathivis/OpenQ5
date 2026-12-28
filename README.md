@@ -4,17 +4,19 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**Open verification issue** — In the [serial stop tests](docs/RECONSTRUCTION.md#serial-stop-observation), both the mapped 2.5 program and the C build replied `Unknown command:M112` and retained both simulated heater targets. Four application services still have simulated responses. The tests do not establish how a printer responds.
+
 ## Reconstruction progress
 
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 962 | 962 | 941 |
+| [F103](docs/F103.csv) | 962 | 962 | 942 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 function index identifies **330,192 bytes** of instructions. Named functions cover 330,192 of these bytes. Functions with C rewrites cover 292,632. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 function index identifies **330,192 bytes** of instructions. Named functions cover 330,192 of these bytes. Functions with C rewrites cover 292,640. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 The [SD settings parser](docs/RECONSTRUCTION.md#sd-settings-parser) adds 5,332 instruction bytes in 3 separate blocks of code. Their tests run independently. The missing entry keeps them outside the function count.
 
@@ -22,11 +24,11 @@ The [SD settings parser](docs/RECONSTRUCTION.md#sd-settings-parser) adds 5,332 i
 | --- | ---: |
 | Identified by name | 962 |
 | C implementation in the shared build, including partial entries | 962 |
-| Partial implementations | 21 |
-| Complete rewrites with passing independent stock comparisons | 941 |
+| Partial implementations | 20 |
+| Complete rewrites with passing independent stock comparisons | 942 |
 | Called directly from stock code in the command tests | 4 |
 | Complete C functions reached in the command tests without stock flash | 110 |
-| Complete C functions reached from reset with simulated services | 220 |
+| Complete C functions reached from reset with simulated services | 416 |
 | Partial C functions reached from reset with simulated services | 10 |
 | Verified in a complete standalone application | 0 |
 
@@ -34,7 +36,7 @@ The complete count includes 51 [default interrupt handlers](src/f103/default_irq
 
 The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
 
-The [connected board test](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) runs 92 serial commands across 4 starts. It compares RAM, EEPROM, serial output and simulated peripheral operations. Four missing services have explicit test responses. The command and reset tests reach some of the same entries. Do not add the two counts.
+The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 258 serial commands across 30 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. Four missing services have explicit test responses. The command and reset tests reach some of the same entries. Do not add the two counts.
 
 Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. The [reset check](reconstruction/boot_check.py) covers all 76 vector words and startup through the first two constructors. The third constructor remains unresolved. The [display test](reconstruction/display_panel_linked.py) checks startup and navigation with simulated resources. The command tests start separately with simulated printer settings.
 
@@ -68,7 +70,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_choices](src/f103/display_choices.c) | 18 | 1,561 |
 | [display_compare](src/f103/display_compare.c) | 2 | 3,205 |
 | [display_cursor](src/f103/display_cursor.c) | 2 | 2,904 |
-| [display_diagnostics](src/f103/display_diagnostics.c) | 3 | 808 |
+| [display_diagnostics](src/f103/display_diagnostics.c) | 3 | 982 |
 | [display_dialog](src/f103/display_dialog.c) | 4 | 330 |
 | [display_dirty](src/f103/display_dirty.c) | 11 | 1,334 |
 | [display_draw](src/f103/display_draw.c) | 23 | 4,434 |
@@ -89,7 +91,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_jog](src/f103/display_jog.c) | 4 | 3,902 |
 | [display_layout](src/f103/display_layout.c) | 8 | 1,526 |
 | [display_level](src/f103/display_level.c) | 2 | 687 |
-| [display_level_point](src/f103/display_level_point.c) | 1 | 1,100 |
+| [display_level_point](src/f103/display_level_point.c) | 2 | 2,561 |
 | [display_level_record](src/f103/display_level_record.c) | 1 | 1,702 |
 | [display_level_step](src/f103/display_level_step.c) | 2 | 976 |
 | [display_lifecycle](src/f103/display_lifecycle.c) | 11 | 3,477 |
@@ -158,7 +160,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [queue_planner](src/f103/queue_planner.c) | 3 | 3,856 |
 | [report](src/f103/report.c) | 24 | 1,155 |
 | [runtime](src/f103/runtime.c) | 8 | 1,904 |
-| [scatter](src/f103/scatter.c) | 5 | 1,848 |
+| [scatter](src/f103/scatter.c) | 5 | 2,258 |
 | [sd_allocate](src/f103/sd_allocate.c) | 2 | 427 |
 | [sd_browser_clear](src/f103/sd_browser_clear.c) | 1 | 645 |
 | [sd_browser_page](src/f103/sd_browser_page.c) | 1 | 1,300 |
@@ -169,8 +171,8 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_conversion_tail](src/f103/sd_conversion_tail.c) | 2 | 3,628 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 163 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
-| [sd_fat](src/f103/sd_fat.c) | 6 | 4,446 |
-| [sd_file](src/f103/sd_file.c) | 4 | 13,641 |
+| [sd_fat](src/f103/sd_fat.c) | 6 | 4,862 |
+| [sd_file](src/f103/sd_file.c) | 4 | 14,475 |
 | [sd_home_axes](src/f103/sd_home_axes.c) | 1 | 540 |
 | [sd_home_cartesian](src/f103/sd_home_cartesian.c) | 1 | 1,916 |
 | [sd_home_delta](src/f103/sd_home_delta.c) | 1 | 948 |
@@ -180,7 +182,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_loop_queue](src/f103/sd_loop_queue.c) | 3 | 2,114 |
 | [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 585 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 8,771 |
+| [sd_open](src/f103/sd_open.c) | 1 | 9,325 |
 | [sd_position](src/f103/sd_position.c) | 1 | 1,482 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
 | [sd_print_inputs](src/f103/sd_print_inputs.c) | 1 | 1,127 |
@@ -193,7 +195,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_save_position](src/f103/sd_save_position.c) | 1 | 1,577 |
 | [sd_scan](src/f103/sd_scan.c) | 1 | 1,161 |
 | [sd_spi_setup](src/f103/sd_spi_setup.c) | 3 | 576 |
-| [sd_stream](src/f103/sd_stream.c) | 2 | 4,844 |
+| [sd_stream](src/f103/sd_stream.c) | 2 | 4,906 |
 | [sd_write](src/f103/sd_write.c) | 1 | 763 |
 | [serial](src/f103/serial.c) | 22 | 13,001 |
 | [settings](src/f103/settings.c) | 6 | 218 |
@@ -235,7 +237,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [transfer_status](src/f103/transfer_status.c) | 1 | 675 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **941** | **550,416** |
+| **Total** | **942** | **554,327** |
 
 The totals exclude the following partial implementations.
 
@@ -247,9 +249,9 @@ The totals exclude the following partial implementations.
 - [`q5_fatal_stop`](src/f103/stop.c) (55 comparisons). With an active SD print the comparison stops before a call outside the application.
 - [`q5_qr_encode`](src/f103/display_qr.c) (646 comparisons). Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.
 - [`q5_startup_constructors`](src/f103/startup.c) (16 comparisons). The third constructor leaves the mapped application. Serial setup is tested separately.
-- [`q5_ui_action`](src/f103/display_dispatch.c) (9,994 comparisons). Actions 1016 and 1017 leave the application. Direct edits take an explicit delta in C.
-- [`q5_level_point`](src/f103/display_level_point.c) (381 comparisons). The Q5 delta panel is tested. Other geometries rely on inherited register values and the wrapper omits the move.
-- [`q5_pin_mode`](src/f103/gpio.c), [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (2,484 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O.
+- [`q5_ui_action`](src/f103/display_dispatch.c) (9,994 comparisons). Actions 1016 and 1017 leave the application. Edits take an explicit delta. The panel omits moves that need unspecified register values.
+- [`q5_pin_mode`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c) (1,288 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O. Unknown modes retain two stack bytes in stock and are rejected in C.
+- [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (1,196 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O.
 - [`q5_receive_commands`](src/f103/command_input.c) (2,032 comparisons). The SD retry after a failed reopen or second short read leaves the mapped application.
 - [`q5_browser_event`](src/f103/sd_browser_event.c) (2,778 comparisons). Two directory scan calls are external. The event tests check their boundaries and separate continuations.
 - [`q5_browser_page`](src/f103/sd_browser_page.c) (662 comparisons). The directory scan leaves the application. Setup and the continuation have separate tests.
