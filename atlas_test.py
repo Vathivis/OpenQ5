@@ -66,6 +66,17 @@ class Analysis(unittest.TestCase):
 			self.assertEqual(list(query(report,hex(addr))),list(query(report,field['name'])))
 			self.assertEqual(len(list(query(report,field['name']))),field['direct_loads']+2)
 		if f103:
+			parts = {f['entry']: f for f in report['fragments']}
+			self.assertEqual(set(parts), {0x8004, 0x8084, 0x9538})
+			self.assertFalse(set(parts) & set(functions))
+			self.assertEqual(report['coverage']['fragment'], 5332)
+			self.assertEqual(len(report['fragment_blocks']), 390)
+			self.assertEqual(set(b['start'] for b in report['fragment_blocks']),
+				{p for part in parts.values() for p in part['blocks']})
+			self.assertEqual({pc for pc, _ in parts[0x8084]['exits']},
+				{0x94c6, 0x94d0, 0x94f6, 0x950e, 0x9520, 0x952a, 0x9534})
+			self.assertIn('0x9538 config_finish_file', '\n'.join(query(report, 'fat_rename')))
+			self.assertIn('0x9534 external branch', '\n'.join(query(report, 'config_line_tail')))
 			menus = next(targets for pc, op, targets in report['tables'] if pc == 0x2db7c and op == 'tbb')
 			self.assertEqual((len(menus), len(set(menus)), menus.count(0x2dc48)), (34, 29, 6))
 			self.assertTrue(set(menus) <= set(names['menu_clear']['blocks']))

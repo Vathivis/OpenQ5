@@ -99,10 +99,13 @@ def render(indexes, owners, counts, flows):
 		"Each column includes the entries in the next column. A name describes the inferred purpose. "
 		"A rewrite must compile for ARM and pass direct comparisons with the original function. "
 		"The counts do not measure how much work remains.", "",
-		f"The F103 index identifies **{main['coverage']['code']:,} bytes** of instructions. "
+		f"The F103 function index identifies **{main['coverage']['code']:,} bytes** of instructions. "
 		f"Named functions cover {code_size(main, named):,} of these bytes. "
 		f"Functions with C rewrites cover {code_size(main, rewritten):,}. "
 		"Each shared block counts once. These numbers describe the original code, not test coverage.", "",
+		f"The [SD settings parser](docs/RECONSTRUCTION.md#sd-settings-parser) adds "
+		f"{main['coverage']['fragment']:,} instruction bytes in {len(main['fragments'])} separate blocks of code. "
+		"Their tests run independently. The missing entry keeps them outside the function count.", "",
 		"| F103 verification stage | Functions |",
 		"| --- | ---: |",
 		f"| Identified by name | {len(named):,} |",

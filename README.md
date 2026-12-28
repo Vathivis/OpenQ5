@@ -14,7 +14,9 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **330,192 bytes** of instructions. Named functions cover 330,192 of these bytes. Functions with C rewrites cover 292,632. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 function index identifies **330,192 bytes** of instructions. Named functions cover 330,192 of these bytes. Functions with C rewrites cover 292,632. Each shared block counts once. These numbers describe the original code, not test coverage.
+
+The [SD settings parser](docs/RECONSTRUCTION.md#sd-settings-parser) adds 5,332 instruction bytes in 3 separate blocks of code. Their tests run independently. The missing entry keeps them outside the function count.
 
 | F103 verification stage | Functions |
 | --- | ---: |
@@ -35,7 +37,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |
 | [angles](src/f103/angles.c) | 3 | 3,007 |
-| [application](src/f103/application.c) | 3 | 1,172 |
+| [application](src/f103/application.c) | 3 | 1,592 |
 | [arc_length](src/f103/arc_length.c) | 4 | 12,360 |
 | [arc_move](src/f103/arc_move.c) | 1 | 982 |
 | [arc_segments](src/f103/arc_segments.c) | 1 | 232 |
@@ -50,7 +52,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [default_irq](src/f103/default_irq.c) | 51 | 306 |
 | [delta_endstops](src/f103/delta_endstops.c) | 1 | 3,682 |
 | [delta_queue](src/f103/delta_queue.c) | 1 | 747 |
-| [dispatch](src/f103/dispatch.c) | 1 | 524 |
+| [dispatch](src/f103/dispatch.c) | 1 | 532 |
 | [dispatch_g](src/f103/dispatch_g.c) | 1 | 1,662 |
 | [display_actions](src/f103/display_actions.c) | 4 | 1,030 |
 | [display_assets](src/f103/display_assets.c) | 6 | 2,761 |
@@ -58,7 +60,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_bitmap_record](src/f103/display_bitmap_record.c) | 4 | 1,077 |
 | [display_button](src/f103/display_button.c) | 4 | 1,332 |
 | [display_calibration](src/f103/display_calibration.c) | 2 | 581 |
-| [display_catalog](src/f103/display_catalog.c) | 1 | 256 |
+| [display_catalog](src/f103/display_catalog.c) | 1 | 257 |
 | [display_choices](src/f103/display_choices.c) | 18 | 1,557 |
 | [display_compare](src/f103/display_compare.c) | 2 | 3,205 |
 | [display_cursor](src/f103/display_cursor.c) | 2 | 2,904 |
@@ -82,18 +84,18 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_job](src/f103/display_job.c) | 7 | 2,424 |
 | [display_jog](src/f103/display_jog.c) | 4 | 3,902 |
 | [display_layout](src/f103/display_layout.c) | 8 | 1,526 |
-| [display_level](src/f103/display_level.c) | 2 | 686 |
+| [display_level](src/f103/display_level.c) | 2 | 687 |
 | [display_level_point](src/f103/display_level_point.c) | 1 | 1,100 |
 | [display_level_record](src/f103/display_level_record.c) | 1 | 1,702 |
 | [display_level_step](src/f103/display_level_step.c) | 2 | 976 |
 | [display_lifecycle](src/f103/display_lifecycle.c) | 11 | 3,421 |
 | [display_link](src/f103/display_link.c) | 5 | 2,744 |
-| [display_navigation](src/f103/display_navigation.c) | 36 | 1,366 |
+| [display_navigation](src/f103/display_navigation.c) | 36 | 1,400 |
 | [display_paint](src/f103/display_paint.c) | 11 | 1,490 |
-| [display_pointer](src/f103/display_pointer.c) | 7 | 783 |
+| [display_pointer](src/f103/display_pointer.c) | 7 | 816 |
 | [display_points](src/f103/display_points.c) | 4 | 1,812 |
 | [display_preset](src/f103/display_preset.c) | 4 | 972 |
-| [display_print](src/f103/display_print.c) | 9 | 2,271 |
+| [display_print](src/f103/display_print.c) | 9 | 2,276 |
 | [display_print_page](src/f103/display_print_page.c) | 2 | 907 |
 | [display_progress](src/f103/display_progress.c) | 8 | 1,734 |
 | [display_progress_event](src/f103/display_progress_event.c) | 1 | 1,933 |
@@ -104,11 +106,11 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [display_rectangles](src/f103/display_rectangles.c) | 2 | 960 |
 | [display_refresh](src/f103/display_refresh.c) | 4 | 3,348 |
 | [display_rgb565](src/f103/display_rgb565.c) | 3 | 2,845 |
-| [display_start](src/f103/display_start.c) | 7 | 154 |
+| [display_start](src/f103/display_start.c) | 7 | 156 |
 | [display_storage](src/f103/display_storage.c) | 9 | 1,155 |
 | [display_targets](src/f103/display_targets.c) | 5 | 1,051 |
 | [display_text](src/f103/display_text.c) | 15 | 1,077 |
-| [display_titles](src/f103/display_titles.c) | 9 | 2,045 |
+| [display_titles](src/f103/display_titles.c) | 9 | 2,046 |
 | [display_touch](src/f103/display_touch.c) | 8 | 583 |
 | [display_visible](src/f103/display_visible.c) | 8 | 2,311 |
 | [display_widget_message](src/f103/display_widget_message.c) | 2 | 1,734 |
@@ -126,7 +128,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [format_output](src/f103/format_output.c) | 4 | 3,701 |
 | [g32](src/f103/g32.c) | 1 | 612 |
 | [gpio](src/f103/gpio.c) | 6 | 537 |
-| [interrupts](src/f103/interrupts.c) | 20 | 2,875 |
+| [interrupts](src/f103/interrupts.c) | 20 | 6,761 |
 | [kinematics](src/f103/kinematics.c) | 3 | 3,909 |
 | [lcd_bus](src/f103/lcd_bus.c) | 6 | 2,255 |
 | [lcd_setup](src/f103/lcd_setup.c) | 4 | 299 |
@@ -152,7 +154,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [queue_planner](src/f103/queue_planner.c) | 3 | 3,856 |
 | [report](src/f103/report.c) | 24 | 1,155 |
 | [runtime](src/f103/runtime.c) | 8 | 1,904 |
-| [scatter](src/f103/scatter.c) | 5 | 1,147 |
+| [scatter](src/f103/scatter.c) | 5 | 1,358 |
 | [sd_allocate](src/f103/sd_allocate.c) | 2 | 427 |
 | [sd_browser_clear](src/f103/sd_browser_clear.c) | 1 | 645 |
 | [sd_browser_page](src/f103/sd_browser_page.c) | 1 | 1,300 |
@@ -163,8 +165,8 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_conversion_tail](src/f103/sd_conversion_tail.c) | 2 | 3,628 |
 | [sd_directory](src/f103/sd_directory.c) | 2 | 163 |
 | [sd_disk](src/f103/sd_disk.c) | 5 | 156 |
-| [sd_fat](src/f103/sd_fat.c) | 6 | 2,176 |
-| [sd_file](src/f103/sd_file.c) | 4 | 9,448 |
+| [sd_fat](src/f103/sd_fat.c) | 6 | 2,466 |
+| [sd_file](src/f103/sd_file.c) | 4 | 10,048 |
 | [sd_home_axes](src/f103/sd_home_axes.c) | 1 | 540 |
 | [sd_home_cartesian](src/f103/sd_home_cartesian.c) | 1 | 1,916 |
 | [sd_home_delta](src/f103/sd_home_delta.c) | 1 | 948 |
@@ -172,9 +174,9 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_init](src/f103/sd_init.c) | 1 | 301 |
 | [sd_list](src/f103/sd_list.c) | 3 | 1,947 |
 | [sd_loop_queue](src/f103/sd_loop_queue.c) | 3 | 2,114 |
-| [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 401 |
+| [sd_mkdir](src/f103/sd_mkdir.c) | 1 | 483 |
 | [sd_name](src/f103/sd_name.c) | 3 | 1,197 |
-| [sd_open](src/f103/sd_open.c) | 1 | 6,355 |
+| [sd_open](src/f103/sd_open.c) | 1 | 6,645 |
 | [sd_position](src/f103/sd_position.c) | 1 | 1,482 |
 | [sd_power](src/f103/sd_power.c) | 1 | 116 |
 | [sd_print_inputs](src/f103/sd_print_inputs.c) | 1 | 1,127 |
@@ -187,7 +189,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [sd_save_position](src/f103/sd_save_position.c) | 1 | 1,529 |
 | [sd_scan](src/f103/sd_scan.c) | 1 | 1,161 |
 | [sd_spi_setup](src/f103/sd_spi_setup.c) | 3 | 574 |
-| [sd_stream](src/f103/sd_stream.c) | 2 | 3,832 |
+| [sd_stream](src/f103/sd_stream.c) | 2 | 3,914 |
 | [sd_write](src/f103/sd_write.c) | 1 | 763 |
 | [serial](src/f103/serial.c) | 22 | 808 |
 | [settings](src/f103/settings.c) | 6 | 218 |
@@ -196,7 +198,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [single_angles](src/f103/single_angles.c) | 4 | 10,034 |
 | [single_runtime](src/f103/single_runtime.c) | 4 | 5,757 |
 | [spi](src/f103/spi.c) | 9 | 416 |
-| [startup](src/f103/startup.c) | 5 | 223 |
+| [startup](src/f103/startup.c) | 5 | 224 |
 | [step_delta](src/f103/step_delta.c) | 1 | 4,348 |
 | [step_linear](src/f103/step_linear.c) | 1 | 5,849 |
 | [step_pins](src/f103/step_pins.c) | 2 | 1,168 |
@@ -207,35 +209,35 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [termination](src/f103/termination.c) | 3 | 22 |
 | [thermal_adc](src/f103/thermal_adc.c) | 12 | 984 |
 | [thermal_channels](src/f103/thermal_channels.c) | 5 | 1,831 |
-| [thermal_control](src/f103/thermal_control.c) | 1 | 2,058 |
+| [thermal_control](src/f103/thermal_control.c) | 1 | 2,060 |
 | [thermal_extruders](src/f103/thermal_extruders.c) | 7 | 7,873 |
 | [thermal_notify](src/f103/thermal_notify.c) | 1 | 12 |
-| [thermal_periodic](src/f103/thermal_periodic.c) | 6 | 1,560 |
+| [thermal_periodic](src/f103/thermal_periodic.c) | 6 | 1,594 |
 | [thermal_pwm](src/f103/thermal_pwm.c) | 1 | 2,297 |
 | [thermal_report](src/f103/thermal_report.c) | 3 | 868 |
 | [thermal_targets](src/f103/thermal_targets.c) | 4 | 2,282 |
 | [thermal_tune](src/f103/thermal_tune.c) | 1 | 114 |
 | [thermal_usage](src/f103/thermal_usage.c) | 2 | 576 |
 | [timer_setup](src/f103/timer_setup.c) | 5 | 967 |
-| [timers](src/f103/timers.c) | 18 | 33,068 |
+| [timers](src/f103/timers.c) | 18 | 47,108 |
 | [tool_control](src/f103/tool_control.c) | 4 | 1,098 |
 | [transfer_buffer](src/f103/transfer_buffer.c) | 1 | 1,867 |
 | [transfer_helpers](src/f103/transfer_helpers.c) | 4 | 4,980 |
 | [transfer_packet](src/f103/transfer_packet.c) | 3 | 495 |
 | [transfer_poll](src/f103/transfer_poll.c) | 3 | 1,113 |
 | [transfer_receive](src/f103/transfer_receive.c) | 1 | 1,785 |
-| [transfer_serial](src/f103/transfer_serial.c) | 6 | 1,739 |
+| [transfer_serial](src/f103/transfer_serial.c) | 6 | 1,743 |
 | [transfer_startup](src/f103/transfer_startup.c) | 2 | 80 |
 | [transfer_status](src/f103/transfer_status.c) | 1 | 675 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **941** | **447,624** |
+| **Total** | **941** | **467,651** |
 
 The totals exclude the following partial implementations.
 
 - [`q5_config_init`](src/f103/sd_config_init.c) (558 comparisons). The setup request leaves the application. Defaults and the later SPI and offset checks have separate tests.
-- [`q5_printer_setup`](src/f103/printer_setup.c) (419 comparisons). The setup entry and timer continuation have separate tests around an external print service.
-- [`q5_main_loop`](src/f103/sd_main_loop.c) (3,814 comparisons). Three print service calls leave the application. Loop sections have separate comparisons.
+- [`q5_printer_setup`](src/f103/printer_setup.c) (423 comparisons). The setup entry and timer continuation have separate tests around an external print service.
+- [`q5_main_loop`](src/f103/sd_main_loop.c) (4,138 comparisons). Three print service calls leave the application. Loop sections have separate comparisons.
 - [`q5_drain_commands`](src/f103/sd_drain.c) (747 comparisons). Two recording calls leave the application. Their request arguments and return paths have separate tests.
 - [`q5_dispatch_m`](src/f103/dispatch_m.c) (3,369 comparisons). Ten SD commands leave the mapped application. Requests and application continuations have separate comparisons.
 - [`q5_fatal_stop`](src/f103/stop.c) (55 comparisons). With an active SD print the comparison stops before a call outside the application.

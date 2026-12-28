@@ -451,3 +451,19 @@ The [job close tests](../reconstruction/sd_job_close.py) compare the file handle
 The [heater startup tests](../reconstruction/thermal_startup_channels_test.py) check 11 profiles with blank, retained and damaged settings. The [fault tests](../reconstruction/thermal_linked_faults_test.py) compare queued motion, controller requests, heater outputs and recovery. During a wait, a command that passed its initial checks can write a new target after shutdown. The following control pass keeps both duties at zero in the tested fault cases. A general fatal stop without a heater fault can leave the targets and PWM active. The tests preserve these differences.
 
 The [action tests](../reconstruction/display_action_sources_test.py) follow menu selections to the outgoing file requests. The [continuation tests](../reconstruction/display_request_blocks_test.py) enter the later blocks with separate inputs. No external operation or return value is inferred. The [overlay tests](../reconstruction/display_overlay_test.py) exercise the remaining display callbacks during clipping and painting.
+
+## SD settings parser
+
+The [mapped parser](../src/f103/sd_config_tail.h) has three independent sections. The [comparisons](../reconstruction/sd_config_tail.py) supply the file object in R4 and use R5, R6 and R7 for the EEPROM mirror, machine settings and display settings. These inputs agree with the known storage and field layouts. No prologue establishes them in this part of the file. The tests execute all 390 indexed block starts. This does not establish every possible branch result.
+
+| Offset | Visible operation | Limit of the comparison |
+| --- | --- | --- |
+| `0x8004` | Search for an inherited key, skip 21 bytes and copy a padded 96-byte value | The test supplies a synthetic key because the original text is unknown. |
+| `0x8084` | Search for 31 visible keys, convert values and update settings | Seven branches after the screen option leave the application. We stop at each boundary. |
+| `0x9538` | Close the input, remove the old destination and rename the input | This section starts with its own file handle and path pointers. |
+
+The parser searches the entire supplied line once per key. A match does not end the search for other keys. Numeric fields omit spaces and tabs. Command and message text retains them. The first coordinate of each endstop pair stops at a comma or a space. The second stops at a carriage return, line feed or `#`. Temperature presets store floating point values in RAM and truncated integers in EEPROM. The screen option reads two hexadecimal digits after skipping one character past the initial zero.
+
+File tests compare the close, unlink and rename requests, including failures. Separate tests operate on FAT12, FAT16 and FAT32 media with missing, existing and locked destinations. All media and storage devices are simulated. The earlier configuration request, line reader and return from the external branches are still unresolved. This code is not an SD configuration installer.
+
+The [power interruption tests](../reconstruction/sd_restart_fault.py) compare recovery after sector writes and failed transfers. The [heater tests](../reconstruction/thermal_startup_defaults_test.py) use the C initializers and restart from the resulting EEPROM data. The [screen tests](../reconstruction/display_setup_test.py) check the transition to manual leveling and back with simulated graphics and touch.

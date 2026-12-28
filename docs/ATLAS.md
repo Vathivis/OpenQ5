@@ -99,12 +99,15 @@ Numbers are integers. Offsets start at zero, and each end offset is exclusive. `
 | `vectors` | File offsets for vector slots 1 onward, starting with reset. Reserved slots are null. |
 | `commands`, `defaults` | Case offsets by code and unmatched destinations by G or M |
 | `functions` | Each candidate has an `entry`, optional `name`, `evidence`, block starts and `calls` as [site, destination, kind]. A branch into another function is a `tail_candidate`. |
+| `fragments`, `fragment_blocks` | Independently entered sections of the SD settings parser with incoming register and stack requirements. The `exits` list gives the site and target of each transfer out of the mapped application. |
 | `blocks` | Each block has `start`, `end`, final instruction `site` and `edges` as [kind, destination]. A null destination marks a return, unresolved transfer or trap. |
 | `tables` | [instruction offset, TBB or TBH mnemonic, ordered target offsets] |
 | `literals` | [load instruction offset, literal slot offset, loaded word]. The word can be a RAM address, flash address, peripheral address or number. |
 | `coverage`, `ranges` | Byte counts and [start, end, classification] for the complete file |
 
 `anchor` identifies a project label. `vector` and `call` identify vector and decoded call targets. `pointer_push` and `bl_push` indicate a candidate from the initial scan. `branch_push` marks a branch to a possible prologue. Names describe inferred behavior. Keep the generated research files local.
+
+Use `--board F103 --find config_line_tail` for the SD parser. Its three fragments occupy 5,332 instruction bytes, reported separately from the function index. The branches to the early archive at the end of the screen option have seven sites. They are separate from the 27 direct calls listed above.
 
 ## F103 constructor tables
 

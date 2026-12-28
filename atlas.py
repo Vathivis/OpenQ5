@@ -557,7 +557,7 @@ def graph(sizes, flow, roots, names):
 			blocks=sorted(seen), calls=sorted(calls)))
 	return functions, list(blocks.values())
 
-def coverage(length, nvec, first, sizes, tables, literals):
+def coverage(length, nvec, first, sizes, tables, literals, fragment_sizes):
 	flags = bytearray(length)
 	def mark(start, size, flag):
 		for i in range(start, start+size):
@@ -566,17 +566,35 @@ def coverage(length, nvec, first, sizes, tables, literals):
 	mark(nvec*4, first-nvec*4, 16)
 	for pc, size in sizes.items():
 		mark(pc, size, 2)
+	for pc, size in fragment_sizes.items():
+		mark(pc, size, 32)
 	for op_pc, (op, targets) in tables.items():
 		mark(op_pc+4, len(targets)*(1 if op == 'tbb' else 2), 4)
 	for slot, _ in literals.values():
 		mark(slot, 4, 8)
-	kinds = {0: 'unknown', 1: 'vectors', 2: 'code', 4: 'table', 8: 'literal', 16: 'opaque'}
+	kinds = {0: 'unknown', 1: 'vectors', 2: 'code', 4: 'table', 8: 'literal', 16: 'opaque', 32: 'fragment'}
 	totals, ranges = Counter(), []
 	for run in re.finditer(rb'(.)\1*', flags, re.DOTALL):
 		kind = kinds.get(flags[run.start()], 'conflict')
 		totals[kind] += run.end()-run.start()
 		ranges.append((run.start(), run.end(), kind))
 	return dict(totals), ranges
+
+def config_fragments(md, raw, origin):
+	# All three blocks require an existing stack frame. Limit this separate
+	# walk to the visible tail so it cannot produce extra function candidates.
+	names = {0x8004: 'config_address_tail', 0x8084: 'config_line_tail', 0x9538: 'config_finish_file'}
+	roots = {pc: {'fragment'} for pc in names}
+	sizes, flow, tables, literals = trace(md, raw[:0x956a], origin, roots, 0x8004)
+	if tables or roots.keys() != names.keys():
+		raise ValueError("Unexpected settings parser boundary")
+	fragments, blocks = graph(sizes, flow, roots, names)
+	for fragment in fragments:
+		fragment['calls'] = [(p, t, 'continuation' if t in names else k)
+			for p, t, k in fragment['calls']]
+		fragment['exits'] = [(b['site'], dest) for b in blocks if b['start'] in fragment['blocks']
+			for kind, dest in b['edges'] if kind == 'branch' and dest is not None and dest < 0x8000]
+	return fragments, blocks, sizes, literals
 
 def analyze(raw, board):
 	origin, nvec = (base, 76) if board == 'F103' else (f4base, 98)
@@ -605,10 +623,15 @@ def analyze(raw, board):
 		cases.update(found)
 	sizes, flow, tables, literals = trace(md, raw, origin, roots, first)
 	functions, blocks = graph(sizes, flow, roots, names)
-	totals, ranges = coverage(len(raw), nvec, first, sizes, tables, literals)
+	fragments, parts, pieces = [], [], {}
+	if board == 'F103':
+		fragments, parts, pieces, slots = config_fragments(md, raw, origin)
+		literals.update(slots)
+	totals, ranges = coverage(len(raw), nvec, first, sizes, tables, literals, pieces)
 	loads = [(k, *literals[k]) for k in sorted(literals)]
 	return dict(board=board, base=origin, size=len(raw), sha256=sha(raw), initial_sp=word(raw, 0),
 		vectors=vectors, commands=cases, defaults=defaults, coverage=totals, ranges=ranges,
+		fragments=fragments, fragment_blocks=parts,
 		functions=functions, blocks=blocks, tables=[(k, *tables[k]) for k in sorted(tables)],
 		literals=loads, ram=ram_fields.index(board,loads))
 
@@ -618,8 +641,10 @@ def query(report, token):
 		yield from found
 		return
 	functions = {f['entry']: f for f in report['functions']}
+	functions.update((f['entry'], f) for f in report.get('fragments', []))
 	by_name = {f['name']: f['entry'] for f in functions.values() if f['name']}
 	blocks = {b['start']: b for b in report['blocks']}
+	blocks.update((b['start'], b) for b in report.get('fragment_blocks', []))
 	cases = report['commands']
 	def label(offset):
 		if offset is None:
@@ -635,6 +660,10 @@ def query(report, token):
 	else:
 		raise ValueError(f"{report['board']} has no entry for {token}")
 	yield f"{report['board']} {token} at {target:#x}, flash {report['base']+target:#x}"
+	if 'fragment' in functions.get(target, {}).get('evidence', []):
+		yield '  Partial block with inherited registers and stack'
+		for site, dest in functions[target]['exits']:
+			yield f'  {site:#x} external branch to {dest:#x}'
 	for f in functions.values():
 		for site, dest, kind in f['calls']:
 			if dest == target:

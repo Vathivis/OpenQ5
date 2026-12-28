@@ -1,13 +1,16 @@
 #include "sd_config_init.h"
+#include "boundaries.h"
 #include "display_menu.h"
 #include "numbers.h"
 #include "nv.h"
 #include "report.h"
 #include "sd_config_defaults.h"
 #include "sd_name_io.h"
+#include "sd_print_state.h"
 #include "sd_spi_setup.h"
 #include "settings.h"
 #include "state.h"
+#include "sd_config_tail.h"
 
 #define BYTE_AT(n) Q5_U8(Q5_UI + (n))
 #define WORD_AT(n) Q5_U32(Q5_UI + (n))
@@ -152,12 +155,16 @@ static void leveling_defaults(void) {
 	Q5_U8(0x2000c628) = 2;
 }
 
+static void config_after_request(void);
+
 // 0x3f30a. The call at 0x3f6f8 leaves the mapped application.
 void q5_config_init(void) {
 	display_defaults();
 	motion_defaults();
 	leveling_defaults();
 	q5_store_config_defaults();
+	if (openq5_resume(OPENQ5_CONFIG_FILE, Q5_PRINT_STATE))
+		config_after_request();
 }
 
 static void tool_offsets(void) {

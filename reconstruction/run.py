@@ -13,6 +13,10 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 import atlas
 import arm_runtime
 import boot_check
+import sd_config_tail
+import sd_restart_fault
+import display_setup_test
+import thermal_startup_defaults_test
 import sd_job_close
 import sd_cold_resume
 import display_action_sources_test
@@ -295,6 +299,8 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
+	parts = sd_config_tail.verify(Comparison(raw, index, sections, entries, imports), index)
+	print("PASS", parts, "settings fragment comparisons,", len(index["fragment_blocks"]), "blocks", flush=True)
 	check_comparator(pair)
 	display_bus.check_comparator(pair)
 	thermal_sensor_test.check_absent(pair)
@@ -351,10 +357,10 @@ def main():
 			thermal_delta_producer_test, thermal_probe_move_test, thermal_linked_motion_test, thermal_plane_test,
 			thermal_g32_test, thermal_linked_probe_test, thermal_motion_services_test,
 			thermal_linked_waits_test, thermal_curve_range_test, thermal_curve_control_test, thermal_full_queue_test,
-			thermal_linked_faults_test, thermal_startup_channels_test,
+			thermal_linked_faults_test, thermal_startup_channels_test, thermal_startup_defaults_test,
 			sd_home_axes, sd_home_xyz, sd_home_cartesian, sd_startup_link, sd_resume_link, sd_startup_resume,
 			sd_receiver_retry, sd_browser_link, sd_print_link, sd_drain, extra_entries_test,
-			sd_job_close, sd_cold_resume,
+			sd_job_close, sd_cold_resume, sd_restart_fault,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -384,7 +390,7 @@ def main():
 			display_qr_data_test, display_qr_test, display_link_test, display_filament_test,
 			display_preset_test, display_filament_dialog_test, display_points_test, display_height_test,
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
-			display_action_sources_test, display_request_blocks_test, display_overlay_test):
+			display_action_sources_test, display_request_blocks_test, display_overlay_test, display_setup_test):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
@@ -393,7 +399,7 @@ def main():
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
-		startup_writes=startup, runs=flows, all_characters=args.all_characters,
+		startup_writes=startup, runs=flows, settings_fragments=parts, all_characters=args.all_characters,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")
