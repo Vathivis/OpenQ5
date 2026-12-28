@@ -13,6 +13,11 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 import atlas
 import arm_runtime
 import boot_check
+import board_link
+import sd_uart_send
+import sd_send_fault
+import display_resources_linked
+import thermal_missing_sensor_test
 import sd_config_tail
 import sd_cold_fault
 import sd_uart_upload
@@ -300,6 +305,9 @@ def main():
 	if args.self_test:
 		print("PASS", boot_check.verify(sections, entries), "independent reset cases", flush=True)
 		print("PASS", display_panel_linked.self_test(sections, entries), "independent panel calls", flush=True)
+		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
+		board = board_link.verify(sections, entries)
+		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
 		replay(None, sections, entries, imports, offsets)
 		return
@@ -307,6 +315,9 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
+	board = board_link.verify(sections, entries, raw, pair.offsets, args.update)
+	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
+		len(board["visits"]), "C entries", flush=True)
 	parts = sd_config_tail.verify(Comparison(raw, index, sections, entries, imports), index)
 	print("PASS", parts, "settings fragment comparisons,", len(index["fragment_blocks"]), "blocks", flush=True)
 	check_comparator(pair)
@@ -367,10 +378,12 @@ def main():
 			thermal_linked_waits_test, thermal_curve_range_test, thermal_curve_control_test, thermal_full_queue_test,
 			thermal_linked_faults_test, thermal_startup_channels_test, thermal_startup_defaults_test,
 			thermal_startup_motion_test, thermal_startup_waits_test,
+			thermal_missing_sensor_test,
 			sd_home_axes, sd_home_xyz, sd_home_cartesian, sd_startup_link, sd_resume_link, sd_startup_resume,
 			sd_receiver_retry, sd_browser_link, sd_print_link, sd_drain, extra_entries_test,
 			sd_job_close, sd_cold_resume, sd_restart_fault,
 			sd_cold_fault, sd_uart_upload, sd_upload_fault,
+			sd_uart_send, sd_send_fault,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -401,16 +414,16 @@ def main():
 			display_preset_test, display_filament_dialog_test, display_points_test, display_height_test,
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
 			display_action_sources_test, display_request_blocks_test, display_overlay_test, display_setup_test,
-			display_panel_linked, display_menu_paths_test):
+			display_panel_linked, display_menu_paths_test, display_resources_linked):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
 	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
 	startup, flows = replay(raw, sections, entries, imports, pair.offsets, args.update)
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
-	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
+	progress.sync(progress.render([index, other], owners, pair.counts, flows, board), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
-		startup_writes=startup, runs=flows, settings_fragments=parts, all_characters=args.all_characters,
+		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")

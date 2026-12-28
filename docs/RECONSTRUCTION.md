@@ -475,3 +475,22 @@ The [independent panel test](../reconstruction/display_panel_linked.py) checks s
 The [recovery read tests](../reconstruction/sd_cold_fault.py) include a second startup after each injected read failure. The [upload](../reconstruction/sd_uart_upload.py) and [fault](../reconstruction/sd_upload_fault.py) tests combine USART1 interrupts, DMA, file services and a simulated SD card. In 48 failed-close cases the application reported 1,025 bytes and success. The handle stayed locked and the file was empty after remount. A separate close attempt recovered the data in 36 of those cases.
 
 The [motion](../reconstruction/thermal_startup_motion_test.py) and [wait](../reconstruction/thermal_startup_waits_test.py) tests send commands through USART3 after startup. They exercise the timers during command processing, including a heater shutdown while an extrusion finishes. The interrupt schedule is an input to the tests. The results describe that schedule only.
+
+## Connected reset and serial commands
+
+The [board test](../reconstruction/board_link.py) starts at the reset vector. It runs the reconstructed startup, serial constructors, configuration, planner, timer setup and command loop on one machine. It repeats the same inputs on the original code. A second boot uses each machine's own EEPROM. Tests cover both the default Cartesian settings and a delta profile. The delta test changes the drive selector to 3 at the configuration request. Other settings start at their compiled defaults. This is not a full Q5 calibration profile.
+
+Four [call sites](../src/f103/boundaries.h) have no mapped implementation. Only the connected test resumes those paths. The original machine stops before each transfer and continues at the next visible instruction. The C test supplies the same input at `openq5_resume`. These test responses do not establish the behavior of the original services.
+
+| Request | Test response |
+| --- | --- |
+| Third constructor | No change to memory. Run the separate serial constructor next. |
+| Configuration file | Retain compiled defaults or select delta motion. |
+| Print setup | No active print. Continue with timer initialization. |
+| Print poll | No card event. Deliver console bytes through the USART3 interrupt. |
+
+The tests also simulate the EEPROM, three serial flash reads and three display operations. They supply register replies to the card, clock and ADC code. The original flash is absent from the C machine. The interrupt schedule includes two groups of 250 SysTick calls during the wireless startup wait. After a move the test services the timer handlers in deadline order until the movement queue empties. This does not measure instruction time, preemption or the actual pulse widths.
+
+The two programs compare peripheral and service events, all 2 KiB of EEPROM and RAM through the end of the zero-initialized section at `0x2000ce8c` after reset and after each command. The compiler uses a different stack layout. The [saved results](../reconstruction/board_reference.tsv) let `--self-test` check the same states without any original code. The connected reset column in the function list counts C entry visits, excluding substituted functions. A visit can exercise just one path of a partial routine.
+
+The [display resource test](../reconstruction/display_resources_linked.py) uses synthetic text, fonts and computed QR coefficients. The [serial transfer](../reconstruction/sd_uart_send.py) and [fault](../reconstruction/sd_send_fault.py) tests use generated files and simulated peer replies. The [missing sensor tests](../reconstruction/thermal_missing_sensor_test.py) stop before the unavailable read. None of these fixtures supplies a missing sensor table.

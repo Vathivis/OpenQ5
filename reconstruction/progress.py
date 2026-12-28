@@ -37,10 +37,13 @@ def code_size(index, functions):
 	return sum(b["end"] - b["start"] for b in index["blocks"] if b["start"] in starts)
 
 
-def render(indexes, owners, counts, flows):
+def render(indexes, owners, counts, flows, connected):
 	require(set(counts) == set(owners) and all(counts.values()), "Missing comparisons")
 	require(PARTIAL.keys() <= owners.keys(), "Unknown partial function", PARTIAL.keys() - owners.keys())
 	complete = owners.keys() - PARTIAL.keys()
+	visits = Counter(connected["visits"])
+	require(visits and visits.keys() <= owners.keys() and all(n > 0 for n in visits.values()),
+		"Unknown connected board function", visits.keys() - owners.keys())
 	redirects = Counter()
 	linked = Counter()
 	for run in flows:
@@ -63,7 +66,7 @@ def render(indexes, owners, counts, flows):
 		header = ["File offset", "Flash address", "Name", "Status", "Source", "Comparisons"]
 		if board == "F103":
 			header.extend(["Direct stock check", "In shared build", "Command redirects", "Open direct calls",
-				"Command entry visits"])
+				"Command entry visits", "Connected reset visits"])
 		writer.writerow(header)
 		implemented = {f["entry"] for f in entries if f["name"] and "q5_"+f["name"] in complete}
 		verified = 0
@@ -83,7 +86,8 @@ def render(indexes, owners, counts, flows):
 				check = "passed" if symbol in complete else "partial" if symbol in PARTIAL else ""
 				calls = {target for _, target, _ in f["calls"] if target is not None}
 				pending = " ".join(f"0x{target:05x}" for target in sorted(calls - implemented) if target >= 0x8000)
-				row.extend([check, "yes" if path else "", redirects[symbol] or "", pending, linked[symbol] or ""])
+				row.extend([check, "yes" if path else "", redirects[symbol] or "", pending,
+					linked[symbol] or "", visits[symbol] or ""])
 			writer.writerow(row)
 		target = Path("docs") / (board + ".csv")
 		files[target] = table.getvalue()
@@ -114,6 +118,8 @@ def render(indexes, owners, counts, flows):
 		f"| Complete rewrites with passing independent stock comparisons | {len(complete):,} |",
 		f"| Called directly from stock code in the command tests | {len(redirects):,} |",
 		f"| Complete C functions reached in the command tests without stock flash | {len(linked):,} |",
+		f"| Complete C functions reached from reset with simulated services | {len(complete & visits.keys()):,} |",
+		f"| Partial C functions reached from reset with simulated services | {len(PARTIAL.keys() & visits.keys()):,} |",
 		"| Verified in a complete standalone application | 0 |", "",
 		f"The complete count includes {len(by_module['src/f103/default_irq.c'])} "
 		"[default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. "
@@ -123,6 +129,10 @@ def render(indexes, owners, counts, flows):
 		f"{sum(r['commands'] for r in flows):,} commands, {sum(r['segments'] for r in flows):,} motion segments, "
 		f"{sum(r['queued'] for r in flows):,} queue records and {sum(r['contacts'] for r in flows):,} "
 		"simulated probe contacts across both tower calculation modes.", "",
+		f"The [connected board test](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) runs "
+		f"{connected['commands']:,} serial commands across {connected['starts']} starts. It compares RAM, EEPROM, "
+		"serial output and simulated peripheral operations. Four missing services have explicit test responses. "
+		"The command and reset tests reach some of the same entries. Do not add the two counts.", "",
 		"Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
 		"with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. "
 		"The [reset check](reconstruction/boot_check.py) covers all 76 vector words and startup through the "
