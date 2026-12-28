@@ -126,8 +126,9 @@ def render(indexes, owners, counts, flows):
 		"Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
 		"with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. "
 		"The [reset check](reconstruction/boot_check.py) covers all 76 vector words and startup through the "
-		"first two constructors. The third constructor remains unresolved. The command tests start separately "
-		"with simulated printer settings.", "",
+		"first two constructors. The third constructor remains unresolved. The [display test]"
+		"(reconstruction/display_panel_linked.py) checks startup and navigation with simulated resources. "
+		"The command tests start separately with simulated printer settings.", "",
 		"| F103 source | Rewrites | Comparisons |",
 		"| --- | ---: | ---: |",
 	]

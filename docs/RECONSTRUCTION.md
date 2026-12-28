@@ -467,3 +467,11 @@ The parser searches the entire supplied line once per key. A match does not end 
 File tests compare the close, unlink and rename requests, including failures. Separate tests operate on FAT12, FAT16 and FAT32 media with missing, existing and locked destinations. All media and storage devices are simulated. The earlier configuration request, line reader and return from the external branches are still unresolved. This code is not an SD configuration installer.
 
 The [power interruption tests](../reconstruction/sd_restart_fault.py) compare recovery after sector writes and failed transfers. The [heater tests](../reconstruction/thermal_startup_defaults_test.py) use the C initializers and restart from the resulting EEPROM data. The [screen tests](../reconstruction/display_setup_test.py) check the transition to manual leveling and back with simulated graphics and touch.
+
+## Panel startup, file transfers and serial motion
+
+The [independent panel test](../reconstruction/display_panel_linked.py) checks startup and navigation with a simulated 0x9341 panel in both orientations. It uses synthetic resources and simulated services. The same 56 calls run in the full comparison. The [menu checks](../reconstruction/display_menu_paths_test.py) cover additional window paths, including synthetic callback cases.
+
+The [recovery read tests](../reconstruction/sd_cold_fault.py) include a second startup after each injected read failure. The [upload](../reconstruction/sd_uart_upload.py) and [fault](../reconstruction/sd_upload_fault.py) tests combine USART1 interrupts, DMA, file services and a simulated SD card. In 48 failed-close cases the application reported 1,025 bytes and success. The handle stayed locked and the file was empty after remount. A separate close attempt recovered the data in 36 of those cases.
+
+The [motion](../reconstruction/thermal_startup_motion_test.py) and [wait](../reconstruction/thermal_startup_waits_test.py) tests send commands through USART3 after startup. They exercise the timers during command processing, including a heater shutdown while an extrusion finishes. The interrupt schedule is an input to the tests. The results describe that schedule only.
