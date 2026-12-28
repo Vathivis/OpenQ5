@@ -9,33 +9,33 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
-| [F103](docs/F103.csv) | 953 | 934 | 905 |
+| [F103](docs/F103.csv) | 953 | 934 | 908 |
 | [F407](docs/F407.csv) | 1,553 | 22 | 0 |
 
 Each column includes the entries in the next column. A name describes the inferred purpose. A rewrite must compile for ARM and pass direct comparisons with the original function. The counts do not measure how much work remains.
 
-The F103 index identifies **328,932 bytes** of instructions. Named functions cover 323,690 of these bytes. Functions with C rewrites cover 260,394. Each shared block counts once. These numbers describe the original code, not test coverage.
+The F103 index identifies **328,932 bytes** of instructions. Named functions cover 323,690 of these bytes. Functions with C rewrites cover 281,452. Each shared block counts once. These numbers describe the original code, not test coverage.
 
 | F103 verification stage | Functions |
 | --- | ---: |
 | Identified by name | 934 |
-| C implementation in the shared build, including partial entries | 923 |
+| C implementation in the shared build, including partial entries | 926 |
 | Partial implementations | 18 |
-| Complete rewrites with passing independent stock comparisons | 905 |
-| Called directly from stock code in the command tests | 54 |
-| Complete C functions reached in the command tests, including nested calls | 104 |
+| Complete rewrites with passing independent stock comparisons | 908 |
+| Called directly from stock code in the command tests | 40 |
+| Complete C functions reached in the command tests, including nested calls | 107 |
 | Verified in a complete standalone application | 0 |
 
 The complete count includes 51 [default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. Five return immediately. The other 46 stay in a loop.
 
-The [G-code tests](reconstruction/command_check.py) redirect calls to **54 rewrites** in the stock application. Including nested calls, they reach **104 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
+The [G-code tests](reconstruction/command_check.py) redirect calls to **40 rewrites** in the stock application. Including nested calls, they reach **107 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
 
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |
 | [angles](src/f103/angles.c) | 3 | 3,007 |
 | [application](src/f103/application.c) | 3 | 310 |
 | [arc_length](src/f103/arc_length.c) | 4 | 12,360 |
-| [arc_move](src/f103/arc_move.c) | 1 | 966 |
+| [arc_move](src/f103/arc_move.c) | 1 | 982 |
 | [arc_segments](src/f103/arc_segments.c) | 1 | 232 |
 | [cartesian_queue](src/f103/cartesian_queue.c) | 2 | 1,949 |
 | [clocks](src/f103/clocks.c) | 6 | 311 |
@@ -47,6 +47,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **54 rewri
 | [correction](src/f103/correction.c) | 6 | 2,100 |
 | [default_irq](src/f103/default_irq.c) | 51 | 306 |
 | [delta_endstops](src/f103/delta_endstops.c) | 1 | 3,682 |
+| [delta_queue](src/f103/delta_queue.c) | 1 | 747 |
 | [dispatch](src/f103/dispatch.c) | 1 | 408 |
 | [dispatch_g](src/f103/dispatch_g.c) | 1 | 1,662 |
 | [display_actions](src/f103/display_actions.c) | 4 | 571 |
@@ -130,6 +131,8 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **54 rewri
 | [platform](src/f103/platform.c) | 4 | 90 |
 | [position](src/f103/position.c) | 6 | 488 |
 | [probe](src/f103/probe.c) | 3 | 1,012 |
+| [probe_move](src/f103/probe_move.c) | 1 | 1,384 |
+| [probe_plane](src/f103/probe_plane.c) | 1 | 436 |
 | [probe_result](src/f103/probe_result.c) | 1 | 2,256 |
 | [probe_travel](src/f103/probe_travel.c) | 2 | 444 |
 | [pwm](src/f103/pwm.c) | 6 | 2,856 |
@@ -191,13 +194,13 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **54 rewri
 | [thermal_control](src/f103/thermal_control.c) | 1 | 1,881 |
 | [thermal_extruders](src/f103/thermal_extruders.c) | 7 | 7,675 |
 | [thermal_notify](src/f103/thermal_notify.c) | 1 | 12 |
-| [thermal_periodic](src/f103/thermal_periodic.c) | 6 | 1,208 |
+| [thermal_periodic](src/f103/thermal_periodic.c) | 6 | 1,254 |
 | [thermal_pwm](src/f103/thermal_pwm.c) | 1 | 2,297 |
 | [thermal_report](src/f103/thermal_report.c) | 3 | 868 |
 | [thermal_targets](src/f103/thermal_targets.c) | 4 | 1,738 |
 | [thermal_tune](src/f103/thermal_tune.c) | 1 | 114 |
 | [thermal_usage](src/f103/thermal_usage.c) | 2 | 576 |
-| [timer_setup](src/f103/timer_setup.c) | 5 | 293 |
+| [timer_setup](src/f103/timer_setup.c) | 5 | 363 |
 | [timers](src/f103/timers.c) | 18 | 1,196 |
 | [tool_control](src/f103/tool_control.c) | 4 | 1,098 |
 | [transfer_buffer](src/f103/transfer_buffer.c) | 1 | 1,867 |
@@ -210,7 +213,7 @@ The [G-code tests](reconstruction/command_check.py) redirect calls to **54 rewri
 | [transfer_status](src/f103/transfer_status.c) | 1 | 675 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **905** | **372,944** |
+| **Total** | **908** | **375,643** |
 
 The totals exclude the following partial implementations.
 

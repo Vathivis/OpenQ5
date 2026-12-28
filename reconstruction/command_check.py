@@ -10,6 +10,7 @@ from gcode_replay import FIXTURE, commands
 from leveling import Controller, STACK_BASE, memory
 from machine import FLASH, SRAM, difference, require
 from mesh_test import D, E
+from motion_trace import MotionTrace
 from progress import PARTIAL
 
 
@@ -20,10 +21,12 @@ class Replay(Controller):
 		super().__init__(None, single, original=raw)
 
 	def seed(self):
+		self.motion = None
 		if self.library:
 			# The stock stop is the BL to idle_service after dispatch. The
 			# rebuilt parser reaches the same service through its linked entry.
 			_, entries, imports, _ = self.library
+			self.motion = MotionTrace(self, entries)
 			if "q5_ascii_command" in entries:
 				self.command_stop = entries.get("q5_idle_service") or imports["q5_idle_service"]
 			self.counts, self.linked = attach(self, *self.library)
@@ -31,9 +34,13 @@ class Replay(Controller):
 
 	def dispatch(self, command):
 		self.queue = []
-		return super().dispatch(command)
+		output = super().dispatch(command)
+		require(not self.motion or self.motion.pending is None, command, "Unpublished delta segment")
+		return output
 
 	def observe(self, cpu, pc, size, offset):
+		if offset == 0x10860 and self.motion and cpu.reg_read(arm.UC_ARM_REG_LR) in self.motion.probe:
+			self.complete_motion()
 		if offset == 0x1f644:
 			slot = (self.read(SRAM+0xcdc, "I")[0]-1) % 8
 			self.queue.append(cpu.mem_read(SRAM+slot*0x198, 0x198))
@@ -195,6 +202,7 @@ def drive(raw, sections, entries, imports, offsets, single):
 		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
 		"update_kinematics", "select_extruder", "report_position", "factory_reset",
 		"dispatch_g", "survey_entry", "survey", "probe_measure", "probe_result",
+		"delta_queue", "probe_move", "probe_plane",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_queue", "plan_ramps",
 		"linear_move", "set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), b.linked)
 	return dict(mode="single" if single else "double", commands=len(tests), segments=total,

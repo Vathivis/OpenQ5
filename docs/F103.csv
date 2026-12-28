@@ -44,7 +44,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x0fea4,0x08016ea4,load_resume_file,rewritten,src/f103/sd_resume_file.c,632,passed,yes,,,
 0x10354,0x08017354,main_loop,partial,src/f103/sd_main_loop.c,925,partial,yes,,0x12acc 0x27924,
 0x107b0,0x080177b0,periodic_service,rewritten,src/f103/thermal_periodic.c,632,passed,yes,,,
-0x10860,0x08017860,wait_motion,rewritten,src/f103/thermal_periodic.c,48,passed,yes,,0x27924,
+0x10860,0x08017860,wait_motion,rewritten,src/f103/thermal_periodic.c,94,passed,yes,,0x27924,
 0x10b8e,0x08017b8e,report_position,rewritten,src/f103/travel.c,48,passed,yes,2,,20
 0x10cf8,0x08017cf8,report_temperature,rewritten,src/f103/thermal_report.c,288,passed,yes,,,
 0x10eac,0x08017eac,set_speed,rewritten,src/f103/extruder.c,56,passed,yes,,,
@@ -52,8 +52,8 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x10f9c,0x08017f9c,set_fan,rewritten,src/f103/tool_control.c,528,passed,yes,,,
 0x10ffc,0x08017ffc,report_print_usage,rewritten,src/f103/thermal_usage.c,256,passed,yes,,,
 0x110ec,0x080180ec,setup_callback,rewritten,src/f103/command_support.c,2,passed,yes,,,
-0x110ee,0x080180ee,arc_move,rewritten,src/f103/arc_move.c,966,passed,yes,,,
-0x113cc,0x080183cc,dispatch_g,rewritten,src/f103/dispatch_g.c,1662,passed,yes,,0x17484 0x17e88 0x1ac90 0x1eaa0 0x27924 0x29b28 0x33904,90
+0x110ee,0x080180ee,arc_move,rewritten,src/f103/arc_move.c,982,passed,yes,,,
+0x113cc,0x080183cc,dispatch_g,rewritten,src/f103/dispatch_g.c,1662,passed,yes,,0x17484 0x17e88 0x27924 0x29b28 0x33904,90
 0x12acc,0x08019acc,dispatch_m,named,,,,,,0x0f344 0x0f3c2 0x0f3e2 0x27924 0x29b28 0x381c0 0x3823c 0x3825a,
 0x14a30,0x0801ba30,dispatch_command,rewritten,src/f103/dispatch.c,408,passed,yes,,0x12acc 0x27924,132
 0x14b60,0x0801bb60,m112_notify,rewritten,src/f103/command_notify.c,1,passed,yes,,,
@@ -72,69 +72,69 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x152a6,0x0801c2a6,report_printer_mode,rewritten,src/f103/limits.c,10,passed,yes,2,,2
 0x152f0,0x0801c2f0,update_kinematics,rewritten,src/f103/kinematics.c,260,passed,yes,2,,16
 0x159a8,0x0801c9a8,stop_machine,rewritten,src/f103/stop.c,1024,passed,yes,,0x0f3c2,
-0x15a60,0x0801ca60,move_to,rewritten,src/f103/travel.c,384,passed,yes,8,0x1eaa0,10
-0x15c0c,0x0801cc0c,move_to_real,rewritten,src/f103/travel.c,548,passed,yes,,0x1eaa0,42
+0x15a60,0x0801ca60,move_to,rewritten,src/f103/travel.c,384,passed,yes,2,,10
+0x15c0c,0x0801cc0c,move_to_real,rewritten,src/f103/travel.c,548,passed,yes,,,42
 0x15d7e,0x0801cd7e,set_g92_offsets,rewritten,src/f103/position.c,120,passed,yes,,,8
-0x15d94,0x0801cd94,update_current_position,rewritten,src/f103/position.c,120,passed,yes,118,,176
+0x15d94,0x0801cd94,update_current_position,rewritten,src/f103/position.c,120,passed,yes,6,,176
 0x15ea4,0x0801cea4,linear_move,rewritten,src/f103/linear_move.c,2198,passed,yes,,,50
-0x16488,0x0801d488,printer_setup,partial,src/f103/printer_setup.c,386,partial,yes,,0x0f344 0x0f3c2 0x1eaa0,
+0x16488,0x0801d488,printer_setup,partial,src/f103/printer_setup.c,386,partial,yes,,0x0f344 0x0f3c2,
 0x16b18,0x0801db18,idle_service,rewritten,src/f103/thermal_periodic.c,302,passed,yes,,0x0f3c2,
 0x16c04,0x0801dc04,save_coordinates,rewritten,src/f103/linear_move.c,192,passed,yes,,,
-0x16cf8,0x0801dcf8,restore_coordinates,rewritten,src/f103/travel.c,684,passed,yes,,0x1eaa0,
-0x16f7c,0x0801df7c,seek_towers,rewritten,src/f103/probe_travel.c,120,passed,yes,,0x1ac90,
-0x1704c,0x0801e04c,home_delta,rewritten,src/f103/sd_home_delta.c,948,passed,yes,,0x1ac90,
-0x17484,0x0801e484,home_axes,named,,,,,,0x1eaa0,
-0x176f4,0x0801e6f4,,candidate,,,,,,0x1ac90,
-0x17960,0x0801e960,,candidate,,,,,,0x1ac90,
-0x17bcc,0x0801ebcc,,candidate,,,,,,0x1ac90,
-0x17e88,0x0801ee88,home_cartesian,named,,,,,,0x176f4 0x17960 0x17bcc 0x1eaa0,
+0x16cf8,0x0801dcf8,restore_coordinates,rewritten,src/f103/travel.c,684,passed,yes,,,
+0x16f7c,0x0801df7c,seek_towers,rewritten,src/f103/probe_travel.c,120,passed,yes,,,
+0x1704c,0x0801e04c,home_delta,rewritten,src/f103/sd_home_delta.c,948,passed,yes,,,
+0x17484,0x0801e484,home_axes,named,,,,,,,
+0x176f4,0x0801e6f4,,candidate,,,,,,,
+0x17960,0x0801e960,,candidate,,,,,,,
+0x17bcc,0x0801ebcc,,candidate,,,,,,,
+0x17e88,0x0801ee88,home_cartesian,named,,,,,,0x176f4 0x17960 0x17bcc,
 0x188d0,0x0801f8d0,babystep,rewritten,src/f103/step_pins.c,1166,passed,yes,,0x0f3c2 0x0f3e2,
 0x18c4e,0x0801fc4e,set_case_light,rewritten,src/f103/tool_control.c,8,passed,yes,,,
 0x18c50,0x0801fc50,report_case_light,rewritten,src/f103/tool_control.c,2,passed,yes,,,
 0x18c68,0x0801fc68,clear_service_flag,rewritten,src/f103/thermal_periodic.c,5,passed,yes,,,
 0x18c8c,0x0801fc8c,report_config,rewritten,src/f103/sd_config_report.c,112,passed,yes,,,
 0x19344,0x08020344,level_point,named,,,,,,0x19958,
-0x19350,0x08020350,level_raise,named,,,,,,0x1ac90 0x1eaa0,
-0x194a0,0x080204a0,level_lower,named,,,,,,0x1ac90 0x1eaa0,
+0x19350,0x08020350,level_raise,named,,,,,,,
+0x194a0,0x080204a0,level_lower,named,,,,,,,
 0x195fc,0x080205fc,level_record,named,,,,,,,
 0x1973e,0x0802073e,survey_entry,rewritten,src/f103/survey.c,38,passed,yes,,,2
 0x19768,0x08020768,correction_enable,rewritten,src/f103/correction.c,20,passed,yes,4,,6
 0x197ca,0x080207ca,correction_disable,rewritten,src/f103/correction.c,20,passed,yes,4,,6
 0x198e6,0x080208e6,correction_report,rewritten,src/f103/correction.c,40,passed,yes,,,12
 0x198fa,0x080208fa,mesh_reset,rewritten,src/f103/settings.c,2,passed,yes,,,2
-0x19958,0x08020958,,candidate,,,,,,0x1eaa0,
-0x19cd4,0x08020cd4,survey,rewritten,src/f103/survey.c,40,passed,yes,,0x1eaa0,2
-0x1a534,0x08021534,z_correction,rewritten,src/f103/correction.c,1872,passed,yes,2098,,2102
+0x19958,0x08020958,,candidate,,,,,,,
+0x19cd4,0x08020cd4,survey,rewritten,src/f103/survey.c,40,passed,yes,,,2
+0x1a534,0x08021534,z_correction,rewritten,src/f103/correction.c,1872,passed,yes,,,2102
 0x1a6a4,0x080216a4,mesh_edit,rewritten,src/f103/correction.c,144,passed,yes,,,2
 0x1a7f0,0x080217f0,mesh_list,rewritten,src/f103/correction.c,4,passed,yes,,,8
-0x1aaf0,0x08021af0,float_multiply,rewritten,src/f103/numbers.c,656,passed,yes,70606,,76612
-0x1abc8,0x08021bc8,float_add,rewritten,src/f103/single.c,3492,passed,yes,1280,,35076
-0x1ac4c,0x08021c4c,float_to_int,rewritten,src/f103/numbers.c,330,passed,yes,4170,,8342
-0x1ac90,0x08021c90,probe_move,named,,,,,,0x27924,
+0x1aaf0,0x08021af0,float_multiply,rewritten,src/f103/numbers.c,656,passed,yes,54,,76612
+0x1abc8,0x08021bc8,float_add,rewritten,src/f103/single.c,3492,passed,yes,42,,35150
+0x1ac4c,0x08021c4c,float_to_int,rewritten,src/f103/numbers.c,330,passed,yes,6,,8342
+0x1ac90,0x08021c90,probe_move,rewritten,src/f103/probe_move.c,1384,passed,yes,2,0x27924,112
 0x1c8a8,0x080238a8,relative_move,rewritten,src/f103/travel.c,32,passed,yes,,,
 0x1ca24,0x08023a24,corrected_move,rewritten,src/f103/cartesian_queue.c,771,passed,yes,,0x27924,
 0x1d3c0,0x080243c0,survey_move,rewritten,src/f103/cartesian_queue.c,1178,passed,yes,,0x27924,
-0x1de6c,0x08024e6c,plan_queue,rewritten,src/f103/queue_planner.c,3852,passed,yes,616,,616
+0x1de6c,0x08024e6c,plan_queue,rewritten,src/f103/queue_planner.c,3852,passed,yes,,,616
 0x1e4b0,0x080254b0,plan_ramps,rewritten,src/f103/kinematics.c,1045,passed,yes,,,616
 0x1e580,0x08025580,delta_towers,rewritten,src/f103/kinematics.c,2460,passed,yes,2,,18
-0x1eaa0,0x08025aa0,delta_queue,named,,,,,,0x27924,
+0x1eaa0,0x08025aa0,delta_queue,rewritten,src/f103/delta_queue.c,747,passed,yes,,0x27924,82
 0x20634,0x08027634,arc_segments,rewritten,src/f103/arc_segments.c,232,passed,yes,,0x27924,
 0x209b0,0x080279b0,step_delta_queue,rewritten,src/f103/step_delta.c,4348,passed,yes,,0x0f3c2,
 0x21528,0x08028528,step_linear_queue,rewritten,src/f103/step_linear.c,5849,passed,yes,,0x0f3c2,
-0x2235c,0x0802935c,float_to_double,rewritten,src/f103/numbers.c,188,passed,yes,48119,,48211
+0x2235c,0x0802935c,float_to_double,rewritten,src/f103/numbers.c,188,passed,yes,22,,48211
 0x223aa,0x080293aa,clear_regions,rewritten,src/f103/scatter.c,20,passed,yes,,,
-0x223cc,0x080293cc,double_multiply,rewritten,src/f103/numeric_arithmetic.c,4625,passed,yes,34384,,34550
+0x223cc,0x080293cc,double_multiply,rewritten,src/f103/numeric_arithmetic.c,4625,passed,yes,18,,2672
 0x2256e,0x0802956e,format_put,rewritten,src/f103/format_output.c,259,passed,yes,,,
-0x22578,0x08029578,double_to_float,rewritten,src/f103/numbers.c,245,passed,yes,648,,900
-0x22608,0x08029608,enter_critical,rewritten,src/f103/interrupts.c,10,passed,yes,1418,,2034
+0x22578,0x08029578,double_to_float,rewritten,src/f103/numbers.c,245,passed,yes,20,,900
+0x22608,0x08029608,enter_critical,rewritten,src/f103/interrupts.c,10,passed,yes,,,2034
 0x2260e,0x0802960e,clear_halfword,rewritten,src/f103/startup.c,32,passed,yes,,,
-0x22614,0x08029614,leave_critical,rewritten,src/f103/interrupts.c,2,passed,yes,1418,,2034
+0x22614,0x08029614,leave_critical,rewritten,src/f103/interrupts.c,2,passed,yes,,,2034
 0x22618,0x08029618,power_off_screen,rewritten,src/f103/command_support.c,32,passed,yes,,,
 0x2264c,0x0802964c,poll_print_inputs,rewritten,src/f103/sd_print_inputs.c,1127,passed,yes,,,
 0x2283e,0x0802983e,wake_display,rewritten,src/f103/thermal_periodic.c,5,passed,yes,,,
 0x22876,0x08029876,main,rewritten,src/f103/application.c,150,passed,yes,,0x10354 0x16488 0x3f30a,
 0x22c9c,0x08029c9c,systick_service,rewritten,src/f103/systick_service.c,1060,passed,yes,,,
-0x22efc,0x08029efc,float_subtract,rewritten,src/f103/single.c,3492,passed,yes,29878,,30872
+0x22efc,0x08029efc,float_subtract,rewritten,src/f103/single.c,3492,passed,yes,14,,30872
 0x22fe4,0x08029fe4,string_length,rewritten,src/f103/report.c,32,passed,yes,,,
 0x2301c,0x0802a01c,config_line,rewritten,src/f103/report.c,9,passed,yes,,,
 0x230ae,0x0802a0ae,config_int_line,rewritten,src/f103/report.c,18,passed,yes,,,
@@ -149,8 +149,8 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x23580,0x0802a580,label_uint,rewritten,src/f103/report.c,18,passed,yes,,,
 0x235c2,0x0802a5c2,label_int_line,rewritten,src/f103/report.c,18,passed,yes,8,,46
 0x23644,0x0802a644,label_uint_line,rewritten,src/f103/report.c,18,passed,yes,,,
-0x236a8,0x0802a6a8,report_suffix,rewritten,src/f103/report.c,170,passed,yes,14,,278
-0x23714,0x0802a714,report_prefix,rewritten,src/f103/report.c,170,passed,yes,32,,860
+0x236a8,0x0802a6a8,report_suffix,rewritten,src/f103/report.c,170,passed,yes,6,,278
+0x23714,0x0802a714,report_prefix,rewritten,src/f103/report.c,170,passed,yes,16,,860
 0x23758,0x0802a758,print_string,rewritten,src/f103/report.c,9,passed,yes,,,
 0x2378c,0x0802a78c,print_int,rewritten,src/f103/report.c,18,passed,yes,,,2852
 0x237b4,0x0802a7b4,print_uint,rewritten,src/f103/report.c,18,passed,yes,,,3838
@@ -172,12 +172,12 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x24c80,0x0802bc80,parse_double_checked,rewritten,src/f103/numeric_decimal.c,889,passed,yes,,,168
 0x24dc8,0x0802bdc8,parse_double,rewritten,src/f103/numeric_decimal.c,889,passed,yes,,,168
 0x24dcc,0x0802bdcc,string_copy_padded,rewritten,src/f103/transfer_helpers.c,1377,passed,yes,,,
-0x24e38,0x0802be38,double_to_int,rewritten,src/f103/numbers.c,184,passed,yes,61536,,61798
-0x24e64,0x0802be64,double_to_uint,rewritten,src/f103/numeric_convert.c,726,passed,yes,616,,616
+0x24e38,0x0802be38,double_to_int,rewritten,src/f103/numbers.c,184,passed,yes,,,61798
+0x24e64,0x0802be64,double_to_uint,rewritten,src/f103/numeric_convert.c,726,passed,yes,,,616
 0x24e70,0x0802be70,scaled_to_uint,rewritten,src/f103/numeric_convert.c,4096,passed,yes,,,
 0x24e90,0x0802be90,format,rewritten,src/f103/format.c,1017,passed,yes,,,
-0x24ec4,0x0802bec4,int_to_float,rewritten,src/f103/numbers.c,327,passed,yes,48164,,48870
-0x24ed8,0x0802bed8,uint_to_float,rewritten,src/f103/numbers.c,327,passed,yes,2256,,2916
+0x24ec4,0x0802bec4,int_to_float,rewritten,src/f103/numbers.c,327,passed,yes,20,,69382
+0x24ed8,0x0802bed8,uint_to_float,rewritten,src/f103/numbers.c,327,passed,yes,,,4140
 0x24edc,0x0802bedc,uint_float_tail,rewritten,src/f103/sd_conversion_tail.c,1814,passed,yes,,,
 0x24ef8,0x0802bef8,copy_bytes,rewritten,src/f103/runtime.c,704,passed,yes,,,
 0x24f18,0x0802bf18,copy_aligned,rewritten,src/f103/runtime.c,44,passed,yes,,,
@@ -218,8 +218,8 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x29da0,0x08030da0,fat_convert,rewritten,src/f103/sd_name.c,28,passed,yes,,,
 0x29e1c,0x08030e1c,fat_upper,rewritten,src/f103/sd_name.c,669,passed,yes,,,
 0x2a248,0x08031248,fat_timestamp,rewritten,src/f103/sd_file.c,1,passed,yes,,,
-0x2a24c,0x0803124c,init_tim2,rewritten,src/f103/timer_setup.c,100,passed,yes,,,
-0x2a2ba,0x080312ba,init_tim4,rewritten,src/f103/timer_setup.c,48,passed,yes,,,
+0x2a24c,0x0803124c,init_tim2,rewritten,src/f103/timer_setup.c,168,passed,yes,,,
+0x2a2ba,0x080312ba,init_tim4,rewritten,src/f103/timer_setup.c,50,passed,yes,,,
 0x2a324,0x08031324,init_tim5,rewritten,src/f103/timer_setup.c,48,passed,yes,,,
 0x2a38e,0x0803138e,timer_setup_hook,rewritten,src/f103/timer_setup.c,48,passed,yes,,,
 0x2a392,0x08031392,tim2_irq,rewritten,src/f103/timers.c,592,passed,yes,,,
@@ -233,7 +233,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2a490,0x08031490,exti3_irq,rewritten,src/f103/interrupts.c,16,passed,yes,,,
 0x2a4ac,0x080314ac,exti9_5_irq,rewritten,src/f103/interrupts.c,16,passed,yes,,,
 0x2a4c8,0x080314c8,exti15_10_irq,rewritten,src/f103/interrupts.c,16,passed,yes,,,
-0x2a4e6,0x080314e6,millis,rewritten,src/f103/interrupts.c,25,passed,yes,112,,202
+0x2a4e6,0x080314e6,millis,rewritten,src/f103/interrupts.c,25,passed,yes,,,202
 0x2a4ec,0x080314ec,systick_irq,rewritten,src/f103/interrupts.c,2214,passed,yes,,,
 0x2a500,0x08031500,tick_count,rewritten,src/f103/interrupts.c,25,passed,yes,,,
 0x2a506,0x08031506,tick_difference,rewritten,src/f103/interrupts.c,25,passed,yes,,,
@@ -302,7 +302,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2e8e2,0x080358e2,print_bed_label,rewritten,src/f103/display_print.c,341,passed,yes,,,
 0x2e946,0x08035946,print_progress,rewritten,src/f103/display_print.c,396,passed,yes,,,
 0x2e9be,0x080359be,menu_close_03,rewritten,src/f103/display_navigation.c,2,passed,yes,,,
-0x2eadc,0x08035adc,float_equal,rewritten,src/f103/single_runtime.c,1406,passed,yes,,,44
+0x2eadc,0x08035adc,float_equal,rewritten,src/f103/single_runtime.c,1406,passed,yes,,,50
 0x2eaf8,0x08035af8,touch_map,rewritten,src/f103/display_pointer.c,459,passed,yes,,,
 0x2eba8,0x08035ba8,touch_calibrate,rewritten,src/f103/display_pointer.c,11,passed,yes,,,
 0x2ebc4,0x08035bc4,gui_pump,rewritten,src/f103/display_navigation.c,111,passed,yes,,,
@@ -316,7 +316,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x2f858,0x08036858,init_extruders,rewritten,src/f103/thermal_extruders.c,225,passed,yes,,0x0f344 0x0f3c2,
 0x2f946,0x08036946,heater_integral_limits,rewritten,src/f103/thermal_channels.c,324,passed,yes,,,
 0x2f9d8,0x080369d8,select_extruder,rewritten,src/f103/extruder.c,300,passed,yes,4,,14
-0x2fbf4,0x08036bf4,set_hotend_target,rewritten,src/f103/thermal_targets.c,1232,passed,yes,,0x1ac90,
+0x2fbf4,0x08036bf4,set_hotend_target,rewritten,src/f103/thermal_targets.c,1232,passed,yes,,,
 0x2ff18,0x08036f18,set_bed_target,rewritten,src/f103/thermal_targets.c,312,passed,yes,,,
 0x2ffb4,0x08036fb4,bed_temperature,rewritten,src/f103/thermal_channels.c,100,passed,yes,,,
 0x2ffe4,0x08036fe4,set_extruder_step,rewritten,src/f103/thermal_extruders.c,1212,passed,yes,,0x0f3c2,
@@ -329,26 +329,26 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x30734,0x08037734,pid_autotune,rewritten,src/f103/thermal_tune.c,114,passed,yes,,0x30154,
 0x30d94,0x08037d94,periodic_temperature_report,rewritten,src/f103/thermal_report.c,144,passed,yes,,,
 0x30d9a,0x08037d9a,report_heater_error,rewritten,src/f103/thermal_report.c,436,passed,yes,,,
-0x30e88,0x08037e88,firmware_retract,rewritten,src/f103/tool_control.c,560,passed,yes,,0x1ac90,
+0x30e88,0x08037e88,firmware_retract,rewritten,src/f103/tool_control.c,560,passed,yes,,,
 0x3103c,0x0803803c,init_heater_channels,rewritten,src/f103/thermal_channels.c,388,passed,yes,,,
 0x31414,0x08038414,float_class,rewritten,src/f103/numbers.c,330,passed,yes,24,,49407
-0x31440,0x08038440,float_divide,rewritten,src/f103/single_runtime.c,1539,passed,yes,8434,,8628
+0x31440,0x08038440,float_divide,rewritten,src/f103/single_runtime.c,1539,passed,yes,24,,8558
 0x3153c,0x0803853c,float_compare_flags,rewritten,src/f103/single_runtime.c,1406,passed,yes,,,
-0x31560,0x08038560,double_add,rewritten,src/f103/double.c,1604,passed,yes,76369,,108411
-0x31648,0x08038648,double_subtract,rewritten,src/f103/double.c,1604,passed,yes,31878,,31878
-0x317c8,0x080387c8,sqrt_double,rewritten,src/f103/numbers.c,184,passed,yes,15939,,15990
+0x31560,0x08038560,double_add,rewritten,src/f103/double.c,1604,passed,yes,4,,108411
+0x31648,0x08038648,double_subtract,rewritten,src/f103/double.c,1604,passed,yes,,,31878
+0x317c8,0x080387c8,sqrt_double,rewritten,src/f103/numbers.c,184,passed,yes,,,15990
 0x318b8,0x080388b8,hypot_double,rewritten,src/f103/arc_length.c,2706,passed,yes,,,
-0x318ec,0x080388ec,double_divide,rewritten,src/f103/numeric_arithmetic.c,4625,passed,yes,1244,,1318
+0x318ec,0x080388ec,double_divide,rewritten,src/f103/numeric_arithmetic.c,4625,passed,yes,,,1318
 0x31b32,0x08038b32,double_class,rewritten,src/f103/float_scale.c,532,passed,yes,,,
 0x31b64,0x08038b64,hypot_single,rewritten,src/f103/arc_length.c,3474,passed,yes,,,
-0x31b94,0x08038b94,probe_plane,named,,,,,,0x1ac90,
-0x33904,0x0803a904,g32_level,named,,,,,,0x17484 0x1ac90 0x31b94,
+0x31b94,0x08038b94,probe_plane,rewritten,src/f103/probe_plane.c,436,passed,yes,2,,2
+0x33904,0x0803a904,g32_level,named,,,,,,0x17484,
 0x33e18,0x0803ae18,set_autolevel,rewritten,src/f103/position.c,6,passed,yes,,,14
-0x33e58,0x0803ae58,probe_max,rewritten,src/f103/probe_travel.c,324,passed,yes,,0x1ac90,
-0x33f74,0x0803af74,probe_start,rewritten,src/f103/probe.c,216,passed,yes,,0x1ac90,4
-0x3404a,0x0803b04a,probe_end,rewritten,src/f103/probe.c,216,passed,yes,2,0x1ac90,6
-0x34120,0x0803b120,probe_measure,rewritten,src/f103/probe.c,580,passed,yes,,0x1ac90,44
-0x34534,0x0803b534,probe_result,rewritten,src/f103/probe_result.c,2256,passed,yes,6,,50
+0x33e58,0x0803ae58,probe_max,rewritten,src/f103/probe_travel.c,324,passed,yes,,,
+0x33f74,0x0803af74,probe_start,rewritten,src/f103/probe.c,216,passed,yes,,,4
+0x3404a,0x0803b04a,probe_end,rewritten,src/f103/probe.c,216,passed,yes,2,,6
+0x34120,0x0803b120,probe_measure,rewritten,src/f103/probe.c,580,passed,yes,,,44
+0x34534,0x0803b534,probe_result,rewritten,src/f103/probe_result.c,2256,passed,yes,,,50
 0x3482c,0x0803b82c,apply_rotation,rewritten,src/f103/position.c,120,passed,yes,,,92
 0x348f0,0x0803b8f0,undo_rotation,rewritten,src/f103/position.c,120,passed,yes,,,176
 0x349ac,0x0803b9ac,reset_rotation,rewritten,src/f103/position.c,2,passed,yes,,,2
@@ -368,9 +368,9 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x37f68,0x0803ef68,epr_int16,rewritten,src/f103/epr.c,468,passed,yes,,,
 0x37fd4,0x0803efd4,epr_byte,rewritten,src/f103/epr.c,468,passed,yes,,,
 0x3810c,0x0803f10c,store_mesh_cell,rewritten,src/f103/settings.c,28,passed,yes,,,102
-0x3811c,0x0803f11c,sqrt_single,rewritten,src/f103/numbers.c,184,passed,yes,15013,,15048
-0x38190,0x0803f190,int_to_double,rewritten,src/f103/numbers.c,327,passed,yes,10256,,10428
-0x381a4,0x0803f1a4,uint_to_double,rewritten,src/f103/numbers.c,327,passed,yes,47817,,47817
+0x3811c,0x0803f11c,sqrt_single,rewritten,src/f103/numbers.c,184,passed,yes,6,,15048
+0x38190,0x0803f190,int_to_double,rewritten,src/f103/numbers.c,327,passed,yes,,,30940
+0x381a4,0x0803f1a4,uint_to_double,rewritten,src/f103/numbers.c,327,passed,yes,,,47817
 0x381a8,0x0803f1a8,uint_double_tail,rewritten,src/f103/sd_conversion_tail.c,1814,passed,yes,,,
 0x381c0,0x0803f1c0,output_mode,partial,src/f103/gpio.c,644,partial,yes,,,
 0x3823c,0x0803f23c,write_output,partial,src/f103/gpio.c,368,partial,yes,,,
@@ -380,8 +380,8 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x38492,0x0803f492,construct_array,rewritten,src/f103/startup.c,50,passed,yes,,,
 0x384bc,0x0803f4bc,double_reverse_compare,rewritten,src/f103/numeric_convert.c,3216,passed,yes,,,
 0x384ec,0x0803f4ec,sine_phase,rewritten,src/f103/angles.c,2328,passed,yes,,,96
-0x38918,0x0803f918,floor_double,rewritten,src/f103/numbers.c,184,passed,yes,45597,,45696
-0x38978,0x0803f978,float_to_uint,rewritten,src/f103/numbers.c,330,passed,yes,616,,3024
+0x38918,0x0803f918,floor_double,rewritten,src/f103/numbers.c,184,passed,yes,,,45696
+0x38978,0x0803f978,float_to_uint,rewritten,src/f103/numbers.c,330,passed,yes,,,3024
 0x3899c,0x0803f99c,floor_float,rewritten,src/f103/numbers.c,330,passed,yes,,,318
 0x389d0,0x0803f9d0,queue_unlock,rewritten,src/f103/queue_planner.c,2,passed,yes,,,
 0x389d4,0x0803f9d4,int64_divmod,rewritten,src/f103/transfer_helpers.c,1264,passed,yes,,,
@@ -616,7 +616,7 @@ File offset,Flash address,Name,Status,Source,Comparisons,Direct stock check,In s
 0x4f5ac,0x080565ac,receive_queue_init,rewritten,src/f103/transfer_serial.c,24,passed,yes,,,
 0x4f5c0,0x080565c0,enqueue_text,rewritten,src/f103/serial.c,75,passed,yes,,,
 0x4f5e4,0x080565e4,temperature_reached,rewritten,src/f103/thermal_notify.c,12,passed,yes,,,
-0x4f5e8,0x080565e8,ui_action,partial,src/f103/display_dispatch.c,9757,partial,yes,,0x17484 0x17e88 0x19344 0x19350 0x194a0 0x195fc 0x1ac90,
+0x4f5e8,0x080565e8,ui_action,partial,src/f103/display_dispatch.c,9757,partial,yes,,0x17484 0x17e88 0x19344 0x19350 0x194a0 0x195fc,
 0x512e0,0x080582e0,display_file_name,rewritten,src/f103/display_titles.c,420,passed,yes,,,
 0x513a8,0x080583a8,menu_09_event,rewritten,src/f103/display_heat.c,3060,passed,yes,,,
 0x5192e,0x0805892e,menu_09,rewritten,src/f103/display_heat.c,576,passed,yes,,,

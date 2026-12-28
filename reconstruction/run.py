@@ -189,6 +189,10 @@ import probe_result_test
 import probe_test
 import survey_test
 import dispatch_g_test
+import thermal_delta_producer_test
+import thermal_probe_move_test
+import thermal_linked_motion_test
+import thermal_plane_test
 import default_irq_test
 import timers
 
@@ -282,6 +286,7 @@ def main():
 			thermal_arc_segment_test, thermal_arc_move_test, startup_test, scatter_test, platform_test,
 			application_test, saved_move_test, command_support_test, probe_travel_test, stop_test,
 			thermal_planner_test, thermal_cartesian_test, printer_setup_test, probe_result_test, probe_test, survey_test,
+			thermal_delta_producer_test, thermal_probe_move_test, thermal_linked_motion_test, thermal_plane_test,
 			numeric_locale, numeric_integer, numeric_digits,
 			numeric_arithmetic, numeric_scale, numeric_decimal, numeric_convert, format_output, format_digits,
 			format_float, format_fields, command_input, receiver, dispatch, dispatch_g_test, transfer_helpers,

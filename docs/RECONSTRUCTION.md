@@ -386,3 +386,17 @@ The [delta homing routine](../src/f103/sd_home_delta.c) uses two approaches and 
 The [five-point touch sequence](../src/f103/display_calibration.c) accepts readings from 51 through 4059. Failed geometry checks restart calibration. The saved Y values are in reverse order from the active values. Two [combined cases](../reconstruction/display_calibration_test.py) use the target drawing code and simulated SPI and LCD signals.
 
 The [RGB565 adapter](../src/f103/display_image_method.h) routes the image method at table `0x73134` and its RAM copy to C. Tests use synthetic pixels. The three [widget styles](../src/f103/display_effects.c) have five callbacks each. The zero-width table at `0x72f48` contributes four separate returns and a branch to the client rectangle function.
+
+## Delta motion and timer interrupts
+
+The [delta producer](../src/f103/delta_producer.h) splits a move into queue records. Each record holds up to 22 segments in reverse order. The [command replay](../reconstruction/motion_trace.py) reads each Cartesian point at the start of the tower calculation. It compares all three signed changes with the resulting tower positions and checks the completed record against the original. The simulated consumer drains the queue at publication. The relative probe move has a separate producer without the upper clamp. Its final motion wait supplies the simulated probe contact.
+
+A later invalid segment can leave earlier records in the queue. A tower change of 65,535 steps shares the failure code. With the scaling override active the original can read a previous stack word for the E distance. The wrappers preserve the observed offsets for the current Thumb frame convention. The tests set those bytes explicitly. A compiler change requires a new comparison.
+
+The [linked tests](../reconstruction/thermal_linked_motion_test.py) run 262 foreground comparisons. Each machine also runs 2,944 TIM2 interrupts and 602 TIM4 interrupts. They share RAM with the foreground calls. The tests schedule interrupts at input polls. They check GPIO writes, both ring buffers, the endstops and heater faults. They do not model interrupt priority or elapsed hardware time.
+
+In one fault case the next heater latch has zero duty on both channels. A new extrusion is suppressed. All 300 pulses of the previously queued extrusion still occur. These observations apply to the simulated stock sequence only.
+
+## Probe plane
+
+The [plane calculation](../src/f103/probe_plane.c) has [tests](../reconstruction/thermal_plane_test.py) for three contacts, grid measurements, failed contacts and degenerate points. In the stock application, an unknown method can report an error and return success with nonfinite coefficients. A missed contact can leave the probe bit set. The test compares these results with the original code.
