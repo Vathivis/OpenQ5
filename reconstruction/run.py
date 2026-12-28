@@ -19,6 +19,7 @@ import board_card
 import board_coverage
 import board_matrix
 import provider_test
+import profile_provider_test
 import application_data
 import settings_catalog
 import sd_browser_media
@@ -30,6 +31,11 @@ import thermal_board_eeprom_fault
 import thermal_board_card_interrupt
 import thermal_board_profile
 import thermal_board_sensor_limits
+import thermal_board_preset
+import thermal_board_manual
+import thermal_board_print
+import thermal_board_sensor_settings
+import display_poll_callers
 import sd_command_service
 import sd_record_service
 import service_coverage
@@ -324,7 +330,8 @@ def connected_checks(sections, entries, raw=None, offsets=None, update=False, jo
 		thermal_board_disable, thermal_board_eeprom, thermal_board_interrupted,
 		thermal_board_display_temperature, thermal_board_display_wait, thermal_board_display_interrupt,
 		thermal_board_eeprom_interrupt, thermal_board_eeprom_fault, thermal_board_card_interrupt,
-		thermal_board_profile, thermal_board_sensor_limits, *board_coverage.PANEL, *board_coverage.CARD)
+		thermal_board_profile, thermal_board_sensor_limits, thermal_board_preset, thermal_board_manual,
+		thermal_board_print, thermal_board_sensor_settings, *board_coverage.PANEL, *board_coverage.CARD)
 	for name, result in board_matrix.collect(suites, sections, entries, raw, offsets, update, jobs):
 		print("PASS", name, result["starts"], "starts,", result["commands"], "commands,",
 			len(result["visits"]), "C entries", flush=True)
@@ -374,6 +381,7 @@ def main():
 				display_qr_limits_linked, sd_independent, sd_independent_resume, sd_browser_media):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		print("PASS", provider_test.verify(archive, owners), "commands with a linked C service fixture", flush=True)
+		print("PASS settings reader", profile_provider_test.verify(archive, owners), flush=True)
 		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -384,7 +392,9 @@ def main():
 	pair = Comparison(raw, index, sections, entries, imports)
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
 	print("PASS", provider_test.verify(archive, owners, raw, pair.offsets), "commands with a linked C service fixture", flush=True)
-	thermal_board_profile.check_profile(args.directory)
+	thermal_board_sensor_settings.check_profile(args.directory)
+	reader = profile_provider_test.verify(archive, owners, Comparison(raw, index, sections, entries, imports), args.directory)
+	print("PASS settings reader", reader, flush=True)
 	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
 		len(board["visits"]), "C entries", flush=True)
@@ -497,7 +507,7 @@ def main():
 			display_qr_data_test, display_qr_test, display_link_test, display_filament_test,
 			display_preset_test, display_filament_dialog_test, display_points_test, display_height_test,
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
-			display_action_sources_test, display_request_blocks_test, display_overlay_test, display_setup_test,
+			display_action_sources_test, display_poll_callers, display_request_blocks_test, display_overlay_test, display_setup_test,
 			display_panel_linked, display_menu_paths_test, display_resources_linked,
 			display_flash_linked, display_network_linked, display_qr_field_linked, display_qr_limits_linked):
 		before = pair.counts.total()
@@ -515,7 +525,7 @@ def main():
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
 		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
-		pin_requests=pin_checks, settings_catalog=keys, application_data=roles,
+		pin_requests=pin_checks, settings_catalog=keys, application_data=roles, settings_reader=reader,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")

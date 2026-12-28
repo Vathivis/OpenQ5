@@ -11,7 +11,7 @@ END = "<!-- /openq5:progress -->"
 
 # Keep incomplete entry points visible without counting them as tested rewrites.
 PARTIAL = {
-	"q5_config_init": "The connected tests supply configuration input before the SPI and offset checks.",
+	"q5_config_init": "An alternate C reader processes the visible 31 settings checks. The original entry and other keys are missing.",
 	"q5_printer_setup": "The connected tests continue through timer setup with a supplied print service reply.",
 	"q5_main_loop": "The poll and two recording services are missing. Linked tests provide explicit replies.",
 	"q5_drain_commands": "Two recording services are missing. Tests resume with supplied file states.",
@@ -19,7 +19,7 @@ PARTIAL = {
 	"q5_fatal_stop": "The active print path requires a supplied reply before the lift and motor stop.",
 	"q5_qr_encode": "Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.",
 	"q5_startup_constructors": "The connected tests supply a reply for the missing third constructor before serial setup.",
-	"q5_ui_action": "Actions 1016 and 1017 use supplied replies. The panel omits edits that need unspecified register values.",
+	"q5_ui_action": "All three poll sites supply their inherited edit values. Actions 1016 and 1017 still require external replies.",
 	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O." +
 		(" Unknown modes retain two stack bytes in stock and are rejected in C." if name.endswith("_mode") else "")
 		for name in ("pin_mode", "pin_write", "pin_read", "output_mode", "write_output", "read_input")},

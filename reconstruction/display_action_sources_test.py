@@ -39,6 +39,9 @@ def from_caller(pair, load, branch, expected):
 
 	def start(entry, argv, registers, *args):
 		if entry == poll:
+			# Only the C implementation takes the explicit argument.
+			require(argv == (inherited,))
+			argv = ()
 			registers = list(registers)
 			registers[4] = inherited
 			entry = FLASH+branch
@@ -73,13 +76,18 @@ def queue(pair):
 	with dispatch(pair):
 		for source in SOURCES:
 			with from_caller(pair, *source):
-				for index, action in product((0, 8, 18, 19), PANEL):
+				# Supply every supported action, even those without a known
+				# button. This tests the consumer independently of producers.
+				for index, action in product((0, 8, 18, 19), SUPPORTED):
 					setup(pair, index % 5)
 					pair.write(ACTIONS+40, bytes((index, index)))
+					pair.write(0x2000202e, 0, 2)
 					pair.write(FLAGS+4, 0)
 					pair.call("menu_enqueue", action)
-					pair.call("poll_ui_event")
+					pair.call("poll_ui_event", source[2])
 					m = pair.original
+					if action == 1111:
+						require(m.read(0x2000202e, 2) == 1)
 					require(m.events[-1] == ("millis",))
 					require(m.read(FLAGS+4) == (NOW+30000) & 0xffffffff)
 					require(m.read(ACTIONS+40, 2) == 257*((index+1) % 20))
@@ -87,7 +95,7 @@ def queue(pair):
 				pair.call("menu_enqueue", -1)
 				pair.write(FLAGS+4, 1234)
 				for _ in range(2):
-					pair.call("poll_ui_event")
+					pair.call("poll_ui_event", source[2])
 					require(not pair.original.events and pair.original.read(FLAGS+4) == 1234)
 			# Direct edits use R4 as the delta. Compare the explicit C adapter
 			# with the same three bit patterns outside the menu producer path.

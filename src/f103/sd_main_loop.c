@@ -120,7 +120,7 @@ static enum Boundary scan_pass(int connected) {
 		q5_receive_commands();
 		q5_touch_map();
 		q5_gui_pump();
-		q5_poll_ui_event();
+		q5_poll_ui_event(Q5_UI_FROM_MAIN);
 		Q5Command *command = q5_peek_command();
 		if (command) {
 			if (Q5_U8((uintptr_t)Q5_PRINT_STATE + 0x46e)) {

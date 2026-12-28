@@ -9,20 +9,9 @@ from sd_command_service import request
 from sd_record_service import MAIN_RECORD, record
 
 
-class LinkedCard(board_card.CardBoard):
-	executable = "provider.elf"
+class LinkedResponses:
+	"""Pause at the poll without replacing any linked service call."""
 	returning = False
-
-	def configuration(self):
-		# The linked provider supplies the profile. Check the input before
-		# the provider runs and the resulting geometry in Board.start().
-		require(self.delta and self.m.read(0x2000a44c, 1) != 3)
-
-	def command(self, u, pc, size, code):
-		self.requests.append(request(self.m))
-
-	def record(self, u, pc, size, unused):
-		self.records.append(record(self.m, MAIN_RECORD, False, pc))
 
 	def stop(self, u, pc, size, stage):
 		# The emulator pauses immediately before each poll. On resumption
@@ -40,6 +29,21 @@ class LinkedCard(board_card.CardBoard):
 		# No register writes or instruction skips on the C machine.
 		if self.paused:
 			self.returning = True
+
+
+class LinkedCard(LinkedResponses, board_card.CardBoard):
+	executable = "serial_provider.elf"
+
+	def configuration(self):
+		# The linked provider supplies the profile. Check the input before
+		# the provider runs and the resulting geometry in Board.start().
+		require(self.delta and self.m.read(0x2000a44c, 1) != 3)
+
+	def command(self, u, pc, size, code):
+		self.requests.append(request(self.m))
+
+	def record(self, u, pc, size, unused):
+		self.records.append(record(self.m, MAIN_RECORD, False, pc))
 
 
 def verify(archive, owners, raw=None, offsets=None):

@@ -16,17 +16,15 @@ enum {
 #define FORMAT(offset) ((const uint8_t *)Q5_RESOURCE(offset))
 #define WIDGET(offset) Q5_HANDLE(PRINT + (offset))
 
-void q5_poll_ui_event(void) {
+void q5_poll_ui_event(int inherited) {
 	const uintptr_t queue = 0x2000cc90;
 	int head = (int8_t)Q5_U8(queue + 40);
 	if (head == (int8_t)Q5_U8(queue + 41))
 		return;
 	int action = (int16_t)Q5_U16(queue + 2 * head);
 	Q5_U8(queue + 40) = head == 19 ? 0 : head + 1;
-	// The stock poller does not set the dispatcher's incoming R4. Only
-	// direct edit actions use it. A native queued event has no delta.
 	if (action != -1)
-		q5_ui_action(0x2000bea0, action, 0);
+		q5_ui_action(0x2000bea0, action, inherited);
 }
 
 void q5_print_time_reset(void) {

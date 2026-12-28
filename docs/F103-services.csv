@@ -18,12 +18,12 @@ File offset,Caller,Kind,C interface,Request,Test,Direct test replies,Serial test
 0x25a40,dialog_event,direct,OPENQ5_DIALOG_SELECT,,reconstruction/storage_replies.py,288,0,missing
 0x25a50,dialog_event,direct,OPENQ5_DIALOG_START,,reconstruction/storage_replies.py,216,0,missing
 0x25a68,dialog_event,direct,OPENQ5_DIALOG_RESUME,,reconstruction/storage_replies.py,288,0,missing
-0x28ed2,receive_commands,direct,OPENQ5_INPUT_RETRY,,reconstruction/storage_replies.py,144,0,missing
+0x28ed2,receive_commands,direct,OPENQ5_INPUT_RETRY,,reconstruction/storage_replies.py,148,0,missing
 0x29b38,fatal_stop,direct,OPENQ5_FATAL_PRINT,,reconstruction/storage_replies.py,144,0,missing
 0x3f6f8,config_init,direct,OPENQ5_CONFIG_FILE,,reconstruction/board_card.py,0,1,missing
 0x46c02,browser_event,direct,OPENQ5_BROWSER_NEXT,,reconstruction/storage_replies.py,672,0,missing
 0x4711c,browser_event,direct,OPENQ5_BROWSER_PREVIOUS,,reconstruction/storage_replies.py,672,0,missing
 0x4794c,browser_page,direct,OPENQ5_BROWSER_SCAN,,reconstruction/storage_replies.py,644,0,missing
-0x4fc82,ui_action,direct,OPENQ5_UI_REMOVE,,reconstruction/storage_replies.py,5,0,missing
-0x4fc8e,ui_action,direct,OPENQ5_UI_MOUNT,,reconstruction/storage_replies.py,5,0,missing
+0x4fc82,ui_action,direct,OPENQ5_UI_REMOVE,,reconstruction/storage_replies.py,8,0,missing
+0x4fc8e,ui_action,direct,OPENQ5_UI_MOUNT,,reconstruction/storage_replies.py,8,0,missing
 0x72fbe,run_constructors,indirect,OPENQ5_CONSTRUCTOR,third constructor,reconstruction/board_card.py,0,1,missing

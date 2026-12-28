@@ -13,6 +13,7 @@ SRC = Path("src/f103")
 # Test-only memory. Neither region is an installation address on the board.
 CODE = 0x08100000
 IMPORTS = 0x08180000
+FRAGMENTS = ("openq5_config_address_tail", "openq5_config_line_tail", "openq5_config_finish_file")
 FLAGS = (
 	"--target=thumbv7m-none-eabi", "-mcpu=cortex-m3", "-mthumb", "-mfloat-abi=soft",
 	"-isystem", Path(ziglang.__file__).parent/"lib/include",
@@ -45,6 +46,8 @@ def compile_sources():
 			if src.name == "vectors.c" and name in ("openq5_entry", "openq5_vectors"):
 				continue
 			if src.name == "boundaries.c" and name == "openq5_resume":
+				continue
+			if src.name == "sd_config_tail.c" and name in FRAGMENTS:
 				continue
 			if name in owners:
 				raise ValueError(f"Duplicate definition of {name}")
@@ -80,17 +83,20 @@ def link_test(archive, owners, *, application=False, provider=None):
 	if provider is not None:
 		if not application:
 			raise ValueError("A service provider requires an application link")
-		obj = OUT/"provider.o"
+		obj = OUT/(provider.stem+".o")
 		zig("clang", *FLAGS, "-I", SRC, "-c", provider, "-o", obj)
 		if set(symbols(ELFFile(BytesIO(obj.read_bytes())))) != {"openq5_resume"}:
 			raise ValueError("The provider must export only openq5_resume")
 		extra.append(obj)
-		out = OUT/"provider.elf"
+		out = OUT/(provider.stem+".elf")
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []
 	entry = ["--entry=openq5_entry", "-uopenq5_vectors"] if application else ["--entry=0"]
+	# Preserve the three independently checked parser fragments even without
+	# an original entry point. They are separate from the function count.
+	fragments = FRAGMENTS if application and "q5_config_init" in owners else ()
 	zig("ld.lld", "--fatal-warnings", *entry, f"-Ttext={CODE:#x}", "--gc-sections",
-		*("-u" + k for k in sorted(owners)), *extra, archive, runtime, *copy,
+		*("-u" + k for k in (*sorted(owners), *fragments)), *extra, archive, runtime, *copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
 	undefined = [s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
@@ -98,6 +104,8 @@ def link_test(archive, owners, *, application=False, provider=None):
 	if undefined:
 		raise ValueError(f"Unresolved ARM symbols: {undefined}")
 	names = symbols(elf)
+	if not set(fragments) <= names.keys():
+		raise ValueError("Missing SD settings fragment")
 	if application and (elf["e_entry"] != names["openq5_entry"] or not elf["e_entry"] & 1
 			or names["openq5_vectors"] % 512):
 		raise ValueError("Invalid Cortex-M3 entry or unaligned vector table")

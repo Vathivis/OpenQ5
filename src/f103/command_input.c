@@ -358,7 +358,7 @@ static int read_file_byte(Q5PrintState *job, uint8_t *byte) {
 			q5_idle_service();
 			q5_touch_map();
 			q5_gui_pump();
-			q5_poll_ui_event();
+			q5_poll_ui_event(Q5_UI_FROM_RECEIVER);
 			// 0x28ed2. Recheck the active flag after every supplied reply.
 			if (!openq5_resume(OPENQ5_INPUT_RETRY, job))
 				return 0;

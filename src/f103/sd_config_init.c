@@ -10,7 +10,6 @@
 #include "sd_spi_setup.h"
 #include "settings.h"
 #include "state.h"
-#include "sd_config_tail.h"
 
 #define BYTE_AT(n) Q5_U8(Q5_UI + (n))
 #define WORD_AT(n) Q5_U32(Q5_UI + (n))

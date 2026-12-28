@@ -42,7 +42,7 @@ def fragments(pair):
 	with (build.OUT/"compare.elf").open("rb") as stream:
 		table = ELFFile(stream).get_section_by_name(".symtab")
 		for name, offset in BLOCKS.items():
-			symbol, = table.get_symbol_by_name(name)
+			symbol, = table.get_symbol_by_name("openq5_"+name)
 			view.entries["q5_"+name] = symbol["st_value"] & ~1
 			view.offsets["q5_"+name] = offset
 

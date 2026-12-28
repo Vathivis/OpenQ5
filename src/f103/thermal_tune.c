@@ -153,7 +153,7 @@ void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles
 		}
 		q5_touch_map();
 		q5_gui_pump();
-		q5_poll_ui_event();
+		q5_poll_ui_event(Q5_UI_FROM_AUTOTUNE);
 	}
 	q5_clear_heater_targets();
 }

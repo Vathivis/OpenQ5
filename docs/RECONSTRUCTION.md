@@ -454,7 +454,7 @@ The [action tests](../reconstruction/display_action_sources_test.py) follow menu
 
 ## SD settings parser
 
-The [mapped parser](../src/f103/sd_config_tail.h) has three independent sections. The [comparisons](../reconstruction/sd_config_tail.py) supply the file object in R4 and use R5, R6 and R7 for the EEPROM mirror, machine settings and display settings. These inputs agree with the known storage and field layouts. No prologue establishes them in this part of the file. The tests execute all 390 indexed block starts. This does not establish every possible branch result.
+The [mapped parser](../src/f103/sd_config_tail.c) has three independent sections. The [comparisons](../reconstruction/sd_config_tail.py) supply the file object in R4 and use R5, R6 and R7 for the EEPROM mirror, machine settings and display settings. These inputs agree with the known storage and field layouts. No prologue establishes them in this part of the file. The tests execute all 390 indexed block starts. This does not establish every possible branch result.
 
 | Offset | Visible operation | Limit of the comparison |
 | --- | --- | --- |
@@ -565,7 +565,7 @@ The [settings check](../reconstruction/settings_catalog.py) creates a local `bui
 
 ## Link a test service in C
 
-The [default service](../src/f103/boundaries.c) occupies its own member of the ARM library. Its return value stops a caller at a missing service. To supply a response, the test linker can accept one C source that exports only `openq5_resume` with the [declared signature](../src/f103/boundaries.h). The linker puts this object before the archive and checks for undefined symbols. It produces `provider.elf` separately from `compare.elf`. Both files use emulator addresses.
+The [default service](../src/f103/boundaries.c) occupies its own member of the ARM library. Its return value stops a caller at a missing service. To supply a response, the test linker can accept one C source that exports only `openq5_resume` with the [declared signature](../src/f103/boundaries.h). The linker puts this object before the archive and checks for undefined symbols. It produces `serial_provider.elf` and `profile_provider.elf` separately from `compare.elf`. All these files use emulator addresses.
 
 The [serial test provider](../reconstruction/serial_provider.c) supplies the profile selection, startup acknowledgements and recording state for one 16-command scenario. The C program makes ordinary calls and returns. The test pauses it at poll requests to deliver serial input. It never writes the C return register to simulate a response. The [comparison](../reconstruction/provider_test.py) checks the requests, serial output and machine state against the same input sequence as the ordinary card test. This adds no recovered service to the function count. The provider has no storage backend.
 
@@ -578,3 +578,21 @@ The [profile test](../reconstruction/thermal_board_profile.py) checks 29 values 
 When the fractional part is at least one half, the home screen code adds one degree to the live reading when it prepares a label. The first update can add two degrees. A later update adds one. The next control sample replaces this value. Both the serial report and the extrusion check can use the changed value before that sample.
 
 At a constant filtered input of 684, the serial reading is normally 174.88 °C. At the fifth and fifteenth service intervals it is 176.88 °C and 175.88 °C. A relative 0.1 mm extrusion request produces 36 simulated pulses at each of those two intervals. It produces none at the four other test points. At 700 the first update alone lets the request proceed. At 701 the reported value of 173.50 °C is just below 173.5 in memory and neither update changes it. The original code and the reconstruction agree. These results describe the tested paths and timing in the emulator. No hardware test or correction is included.
+
+## Settings from a generated card
+
+The [reader fixture](../reconstruction/profile_provider.c) links the [visible parser](../src/f103/sd_config_tail.c) to the C file system. The fixtures are separate from the default application link. The compiler builds the three known parser fragments as ordinary C functions. They remain outside the 962-entry count because the original starts are missing.
+
+The reader uses 128-byte reads. It accumulates a line through LF, adds LF to a final unfinished line, and supplies a zero-padded 1,024-byte buffer with an initial counter of zero. It rejects embedded NUL or a line longer than 740 bytes including LF. These are test inputs chosen for the recovered fragment. The missing reader's limits are unknown. An absent file leaves the defaults in place. The fixture closes the file without renaming it. It does not apply the screen result or the unknown address field. Earlier successful settings can remain if a later record fails.
+
+The [tests](../reconstruction/profile_provider_test.py) check missing, empty, long and interrupted inputs. They exercise split markers, an unterminated last record, repeated keys, signed probe coordinates and mixed text and numeric settings on FAT12, FAT16 and FAT32. With the local archive, the tests compare the C reader with 305 individual calls into the original Q5 parser fragment. The supplied profile gives 20 EEPROM writes, 12 reads and five SPI writes. Each comparison checks the event order and contents as well as the final settings, mirror and EEPROM.
+
+Three C reset tests also run the reader before the first serial command. The first retains radius 80 with no file. The second gets 92 from the synthetic file. The third uses the local archive and gets 86. All three execute `M114`. The no-archive run includes the first two. The constructor, print setup and polling have explicit acknowledgements. This test leaves the initial motion mode unchanged because the recovered 31 keys do not include drive selection.
+
+## Polling and panel results
+
+The [poller](../src/f103/display_print.c) now takes the value inherited in R4 as an ordinary C argument. Its callers at `0x105d6`, `0x28ecc` and `0x308cc` pass different values. The [queue tests](../reconstruction/display_action_sources_test.py) use all 113 supported actions at four head positions per site, including wrap, a skip record and the empty state. A separate [caller test](../reconstruction/display_poll_callers.py) enters the main loop, receive retry and PID tuning code. With a queued action 1111 and a zero correction the original writes +1. The previous C code wrote −1. These edit actions are injected. None of the 38 observed panel IDs needs the inherited value.
+
+The [manual adjustment test](../reconstruction/thermal_board_manual.py) checks a second startup using the first startup's EEPROM image. The defaults 260 and 120 are stored as integers. Restore places those same bits in fields read as floating-point limits. In this test, a one-degree increase that originally produced targets 181 and 51 then produces values reported as zero. This applies to the tested panel path with no settings file response. The separate serial limits still work in the profile test. The omitted portion of the file reader could affect the result.
+
+The [print screen test](../reconstruction/thermal_board_print.py) also reproduces the live temperature change with commands from SD. The [jog test](../reconstruction/display_jog_board.py) checks a different effect of rounding. At 400 steps per mm, a positive 0.1 mm request plans 40 steps. The return move truncates to 39. The serial report shows 0.003 mm while the screen shows 0.00 mm. The panel test uses the startup defaults.
