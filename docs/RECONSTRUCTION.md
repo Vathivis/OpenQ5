@@ -8,15 +8,22 @@ The [F103 list](F103.csv) separates naming, implementation, the direct stock che
 
 The command redirect column counts entries from the original application into the C code during the two command sequences. Internal calls between C functions do not increment this counter. The open direct calls column lists targets in the mapped application without a complete C rewrite. It does not resolve indirect calls or external transfers. Even an empty list cannot establish full verification. That requires an independent application with its startup and services in place.
 
-The C files in [src/f103](../src/f103) compile together into a freestanding Cortex-M3 library. The compiler and archiver need no files from FLSUN. An archive can contain unresolved calls. [services.h](../src/f103/services.h) and the subsystem `*_io.h` headers describe the external functions that tests can simulate. A complete printer application still needs the rest of the firmware, startup code, device initialization and an independent board test.
+The C files in [src/f103](../src/f103) compile together into a freestanding Cortex-M3 library and link into an emulator executable. Both steps run without any files from FLSUN. The common build rejects unresolved symbols and service imports. Partial implementations can still stop at a service request or omit a path. Boot, display resources and external services need more work before board tests.
 
 | Command from the repository root | Result |
 | --- | --- |
-| `uv run --python 3.15.3 reconstruction/run.py --build-only` | Compile the library in `build/reconstruction/libopenq5.a` |
+| `uv run --python 3.15.3 reconstruction/run.py --build-only` | Compile `build/reconstruction/libopenq5.a` and link `compare.elf` |
+| `uv run --python 3.15.3 reconstruction/run.py --self-test` | Test the linked code without Q5.zip |
 | `uv run --python 3.15.3 reconstruction/run.py C:\firmware` | Build, compare with the original code and check the README and CSV files |
 | `uv run --python 3.15.3 reconstruction/run.py C:\firmware --update` | Regenerate the tracker after all comparisons pass |
 
-Use your own Q5.zip with both matching images. Replace `C:\firmware` with its directory. The tool checks both hashes before it publishes counts. Use `--offline` after `uv run` once the dependencies are cached. Run one reconstruction build at a time. The comparison ELF uses addresses chosen only for the emulator. Never install it.
+For the full comparison, use your own Q5.zip with both matching images. Replace `C:\firmware` with its directory. The tool checks both hashes before it publishes counts. Use `--offline` after `uv run` once the dependencies are cached. Run one reconstruction build at a time. The comparison ELF uses addresses chosen only for the emulator. Never install it.
+
+## Test without a firmware archive
+
+The `--self-test` command starts the reconstructed ASCII parser and settings code directly. Stock flash is absent from the emulator. A jump or data read there fails the test. The test supplies EEPROM access, serial output, switch sampling, motion completion, relative moves, homing and stopping. It checks the queue before the simulated consumer drains it. It does not start the board, drive the motors or measure the interrupt timing.
+
+The [reference file](../reconstruction/command_reference.tsv) contains a digest for each of seven settings starts and each command. The [digest](../reconstruction/command_evidence.py) covers RAM below the stack, EEPROM, the write log, serial output, contacts, motion segments and queue snapshots. A full run compares those fields directly on three independent machines and checks that both rebuilt paths visit the same C functions. Only a run with the stock archive and `--update` can refresh the digests. The inputs come from [the command tests](../reconstruction/command_check.py) and [the motion fixture](../fixtures/moves.gcode).
 
 ## Free-threaded Python on Windows
 

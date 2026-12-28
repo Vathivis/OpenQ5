@@ -109,16 +109,19 @@ def render(indexes, owners, counts, flows):
 		f"| Partial implementations | {len(PARTIAL):,} |",
 		f"| Complete rewrites with passing independent stock comparisons | {len(complete):,} |",
 		f"| Called directly from stock code in the command tests | {len(redirects):,} |",
-		f"| Complete C functions reached in the command tests, including nested calls | {len(linked):,} |",
+		f"| Complete C functions reached with stock flash absent, including nested calls | {len(linked):,} |",
 		"| Verified in a complete standalone application | 0 |", "",
 		f"The complete count includes {len(by_module['src/f103/default_irq.c'])} "
 		"[default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. "
 		"Five return immediately. The other 46 stay in a loop.", "",
-		f"The [G-code tests](reconstruction/command_check.py) redirect calls to **{len(redirects)} rewrites** "
-		f"in the stock application. Including nested calls, they reach **{len(linked)} C functions**. "
-		f"They compare {sum(r['commands'] for r in flows):,} commands, "
-		f"{sum(r['segments'] for r in flows):,} motion segments and {sum(r['contacts'] for r in flows):,} "
+		"The [G-code tests](reconstruction/command_check.py) run the original application, a version with "
+		f"calls redirected to **{len(redirects)} rewrites**, and the linked C code alone. They compare "
+		f"{sum(r['commands'] for r in flows):,} commands, {sum(r['segments'] for r in flows):,} motion segments, "
+		f"{sum(r['queued'] for r in flows):,} queue records and {sum(r['contacts'] for r in flows):,} "
 		"simulated probe contacts across both tower calculation modes.", "",
+		"Run the [independent command test](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
+		"with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. "
+		"It starts with simulated printer settings and does not check the full boot sequence.", "",
 		"| F103 source | Rewrites | Comparisons |",
 		"| --- | ---: | ---: |",
 	]

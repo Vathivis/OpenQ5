@@ -23,12 +23,14 @@ The F103 index identifies **328,966 bytes** of instructions. Named functions cov
 | Partial implementations | 20 |
 | Complete rewrites with passing independent stock comparisons | 938 |
 | Called directly from stock code in the command tests | 4 |
-| Complete C functions reached in the command tests, including nested calls | 110 |
+| Complete C functions reached with stock flash absent, including nested calls | 110 |
 | Verified in a complete standalone application | 0 |
 
 The complete count includes 51 [default interrupt handlers](src/f103/default_irq.c). Each has its own vector and test. Five return immediately. The other 46 stay in a loop.
 
-The [G-code tests](reconstruction/command_check.py) redirect calls to **4 rewrites** in the stock application. Including nested calls, they reach **110 C functions**. They compare 132 commands, 10,156 motion segments and 50 simulated probe contacts across both tower calculation modes.
+The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
+
+Run the [independent command test](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. It starts with simulated printer settings and does not check the full boot sequence.
 
 | F103 source | Rewrites | Comparisons |
 | --- | ---: | ---: |

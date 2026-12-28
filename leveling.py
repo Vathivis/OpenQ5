@@ -69,11 +69,15 @@ def automatic_commands(directory):
 
 class Controller(Interpreter):
 	"""Use the original motion queue. Simulate homing and the probe switch at the wait for motion."""
+	command_start = base + PARSER
 	command_stop = base + AFTER_COMMAND
 
-	def __init__(self,data,single=False,*,fail_sector=None,image=IMAGE,original=None):
+	def __init__(self,data,single=False,*,fail_sector=None,image=IMAGE,original=None,program=None):
 		q.MODE = 0x2000a44c
-		if original is None:
+		if program is not None:
+			check(original is None)
+			super().__init__("reconstructed",None,q.ZERO,single,image=source[0],program=program)
+		elif original is None:
 			super().__init__("community",None,q.ZERO,single,image=image)
 		else:
 			super().__init__("reference",original,q.ZERO,single,image=source[0])
@@ -245,7 +249,7 @@ class Controller(Interpreter):
 		cpu.reg_write(reg.UC_ARM_REG_LR,q.END|1)
 		cpu.reg_write(reg.UC_ARM_REG_R0,INPUT)
 		try:
-			cpu.emu_start((base+PARSER)|1,self.command_stop,count=50000000)
+			cpu.emu_start(self.command_start|1,self.command_stop,count=50000000)
 			check(cpu.reg_read(reg.UC_ARM_REG_PC)==self.command_stop and 0x14a30 in self.visits)
 		except Exception as exc:
 			where = cpu.reg_read(reg.UC_ARM_REG_PC)-base

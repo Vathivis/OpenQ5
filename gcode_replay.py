@@ -58,9 +58,9 @@ def maps(old, new, flat=False):
 	return bytes(initial), bytes(writer.nv)
 
 class Interpreter:
-	def __init__(self, version, raw, nv, single, enabled=True, *, image=None):
+	def __init__(self, version, raw, nv, single, enabled=True, *, image=None, program=None):
 		image = image or (DEV if version == 'test' else source[0])
-		self.m = Machine(image, nv, simulate_probe=False, original=raw if version == 'reference' else None)
+		self.m = Machine(image, nv, simulate_probe=False, original=raw if version == 'reference' else None, program=program)
 		self.cpu = self.m.m
 		if version == 'stock':
 			self.cpu.mem_write(base, raw)

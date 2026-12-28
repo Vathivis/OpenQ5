@@ -77,6 +77,10 @@ def link_test(archive, owners):
 		*("-u" + k for k in sorted(owners)), archive, runtime, *copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
+	undefined = [s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
+		if s.name and s["st_shndx"] == "SHN_UNDEF"]
+	if undefined:
+		raise ValueError(f"Unresolved ARM symbols: {undefined}")
 	names = symbols(elf)
 	entries = {name: names[name] & ~1 for name in owners}
 	if copy and names.get("__aeabi_memcpy") != names["q5_copy_bytes"]:

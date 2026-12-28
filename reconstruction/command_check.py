@@ -1,4 +1,4 @@
-"""Compare stock commands with calls redirected to the independent ARM library in emulation."""
+"""Compare stock, redirected and independent C runs of the same Q5 commands."""
 from collections import Counter
 from struct import pack, unpack_from
 
@@ -6,6 +6,7 @@ import unicorn as uc
 from unicorn import arm_const as arm
 
 from build import CODE, IMPORTS
+from command_evidence import Evidence
 from gcode_replay import FIXTURE, commands
 from leveling import Controller, STACK_BASE, memory
 from machine import FLASH, SRAM, difference, require
@@ -18,19 +19,32 @@ class Replay(Controller):
 	"""Capture each completed move before the simulated consumer drains the queue."""
 	def __init__(self, raw, single, library=None):
 		self.library = library
-		super().__init__(None, single, original=raw)
+		self.independent = raw is None
+		if self.independent:
+			self.command_start = library[1]["q5_ascii_command"]
+		super().__init__(None, single, original=raw, program=self.install if self.independent else None)
+
+	def install(self, cpu):
+		sections, entries, imports, offsets = self.library
+		require(not imports, "Unresolved application calls", imports)
+		load_sections(cpu, sections)
+		# The inherited fixture calls the tower and settings functions by
+		# their old address. Resolve these before starting any instructions.
+		return {FLASH+offset: entries[name] for name, offset in offsets.items() if name in entries}
 
 	def seed(self):
 		self.motion = None
 		if self.library:
 			# The stock stop is the BL to idle_service after dispatch. The
 			# rebuilt parser reaches the same service through its linked entry.
-			_, entries, imports, _ = self.library
+			_, entries, _, _ = self.library
 			self.motion = MotionTrace(self, entries)
-			if "q5_ascii_command" in entries:
-				self.command_stop = entries.get("q5_idle_service") or imports["q5_idle_service"]
+			self.command_stop = entries["q5_idle_service"]
 			self.counts, self.linked = attach(self, *self.library)
 		super().seed()
+		if self.independent:
+			require(all(start >= CODE or end < 0x08000000 for start, end, _ in self.cpu.mem_regions()),
+				"Unexpected mapping in the stock flash range")
 
 	def dispatch(self, command):
 		self.queue = []
@@ -47,11 +61,18 @@ class Replay(Controller):
 		super().observe(cpu, pc, size, offset)
 
 
-def attach(c, sections, entries, imports, offsets):
-	"""Route calls inside this emulator only. The original file stays unchanged."""
-	c.cpu.mem_map(CODE, IMPORTS - CODE + 4096, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
+def load_sections(cpu, sections):
+	end = max(address+len(data) for address, data in sections.items())
+	cpu.mem_map(CODE, (end-CODE+4095) & ~4095, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
 	for address, data in sections.items():
-		c.cpu.mem_write(address, data)
+		cpu.mem_write(address, data)
+
+
+def attach(c, sections, entries, imports, offsets):
+	"""Count linked calls and simulate the same peripherals on both rebuilt paths."""
+	require(not imports, "Missing application functions", imports)
+	if not c.independent:
+		load_sections(c.cpu, sections)
 	counts = Counter()
 	linked = Counter()
 	def replace(cpu, pc, size, data):
@@ -91,17 +112,11 @@ def attach(c, sections, entries, imports, offsets):
 		"q5_float_equal", "q5_float_compare_flags", "q5_float_reverse_flags",
 		"q5_format_send", "q5_format_fields", "q5_int64_divmod", "q5_periodic_service"}
 	redirects = {FLASH+offsets[name]: name for name in entries.keys() - external - PARTIAL.keys() - special}
-	c.cpu.hook_add(uc.UC_HOOK_BLOCK, replace, None, FLASH+0x8000, CODE-1)
+	if not c.independent:
+		c.cpu.hook_add(uc.UC_HOOK_BLOCK, replace, None, FLASH+0x8000, CODE-1)
 	for name in sorted(external):
-		pc = imports.get(name, entries.get(name))
+		pc = entries[name]
 		c.cpu.hook_add(uc.UC_HOOK_CODE, c.observe, offsets[name], pc, pc)
-	# Only the command comparison mixes original code and the new library.
-	# Let the original application handle services still under reconstruction.
-	def original(cpu, pc, size, offset):
-		cpu.reg_write(arm.UC_ARM_REG_PC, (FLASH + offset) | 1)
-	for name in sorted(imports.keys() - external):
-		pc = imports[name]
-		c.cpu.hook_add(uc.UC_HOOK_CODE, original, offsets[name], pc, pc)
 	c.cpu.ctl_flush_tb()
 	return counts, linked
 
@@ -121,13 +136,30 @@ def compare_state(a, b, step):
 		step, "RAM offset")
 
 
-def startup(raw, sections, entries, imports, offsets):
+def machines(raw, single, library):
+	"""Use the stock run as the reference when the local archive is available."""
+	if raw is None:
+		return [Replay(None, single, library)]
+	return [Replay(raw, single), Replay(raw, single, library), Replay(None, single, library)]
+
+
+def compare_step(group, step):
+	first = group[0]
+	for actual in group[1:]:
+		compare_state(first, actual, step)
+		compare(first.contacts, actual.contacts, step, "contacts")
+		compare(first.segments, actual.segments, step, "segments")
+		require(len(first.queue) == len(actual.queue), step, "queue length")
+		for i, (left, right) in enumerate(zip(first.queue, actual.queue)):
+			compare(left, right, step, f"queue entry {i}")
+
+
+def startup(raw, sections, entries, imports, offsets, evidence):
 	"""Start the settings initializer with controlled EEPROM contents, after board setup."""
 	cases = {"blank": 118, "erased": 169, "valid": 0, "v3": 105, "v12": 75, "checksum": 169, "marker": 118}
 	for state, writes in cases.items():
-		a = Replay(raw, False)
-		b = Replay(raw, False, (sections, entries, imports, offsets))
-		for c in (a, b):
+		group = machines(raw, False, (sections, entries, imports, offsets))
+		for c in group:
 			c.dispatch("M500")
 			data = bytearray(c.m.nv)
 			data[0] = int(state != "marker")
@@ -140,19 +172,24 @@ def startup(raw, sections, entries, imports, offsets):
 			c.m.nv[:] = data
 			c.m.writes.clear()
 			c.m.call(offsets["q5_settings_init"]+0x7c)
-		require(b.counts["q5_settings_init"] == 1 and len(b.m.writes) == writes, state, b.m.writes)
-		compare_state(a, b, state)
+		compare_step(group, state)
+		require(group[-1].linked["q5_settings_init"] == 1 and len(group[-1].m.writes) == writes, state)
+		if raw is not None:
+			require(group[1].counts["q5_settings_init"] == 1, "Missing settings redirect", state)
+		evidence.record("settings", state, group[0])
 	return cases
 
 
-def drive(raw, sections, entries, imports, offsets, single):
-	a = Replay(raw, single)
-	b = Replay(raw, single, (sections, entries, imports, offsets))
-	counts = b.counts
-	compare_state(a, b, "startup")
+def drive(raw, sections, entries, imports, offsets, single, evidence):
+	group = machines(raw, single, (sections, entries, imports, offsets))
+	b = group[-1]
+	mode = "single" if single else "double"
+	counts = group[1].counts if raw is not None else Counter()
+	for other in group[1:]:
+		compare_state(group[0], other, "startup")
 	# Supply a separate print and travel acceleration for each axis.
 	# The startup tests also exercise the original zero-acceleration case.
-	for c in (a, b):
+	for c in group:
 		acceleration = (800, 800, 800, 1000, 1200, 1200, 1200, 1000)
 		steps = [v*(367 if i%4 == 3 else 80) for i, v in enumerate(acceleration)]
 		c.cpu.mem_write(D+0x4c, pack("<8f", *acceleration))
@@ -173,14 +210,10 @@ def drive(raw, sections, entries, imports, offsets, single):
 			in_fixture = False
 		if in_fixture:
 			require(bool(b.read(D+0x10c, "B")[0] & 128) == single, "Unexpected tower mode", command)
-		a.dispatch(command)
-		b.dispatch(command)
-		compare_state(a, b, command)
-		compare(a.contacts, b.contacts, command, "contacts")
-		compare(a.segments, b.segments, command, "segments")
-		require(len(a.queue) == len(b.queue), command, "queue length")
-		for i, (left, right) in enumerate(zip(a.queue, b.queue)):
-			compare(left, right, command, f"queue entry {i}")
+		for c in group:
+			c.dispatch(command)
+		compare_step(group, command)
+		evidence.record(mode, command, group[0])
 		queued += len(b.queue)
 		if command == "G33":
 			require(len(b.contacts) == 21, "Missing stock survey contacts")
@@ -198,6 +231,9 @@ def drive(raw, sections, entries, imports, offsets, single):
 				"No acceleration after reload")
 		total += len(b.segments)
 		contacts += len(b.contacts)
+	require(not b.counts, "Unexpected redirection with the stock application absent")
+	if raw is not None:
+		require(group[1].linked == b.linked, "Different C paths", group[1].linked-b.linked, b.linked-group[1].linked)
 	require(all(b.linked[key] >= n for key, n in counts.items()), "Missing linked entry")
 	require(total > 0 and queued > 0 and all(b.linked["q5_" + name] for name in (
 		"ascii_command", "derive_config", "store_probe_defaults", "settings_store", "settings_load", "m206_update",
@@ -206,9 +242,14 @@ def drive(raw, sections, entries, imports, offsets, single):
 		"delta_queue", "probe_move", "probe_plane", "g32_level",
 		"mesh_list", "mesh_edit", "mesh_reset", "z_correction", "delta_towers", "plan_queue", "plan_ramps",
 		"linear_move", "set_g92_offsets", "report_endstops", "apply_rotation", "undo_rotation")), b.linked)
-	return dict(mode="single" if single else "double", commands=len(tests), segments=total,
+	return dict(mode=mode, commands=len(tests), segments=total,
 		contacts=contacts, queued=queued, redirected=dict(sorted(counts.items())), linked=dict(sorted(b.linked.items())))
 
 
-def verify(raw, sections, entries, imports, offsets):
-	return [drive(raw, sections, entries, imports, offsets, single) for single in (False, True)]
+def verify(raw, sections, entries, imports, offsets, update=False):
+	evidence = Evidence()
+	args = raw, sections, entries, imports, offsets
+	cases = startup(*args, evidence)
+	flows = [drive(*args, single, evidence) for single in (False, True)]
+	evidence.check(update, raw is not None)
+	return cases, flows

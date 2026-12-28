@@ -20,31 +20,39 @@ def check(v,*msg):
 	if not v: raise AssertionError(msg)
 
 class Machine:
-	def __init__(self,info,nv=ZERO,*,simulate_probe=True,original=None):
+	def __init__(self,info,nv=ZERO,*,simulate_probe=True,original=None,program=None):
 		self.info=info
 		self.f4=info[3]=="F407"
 		self.offset=info[2]
 		self.label=info[3]
 		self.nv=bytearray(nv)
-		if original is None:
+		if program is not None:
+			check(not simulate_probe and original is None and info==source[0],"Expected rebuilt F103 code only")
+		elif original is None:
 			self.binary=Path(self.label+'.candidate').read_bytes()
 			self.report=json.loads(Path(self.label+'.json').read_text(encoding='utf-8'))
 		else:
 			check(not simulate_probe and info==source[0],"Expected the original F103 application")
 			self.binary=original
 			self.report=dict(output=info[1],symbols={})
-		check(sha(self.binary)==self.report['output'])
+		if program is None:
+			check(sha(self.binary)==self.report['output'])
 		m=self.m=un.Uc(un.UC_ARCH_ARM,un.UC_MODE_THUMB|un.UC_MODE_MCLASS)
 		m.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4 if self.f4 else UC_CPU_ARM_CORTEX_M3)
 		if self.f4:
 			m.reg_write(UC_ARM_REG_C1_C0_2,0xf00000)
 			m.reg_write(UC_ARM_REG_FPEXC,0x40000000)
-		m.mem_map(0x08000000,1024*1024)
-		m.mem_write(f4base if self.f4 else base,self.binary)
-		m.mem_protect(0x08000000,1024*1024,un.UC_PROT_READ|un.UC_PROT_EXEC)
-		if not self.f4:
-			# Keep the vector table and the opaque archive prefix non-executable.
-			m.mem_protect(base,0x8000,un.UC_PROT_READ)
+		self.entries = None
+		if program is not None:
+			# This machine has no stock flash. Direct fixture calls must resolve to C.
+			self.entries = program(m)
+		else:
+			m.mem_map(0x08000000,1024*1024)
+			m.mem_write(f4base if self.f4 else base,self.binary)
+			m.mem_protect(0x08000000,1024*1024,un.UC_PROT_READ|un.UC_PROT_EXEC)
+			if not self.f4:
+				# Keep the vector table and the opaque archive prefix non-executable.
+				m.mem_protect(base,0x8000,un.UC_PROT_READ)
 		m.mem_map(0x20000000,65536)
 		m.mem_write(E,bytes(nv))
 		if self.f4:
@@ -123,6 +131,8 @@ class Machine:
 	def call(self,ofs,*args,until=None):
 		m=self.m
 		entry=(f4base+ofs if self.f4 else address(ofs,self.offset)) if isinstance(ofs,int) else self.report['symbols'][ofs]
+		if self.entries is not None:
+			entry = self.entries[entry]
 		stop=until or END
 		m.reg_write(UC_ARM_REG_SP,S)
 		m.reg_write(UC_ARM_REG_LR,END|1)

@@ -230,10 +230,22 @@ def check_comparator(pair):
 	pair.reset()
 
 
+def replay(raw, sections, entries, imports, offsets, update=False):
+	startup, flows = command_check.verify(raw, sections, entries, imports, offsets, update)
+	print("PASS", len(startup), "settings startup cases", flush=True)
+	for run in flows:
+		print("PASS", run["mode"], run["commands"], "commands,", run["segments"], "segments,",
+			run["queued"], "queue records,", run["contacts"], "probe contacts", flush=True)
+	print("PASS command replay without stock flash", flush=True)
+	return startup, flows
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("directory", type=Path, nargs="?", help="Directory holding the original Q5.zip")
-	parser.add_argument("--build-only", action="store_true", help="Compile without any original files")
+	mode = parser.add_mutually_exclusive_group()
+	mode.add_argument("--build-only", action="store_true", help="Compile and link without any original files")
+	mode.add_argument("--self-test", action="store_true", help="Test the ARM build against saved results without Q5.zip")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card, DMA and transfer limits")
@@ -241,17 +253,24 @@ def main():
 	parser.add_argument("--arithmetic-limits", action="store_true", help="Run the longer floating-point arithmetic and input tests")
 	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
 	args = parser.parse_args()
-	if not args.build_only and not args.directory:
-		parser.error("Supply a directory with Q5.zip or use --build-only")
-	if args.build_only and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves
+	independent = args.build_only or args.self_test
+	if not independent and not args.directory:
+		parser.error("Supply a directory with Q5.zip or use --build-only or --self-test")
+	if independent and (args.update or args.all_characters or args.sd_retry_limits or args.sensor_curves
 			or args.arithmetic_limits or args.settings_reports):
-		parser.error("Updating the tracker and running comparisons require the original image")
+		parser.error("Updating the tracker or running additional stock comparisons requires Q5.zip")
 	archive, owners = compile_sources()
 	print("Built", archive, len(owners), "functions", flush=True)
+	sections, entries, imports = link_test(archive, owners)
+	require(not imports, "Unresolved service declarations", imports)
+	print("Linked", len(entries), "functions without service imports", flush=True)
 	if args.build_only:
 		return
-	sections, entries, imports = link_test(archive, owners)
 	print("PASS", arm_runtime.verify(sections), "ARM runtime comparisons", flush=True)
+	if args.self_test:
+		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
+		replay(None, sections, entries, imports, offsets)
+		return
 	raw = stock(args.directory, source[0])
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
@@ -341,12 +360,7 @@ def main():
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)
 	require(pair.counts.keys() == entries.keys(), "Untested functions", entries.keys() - pair.counts.keys())
-	startup = command_check.startup(raw, sections, entries, imports, pair.offsets)
-	print("PASS", len(startup), "settings startup cases", flush=True)
-	flows = command_check.verify(raw, sections, entries, imports, pair.offsets)
-	for run in flows:
-		print("PASS", run["mode"], run["commands"], "commands,", run["segments"], "segments,",
-			run["contacts"], "probe contacts", flush=True)
+	startup, flows = replay(raw, sections, entries, imports, pair.offsets, args.update)
 	other = atlas.analyze(stock(args.directory, source[1]), "F407")
 	progress.sync(progress.render([index, other], owners, pair.counts, flows), args.update)
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
