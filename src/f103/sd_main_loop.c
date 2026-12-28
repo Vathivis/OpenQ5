@@ -107,8 +107,10 @@ static enum Boundary next_pass(void) {
 	return SCAN;
 }
 
+static enum Boundary loop_after_record(Q5Command *command);
+
 // 0x1047c
-__attribute__((used)) static enum Boundary loop_after_scan(void) {
+static enum Boundary scan_pass(int connected) {
 	q5_g333_service(Q5_CONSOLE);
 	q5_queue_script(Q5_CONSOLE);
 	save_recovery();
@@ -122,14 +124,22 @@ __attribute__((used)) static enum Boundary loop_after_scan(void) {
 		Q5Command *command = q5_peek_command();
 		if (command) {
 			if (Q5_U8((uintptr_t)Q5_PRINT_STATE + 0x46e)) {
-				// Stop before 0x10602 (M29) or 0x105fa (other commands).
-				return (command->fields & 2) && command->m == 29 ? END_FILE : RECORD;
+				// 0x10602 (M29) or 0x105fa (other commands).
+				unsigned end = (command->fields & 2) && command->m == 29;
+				OpenQ5Record request = {Q5_PRINT_STATE, command, end};
+				if (!connected || !openq5_resume(OPENQ5_MAIN_RECORD, &request))
+					return end ? END_FILE : RECORD;
+				return loop_after_record(command);
 			}
 			q5_dispatch_command(command);
 			q5_finish_command(command);
 		}
 	}
 	return next_pass();
+}
+
+__attribute__((used)) static enum Boundary loop_after_scan(void) {
+	return scan_pass(0);
 }
 
 // 0x10606. Both recording paths share this application tail.
@@ -142,8 +152,7 @@ __attribute__((used)) static enum Boundary loop_after_record(Q5Command *command)
 void q5_main_loop(void) {
 	before_scan();
 	while (openq5_resume(OPENQ5_PRINT_POLL, Q5_PRINT_STATE)) {
-		// Recording requests still stop here, even in a connected test.
-		if (loop_after_scan() != SCAN)
+		if (scan_pass(1) != SCAN)
 			return;
 	}
 }

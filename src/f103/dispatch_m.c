@@ -1,3 +1,4 @@
+#include "boundaries.h"
 #include "command_io.h"
 #include "command_support.h"
 #include "config.h"
@@ -54,22 +55,23 @@
 
 enum { X = 8, Y = 16, Z = 32, E = 64, F = 256, T = 512, S = 1024, P = 2048, TEXT = 0x8000 };
 
-// M20 through M32 call services outside the mapped application. Retain the
-// request arguments at a named stop for the comparison. No card operation
-// is implemented at this boundary.
-static __attribute__((used, noinline, optnone, noreturn)) void card_request(
+// Keep the request visible for inspection. The default response stops
+// here. An emulator can supply the post-call state and resume the caller.
+static __attribute__((used, noinline, optnone)) void card_request(
 		Q5PrintState *state, const char *path, int mode, unsigned command) {
-	(void)state;
-	(void)path;
-	(void)mode;
-	(void)command;
-	__builtin_trap();
+	OpenQ5CardCommand request = {state, path, mode, command};
+	if (!openq5_resume(OPENQ5_CARD_COMMAND, &request))
+		__builtin_trap();
 }
+
+static void selected_file(void);
+static void print_transition(int start);
 
 static void card_command(Q5Command *command) {
 	int text = command->fields & TEXT;
 	const char *path = 0;
-	switch (command->m) {
+	unsigned number = command->m;
+	switch (number) {
 	case 20:
 		if (CARD_STATE)
 			return;
@@ -103,7 +105,11 @@ static void card_command(Q5Command *command) {
 		path = command->text;
 		break;
 	}
-	card_request(Q5_PRINT_STATE, path, 0, command->m);
+	card_request(Q5_PRINT_STATE, path, 0, number);
+	if (number == 23)
+		selected_file();
+	else if (number == 24 || number == 25)
+		print_transition(number == 24);
 }
 
 // Separate entry points for the application code after the unavailable calls.

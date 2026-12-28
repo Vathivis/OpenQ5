@@ -15,6 +15,12 @@ import atlas
 import arm_runtime
 import boot_check
 import board_link
+import board_card
+import board_coverage
+import sd_command_service
+import sd_record_service
+import thermal_board_disable
+import display_qr_field_linked
 import board_devices
 import display_reset_board
 import sd_card_diagnostic
@@ -295,9 +301,14 @@ def connected_checks(sections, entries, raw=None, offsets=None, update=False):
 	"""Count every C entry used by each independent reset scenario once per visit."""
 	runs = {}
 	visits, interrupts = Counter(), Counter()
-	for suite in (board_link, board_devices, display_reset_board, thermal_board_test,
-			thermal_board_pid, thermal_board_gains, thermal_board_incoming, thermal_board_idle):
-		result = suite.verify(sections, entries, raw, offsets, update)
+	with_devices = (*board_coverage.PANEL, *board_coverage.CARD)
+	for suite in (board_link, board_card, board_devices, display_reset_board, thermal_board_test,
+			thermal_board_pid, thermal_board_gains, thermal_board_incoming, thermal_board_idle,
+			thermal_board_disable, *with_devices):
+		if suite in with_devices:
+			result = board_coverage.measure(suite, sections, entries, raw, offsets)
+		else:
+			result = suite.verify(sections, entries, raw, offsets, update)
 		print("PASS", suite.__name__, result["starts"], "starts,", result["commands"], "commands,",
 			len(result["visits"]), "C entries", flush=True)
 		require(result["visits"] and result["visits"].keys() <= entries.keys(), suite.__name__)
@@ -340,7 +351,8 @@ def main():
 		print("PASS", boot_check.verify(sections, entries), "independent reset cases", flush=True)
 		print("PASS", display_panel_linked.self_test(sections, entries), "independent panel calls", flush=True)
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
-		for suite in (display_flash_linked, display_network_linked, sd_independent, sd_independent_resume):
+		for suite in (display_flash_linked, display_network_linked, display_qr_field_linked,
+				sd_independent, sd_independent_resume):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
 		board = connected_checks(sections, entries)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
@@ -428,6 +440,7 @@ def main():
 			sd_job_close, sd_cold_resume, sd_restart_fault,
 			sd_cold_fault, sd_uart_upload, sd_upload_fault,
 			sd_uart_send, sd_send_fault, sd_independent, sd_independent_resume, sd_card_diagnostic,
+			sd_command_service, sd_record_service,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -459,7 +472,7 @@ def main():
 			display_diagnostics_test, display_targets_test, display_qr_layout_test, display_driver_test,
 			display_action_sources_test, display_request_blocks_test, display_overlay_test, display_setup_test,
 			display_panel_linked, display_menu_paths_test, display_resources_linked,
-			display_flash_linked, display_network_linked):
+			display_flash_linked, display_network_linked, display_qr_field_linked):
 		before = pair.counts.total()
 		suite.verify(pair)
 		print("PASS", suite.__name__, pair.counts.total() - before, "comparisons", flush=True)

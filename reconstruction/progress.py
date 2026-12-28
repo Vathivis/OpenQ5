@@ -13,9 +13,9 @@ END = "<!-- /openq5:progress -->"
 PARTIAL = {
 	"q5_config_init": "The setup request leaves the application. Defaults and the later SPI and offset checks have separate tests.",
 	"q5_printer_setup": "The setup entry and timer continuation have separate tests around an external print service.",
-	"q5_main_loop": "Three print service calls leave the application. Loop sections have separate comparisons.",
-	"q5_drain_commands": "Two recording calls leave the application. Their request arguments and return paths have separate tests.",
-	"q5_dispatch_m": "Ten SD commands leave the mapped application. Requests and application continuations have separate comparisons.",
+	"q5_main_loop": "The poll and two recording services are missing. Linked tests provide explicit replies.",
+	"q5_drain_commands": "Two recording services are missing. Tests resume with supplied file states.",
+	"q5_dispatch_m": "Ten SD commands leave the application. The connected comparison uses simulated replies.",
 	"q5_fatal_stop": "With an active SD print the comparison stops before a call outside the application.",
 	"q5_qr_encode": "Full symbols are tested through version 4. Tests for versions 5 through 13 stop before placement.",
 	"q5_startup_constructors": "The third constructor leaves the mapped application. Serial setup is tested separately.",
@@ -131,7 +131,7 @@ def render(indexes, owners, counts, flows, connected):
 		"simulated probe contacts across both tower calculation modes.", "",
 		f"The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run "
 		f"{connected['commands']:,} serial commands across {connected['starts']} starts. They compare RAM, EEPROM, "
-		"serial output and simulated peripheral operations. Four missing services have explicit test responses. "
+		"serial output and simulated peripheral operations. The tests supply missing service responses. "
 		"The command and reset tests reach some of the same entries. Do not add the two counts.", "",
 		"Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archive) "
 		"with `uv run --python 3.15.3 reconstruction/run.py --self-test`. It needs no original firmware. "

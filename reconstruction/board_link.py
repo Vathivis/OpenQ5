@@ -1,5 +1,6 @@
 """Run from the reset vector to the UART loop with explicit service responses."""
 from collections import Counter
+from contextvars import ContextVar
 from hashlib import sha256
 import json
 from io import BytesIO
@@ -33,6 +34,7 @@ REFERENCE = Path(__file__).with_name("board_reference.tsv")
 CONSTRUCTOR, CONFIG_FILE, PRINT_SETUP, PRINT_POLL = range(1, 5)
 STOPS = {0x72fbe: CONSTRUCTOR, 0x3f6f8: CONFIG_FILE, 0x16ad4: PRINT_SETUP, 0x10478: PRINT_POLL}
 PANEL = ("gui_init", "screen_image", "menu_01")
+RESET_COUNTS = ContextVar("reset_counts", default=None)
 
 
 class Board:
@@ -207,6 +209,8 @@ class Board:
 		self.m.write(pwm.SAMPLES, pack("<4H", ROOM, 13, ROOM, 27))
 		require(self.interrupts == {"systick_irq": 500})
 		require(self.m.read(0x2000a622, 1) == self.delta, "Motor geometry")
+		if not self.original and (log := RESET_COUNTS.get()) is not None:
+			log.append((self.visits, self.interrupts))
 
 	def interrupt(self, name):
 		# Schedule at the foreground stop, using a distinct frame below it.
@@ -232,7 +236,7 @@ class Board:
 			self.clock.advance(self.m, base)
 			require(self.clock.count[TIM2] < 5000)
 
-	def send(self, line):
+	def queue_serial(self, line):
 		self.m.events.clear()
 		queue = self.m.read(CONSOLE+16)
 		for byte in line:
@@ -241,6 +245,10 @@ class Board:
 			self.interrupt("usart3_irq")
 		self.m.write(USART3, 0x80, 2)
 		require((self.m.read(queue+96)-self.m.read(queue+100)) % 96 == len(line))
+		return queue
+
+	def send(self, line):
+		queue = self.queue_serial(line)
 		self.respond()
 		self.run_to_poll(self.resume)
 		self.advance()
