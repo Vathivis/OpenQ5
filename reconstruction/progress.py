@@ -110,6 +110,9 @@ def render(indexes, owners, counts, flows, connected):
 		f"The [SD settings parser](docs/RECONSTRUCTION.md#sd-settings-parser) adds "
 		f"{main['coverage']['fragment']:,} instruction bytes in {len(main['fragments'])} separate blocks of code. "
 		"Their tests run independently. The missing entry keeps them outside the function count.", "",
+		f"The [data map](docs/F103-data.csv) covers the other {main['coverage']['unknown']:,} bytes in the mapped "
+		"application. It separates structures, possible text and unclassified ranges. "
+		"See [data checks](docs/RECONSTRUCTION.md#application-data) for the limits.", "",
 		"| F103 verification stage | Functions |",
 		"| --- | ---: |",
 		f"| Identified by name | {len(named):,} |",

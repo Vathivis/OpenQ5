@@ -46,8 +46,9 @@ HANDLERS = {
 }
 
 
-def check_vectors(machine, entries, raw, offsets):
-	elf = ELFFile(BytesIO((build.OUT/"compare.elf").read_bytes()))
+def check_vectors(machine, entries, raw, offsets, elf=None):
+	if elf is None:
+		elf = ELFFile(BytesIO((build.OUT/"compare.elf").read_bytes()))
 	names = build.symbols(elf)
 	table = names["openq5_vectors"]
 	expected = [STACK, elf["e_entry"]]

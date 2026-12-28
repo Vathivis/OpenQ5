@@ -55,9 +55,9 @@ EXPECTED = [
 ]
 
 
-def verify(sections, entries, raw=None, offsets=None, update=False):
+def verify(sections, entries, raw=None, offsets=None, update=False, *, driver=CardBoard):
 	require(not update or raw is not None, "A stock comparison is required to record command replies")
-	candidate = CardBoard(sections, entries, bytes(2048), True)
+	candidate = driver(sections, entries, bytes(2048), True)
 	boards = [candidate]
 	if raw is not None:
 		stock = {key: FLASH+off for key, off in offsets.items()}

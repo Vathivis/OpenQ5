@@ -4,33 +4,46 @@ from collections import Counter
 import board_link
 import display_identifier_board
 import display_qr_routes_board
+import display_settings_board
+import display_shortcuts_board
 import display_targets_board
+import display_tool_board
 import display_wake_board
+import sd_board_browser
+import sd_board_cancel
 import sd_board_complete
 import sd_board_devices
 import sd_board_irq
 import sd_board_mount
+import sd_board_partial
+import sd_board_recover
 import sd_board_resume
+import sd_board_retry
+import sd_board_select
+import sd_board_swap
 import sd_board_touch
 from machine import require
 
-PANEL = (display_targets_board, display_identifier_board, display_wake_board, display_qr_routes_board)
-CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices, sd_board_touch, sd_board_complete)
+PANEL = (display_targets_board, display_identifier_board, display_wake_board, display_qr_routes_board,
+	display_settings_board, display_shortcuts_board, display_tool_board)
+CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices, sd_board_touch, sd_board_complete,
+	sd_board_browser, sd_board_select, sd_board_retry, sd_board_cancel, sd_board_recover, sd_board_swap, sd_board_partial)
 
 
 def measure(suite, sections, entries, raw, offsets):
 	# Retain counter references only. Sessions may use hundreds of machines.
-	counters = []
-	token = board_link.RESET_COUNTS.set(counters)
+	log = {"runs": [], "commands": 0}
+	token = board_link.RESET_COUNTS.set(log)
 	try:
 		if suite in PANEL:
 			states = suite.verify_board(sections, entries, raw, offsets)
-			result = dict(resets=1, commands=1, states=states)
+			result = dict(resets=len(log["runs"]), commands=log["commands"], states=states)
 		else:
 			result = suite.verify(sections, entries, raw, offsets)
 	finally:
 		board_link.RESET_COUNTS.reset(token)
-	require(len(counters) == result["resets"], suite.__name__, len(counters), result)
+	counters = log["runs"]
+	require(counters and len(counters) == result["resets"], suite.__name__, len(counters), result)
 	visits, interrupts = Counter(), Counter()
 	for called, handled in counters:
 		visits.update(called)

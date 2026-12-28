@@ -114,3 +114,22 @@ Use `--board F103 --find config_line_tail` for the SD parser. Its three fragment
 The C runtime at file offset `0x72ef0` walks records from `0x72f60` to `0x72f90`. The first word of each record specifies a Thumb target relative to the address of that word. The handler returns the address of the next record. The records clear RAM, initialize data and start the constructors.
 
 The last handler at `0x72f90` supplies the word range `[0x730f0, 0x73100)` to `0x72fb0`. Use the same relative address rule for each word. The first two targets initialize timers at `0x2a694` and motion at `0x14c14`. The third target is outside the mapped application. The last target at `0x72e68` initializes both serial ports. At `0x72e88` and `0x72e9c` it calls the serial constructor at `0x2c9d8`. These calls confirm two entry points missing from the first index. The [startup tests](../reconstruction/startup_test.py) check the order up to the third transfer. The [serial tests](../reconstruction/transfer_serial.py) check the final target separately.
+
+## Current F103 map
+
+The current index has 962 named functions, 29,918 basic blocks, 33 bounded branch tables and 6,499 literal loads. The initial Ghidra comparison above remains a record of the first scan.
+
+| F103 content | Bytes |
+| --- | ---: |
+| Vector words | 304 |
+| Opaque range excluded from analysis | 32,464 |
+| Indexed instructions | 330,150 |
+| SD parser fragments | 5,332 |
+| Literal pools | 12,764 |
+| Branch tables | 1,366 |
+| [Other application data and gaps](F103-data.csv) | 89,702 |
+| Total | 472,082 |
+
+The call at `0x73120` enters `application_start` and cannot return. Its next 44 bytes contain text and display callbacks before the first default interrupt handler. At `0x7265c`, a debugger can resume execution after the breakpoint. The branch at `0x7265e` returns to `0x72658`. The [index test](../atlas_test.py) checks both cases. The [runtime test](../reconstruction/scatter_test.py) resumes the debugger request twice and checks the third stop.
+
+The F103 decoder receives zeroes in the excluded interval. The selector tests load only the application bytes from file offset `0x8000` onwards. The [caller list](F103-services.csv) separates checks of calls with supplied replies from the missing service implementations.

@@ -483,6 +483,11 @@ def trace(md, raw, origin, roots, first=0):
 				dest = number(args) if args.startswith('#') else (
 					last_load[1] if last_load and args == last_load[0] else None)
 				edges = [('call', dest), ('next', follow)]
+				# The F103 reset stub ends with BL to application_start.
+				# It cannot return. Text and the RGB565 callback table
+				# immediately follow the call in the same flash page.
+				if origin == base and (pc, dest) == (0x73120, 0x73038):
+					edges.pop()
 				if dest is not None and first <= dest < len(raw):
 					roots[dest].add('call')
 			elif BRANCH.fullmatch(op):
@@ -507,6 +512,9 @@ def trace(md, raw, origin, roots, first=0):
 				edges = [('branch', transfer[1])] if transfer else [('indirect', None)]
 			elif op in ('udf', 'bkpt'):
 				edges = [('trap', None)]
+				# Continuing past the runtime debugger request repeats it.
+				if origin == base and pc == 0x7265c and op == 'bkpt':
+					edges.append(('next', follow))
 			if edges:
 				if predicated and ('next', follow) not in edges:
 					edges.append(('next', follow))

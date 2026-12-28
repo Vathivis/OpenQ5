@@ -17,6 +17,19 @@ import boot_check
 import board_link
 import board_card
 import board_coverage
+import board_matrix
+import provider_test
+import application_data
+import settings_catalog
+import sd_browser_media
+import thermal_board_display_temperature
+import thermal_board_display_wait
+import thermal_board_display_interrupt
+import thermal_board_eeprom_interrupt
+import thermal_board_eeprom_fault
+import thermal_board_card_interrupt
+import thermal_board_profile
+import thermal_board_sensor_limits
 import sd_command_service
 import sd_record_service
 import service_coverage
@@ -302,22 +315,20 @@ def replay(raw, sections, entries, imports, offsets, update=False):
 	return startup, flows
 
 
-def connected_checks(sections, entries, raw=None, offsets=None, update=False):
+def connected_checks(sections, entries, raw=None, offsets=None, update=False, jobs=1):
 	"""Count every C entry used by each independent reset scenario once per visit."""
 	runs = {}
 	visits, interrupts = Counter(), Counter()
-	with_devices = (*board_coverage.PANEL, *board_coverage.CARD)
-	for suite in (board_link, board_card, board_devices, display_reset_board, thermal_board_test,
-			thermal_board_pid, thermal_board_gains, thermal_board_incoming, thermal_board_idle,
-			thermal_board_disable, thermal_board_eeprom, thermal_board_interrupted, *with_devices):
-		if suite in with_devices:
-			result = board_coverage.measure(suite, sections, entries, raw, offsets)
-		else:
-			result = suite.verify(sections, entries, raw, offsets, update)
-		print("PASS", suite.__name__, result["starts"], "starts,", result["commands"], "commands,",
+	suites = (board_link, board_card, board_devices, display_reset_board, thermal_board_test,
+		thermal_board_pid, thermal_board_gains, thermal_board_incoming, thermal_board_idle,
+		thermal_board_disable, thermal_board_eeprom, thermal_board_interrupted,
+		thermal_board_display_temperature, thermal_board_display_wait, thermal_board_display_interrupt,
+		thermal_board_eeprom_interrupt, thermal_board_eeprom_fault, thermal_board_card_interrupt,
+		thermal_board_profile, thermal_board_sensor_limits, *board_coverage.PANEL, *board_coverage.CARD)
+	for name, result in board_matrix.collect(suites, sections, entries, raw, offsets, update, jobs):
+		print("PASS", name, result["starts"], "starts,", result["commands"], "commands,",
 			len(result["visits"]), "C entries", flush=True)
-		require(result["visits"] and result["visits"].keys() <= entries.keys(), suite.__name__)
-		runs[suite.__name__] = result
+		runs[name] = result
 		visits.update(result["visits"])
 		interrupts.update(result["interrupts"])
 	return dict(starts=sum(r["starts"] for r in runs.values()), commands=sum(r["commands"] for r in runs.values()),
@@ -331,6 +342,7 @@ def main():
 	mode.add_argument("--build-only", action="store_true", help="Compile and link without any original files")
 	mode.add_argument("--self-test", action="store_true", help="Test the ARM build against saved results without Q5.zip")
 	parser.add_argument("--update", action="store_true", help="Update the function tracker after all checks pass")
+	parser.add_argument("--jobs", type=int, default=1, help="Independent board simulations to run at once (default 1)")
 	parser.add_argument("--all-characters", action="store_true", help="Test all 65,536 FAT uppercase inputs")
 	parser.add_argument("--sd-retry-limits", action="store_true", help="Run the full card, DMA and transfer limits")
 	parser.add_argument("--sensor-curves", action="store_true", help="Check every ADC sample and 16-bit raw word on each available curve")
@@ -338,6 +350,8 @@ def main():
 	parser.add_argument("--settings-reports", action="store_true", help="Check 128 additional EEPROM report configurations")
 	parser.add_argument("--pid-cycles", action="store_true", help="Compare continuous timer interrupts during PID tuning")
 	args = parser.parse_args()
+	if args.jobs < 1:
+		parser.error("--jobs must be positive")
 	independent = args.build_only or args.self_test
 	if not independent and not args.directory:
 		parser.error("Supply a directory with Q5.zip or use --build-only or --self-test")
@@ -357,9 +371,10 @@ def main():
 		print("PASS", display_panel_linked.self_test(sections, entries), "independent panel calls", flush=True)
 		print("PASS", display_resources_linked.self_test(sections, entries), "independent resource calls", flush=True)
 		for suite in (display_flash_linked, display_network_linked, display_qr_field_linked,
-				display_qr_limits_linked, sd_independent, sd_independent_resume):
+				display_qr_limits_linked, sd_independent, sd_independent_resume, sd_browser_media):
 			print("PASS", suite.self_test(sections, entries), suite.__name__, "independent calls", flush=True)
-		board = connected_checks(sections, entries)
+		print("PASS", provider_test.verify(archive, owners), "commands with a linked C service fixture", flush=True)
+		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
 		replay(None, sections, entries, imports, offsets)
@@ -368,13 +383,20 @@ def main():
 	index = atlas.analyze(raw, "F103")
 	pair = Comparison(raw, index, sections, entries, imports)
 	print("PASS", boot_check.verify(sections, entries, raw, pair.offsets), "reset comparisons", flush=True)
-	board = connected_checks(sections, entries, raw, pair.offsets, args.update)
+	print("PASS", provider_test.verify(archive, owners, raw, pair.offsets), "commands with a linked C service fixture", flush=True)
+	thermal_board_profile.check_profile(args.directory)
+	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
 		len(board["visits"]), "C entries", flush=True)
 	parts = sd_config_tail.verify(Comparison(raw, index, sections, entries, imports), index)
 	print("PASS", parts, "settings fragment comparisons,", len(index["fragment_blocks"]), "blocks", flush=True)
 	profile = sd_profile.verify(Comparison(raw, index, sections, entries, imports), args.directory)
 	print("PASS", profile, "settings comparisons from FAT12, FAT16 and FAT32", flush=True)
+	analysis = Comparison(raw, index, sections, entries, imports)
+	data_report, roles = application_data.verify(analysis, index)
+	print("PASS", roles.total(), "data bytes audited,", roles[application_data.OPEN], "unclassified", flush=True)
+	catalog, keys = settings_catalog.verify(analysis, index, sd_profile.read_config(args.directory))
+	print("PASS", keys["markers"], "embedded markers,", keys["searched"], "observed lookups", flush=True)
 	check_comparator(pair)
 	display_bus.check_comparator(pair)
 	thermal_sensor_test.check_absent(pair)
@@ -445,7 +467,7 @@ def main():
 			sd_job_close, sd_cold_resume, sd_restart_fault,
 			sd_cold_fault, sd_uart_upload, sd_upload_fault,
 			sd_uart_send, sd_send_fault, sd_independent, sd_independent_resume, sd_card_diagnostic,
-			sd_command_service, sd_record_service, storage_replies,
+			sd_command_service, sd_record_service, storage_replies, sd_browser_media,
 			display_geometry_test, display_focus_test, display_widget_message_test, display_bitmap_record_test,
 			display_button_test, display_progress_event_test, display_level_record_test, display_level_step_test,
 			display_level_point_test,
@@ -487,11 +509,13 @@ def main():
 	files = progress.render([index, other], owners, pair.counts, flows, board)
 	hits = pair.original.boundary_hits
 	files[service_coverage.REPORT] = service_coverage.render(index, hits, board["runs"]["board_card"]["boundaries"])
+	files[application_data.REPORT] = data_report
 	progress.sync(files, args.update)
+	(OUT/"settings.csv").write_text(catalog, encoding="utf-8", newline="\n")
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
 		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
-		pin_requests=pin_checks,
+		pin_requests=pin_checks, settings_catalog=keys, application_data=roles,
 		sd_retry_limits=args.sd_retry_limits, sensor_curves=args.sensor_curves,
 		arithmetic_limits=args.arithmetic_limits, settings_reports=args.settings_reports, partial=progress.PARTIAL),
 		sort_keys=True, indent="\t")+"\n", encoding="utf-8")

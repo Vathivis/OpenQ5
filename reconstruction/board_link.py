@@ -38,6 +38,7 @@ RESET_COUNTS = ContextVar("reset_counts", default=None)
 
 
 class Board:
+	executable = "compare.elf"
 	devices = (*PANEL, "spi_read", "nv_read", "nv_write")
 	limits = dict(count=6500000)
 
@@ -61,8 +62,8 @@ class Board:
 			for offset, stage in STOPS.items():
 				self.at(FLASH+offset, self.stop, stage)
 		else:
-			self.vectors = check_vectors(self.m, entries, None, None)
-			elf = ELFFile(BytesIO((build.OUT/"compare.elf").read_bytes()))
+			elf = ELFFile(BytesIO((build.OUT/self.executable).read_bytes()))
+			self.vectors = check_vectors(self.m, entries, None, None, elf)
 			self.at(build.symbols(elf)["openq5_resume"] & ~1, self.stop)
 		self.at(entries["q5_main"], self.prepare)
 		self.at(entries["q5_tick_count"], self.wait_clock)
@@ -143,6 +144,11 @@ class Board:
 		u.reg_write(REGS[0], result)
 		u.reg_write(arm.UC_ARM_REG_PC, u.reg_read(arm.UC_ARM_REG_LR))
 
+	def configuration(self):
+		# One explicit configuration input selects the Q5 motion path.
+		if self.delta:
+			self.m.write(0x2000a44c, 3, 1)
+
 	def stop(self, u, pc, size, stage):
 		if self.original:
 			if stage == CONSTRUCTOR and u.reg_read(REGS[4]) != FLASH+0x730f8:
@@ -158,9 +164,7 @@ class Board:
 		require(state == (0 if stage == CONSTRUCTOR else FILE), "Service argument", stage, hex(state))
 		if stage == CONFIG_FILE:
 			self.ready_spi()
-			# One explicit configuration input selects the Q5 motion path.
-			if self.delta:
-				self.m.write(0x2000a44c, 3, 1)
+			self.configuration()
 		self.stages.append(stage)
 		self.m.events.append(("boundary", stage, state))
 		if stage == PRINT_POLL:
@@ -211,7 +215,7 @@ class Board:
 		require(self.interrupts == {"systick_irq": 500})
 		require(self.m.read(0x2000a622, 1) == self.delta, "Motor geometry")
 		if not self.original and (log := RESET_COUNTS.get()) is not None:
-			log.append((self.visits, self.interrupts))
+			log["runs"].append((self.visits, self.interrupts))
 
 	def interrupt(self, name):
 		# Schedule at the foreground stop, using a distinct frame below it.
@@ -238,6 +242,8 @@ class Board:
 			require(self.clock.count[TIM2] < 5000)
 
 	def queue_serial(self, line):
+		if not self.original and (log := RESET_COUNTS.get()) is not None:
+			log["commands"] += line.count(b"\n")
 		self.m.events.clear()
 		queue = self.m.read(CONSOLE+16)
 		for byte in line:

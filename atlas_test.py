@@ -66,6 +66,11 @@ class Analysis(unittest.TestCase):
 			self.assertEqual(list(query(report,hex(addr))),list(query(report,field['name'])))
 			self.assertEqual(len(list(query(report,field['name']))),field['direct_loads']+2)
 		if f103:
+			self.assertEqual(blocks[0x73118]['edges'], [('call', 0x73038)])
+			self.assertEqual(blocks[0x73118]['end'], 0x73124)
+			self.assertFalse(any(0x73124 <= pc < 0x73150 for pc in blocks))
+			self.assertEqual(blocks[0x72658]['edges'], [('trap', None), ('next', 0x7265e)])
+			self.assertEqual(blocks[0x7265e]['edges'], [('branch', 0x72658)])
 			parts = {f['entry']: f for f in report['fragments']}
 			self.assertEqual(set(parts), {0x8004, 0x8084, 0x9538})
 			self.assertFalse(set(parts) & set(functions))
@@ -115,7 +120,8 @@ class Analysis(unittest.TestCase):
 		board, origin = report['board'], report['base']
 		cpu = un.Uc(un.UC_ARCH_ARM, un.UC_MODE_THUMB | un.UC_MODE_MCLASS)
 		cpu.mem_map(origin, (len(raw)+4095) & ~4095)
-		cpu.mem_write(origin, raw)
+		start = 0x8000 if board == 'F103' else 0
+		cpu.mem_write(origin+start, raw[start:])
 		# Stop at the first instruction after the comparison chain. No command runs.
 		stop = lambda cpu, pc, size, data: cpu.emu_stop()
 		ends = (0x11478, 0x12cb8) if board == 'F103' else (0x142c8, 0x15614)

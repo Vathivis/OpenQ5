@@ -552,3 +552,29 @@ The [recovery touch test](../reconstruction/sd_board_touch.py) reaches the print
 The [GPIO EEPROM test](../reconstruction/thermal_board_eeprom.py) records the byte writes made during hotend and bed calibration. The [interruption test](../reconstruction/thermal_board_interrupted.py) restarts from each of 52 distinct byte images and then from the 24 distinct repaired images. The reset matrix uses a byte-array EEPROM. The two source runs use the signal-level device. A simulated interruption occurs only between completed byte writes.
 
 In 49 cases the stored checksum is invalid. The tested delta startup restores the factory heater records and writes a new checksum. It retains bytes 3 through 72, even if a write changed only part of a motion value. All 24 repaired images pass the next startup check without another write. The comparison covers the stored bytes, live gains and the response to a temperature sample.
+
+## Application data
+
+The [data map](F103-data.csv) covers the 89,702 bytes outside the indexed instructions, the three parser fragments, the vector table, literal pools and branch tables in the mapped application. All ranges use file offsets with exclusive ends. The report contains offsets, lengths and roles only.
+
+The [checks](../reconstruction/application_data.py) establish a structural role for 74,394 bytes. They follow the five font descriptors and 437 proportional font ranges, check 596 display labels, and recompute 32 QR parity generators. They check the lengths and addresses of the available temperature curves, the 89 GPIO descriptors, the FAT uppercase arrays, and the startup and callback tables. The presence of 40 QR layouts in flash does not establish that the display can draw all 40 sizes. These checks do not provide font artwork or translations for a new build.
+
+Another 13,142 bytes look like terminated text at addresses used by the code. Their individual meanings still need confirmation. The other 2,166 bytes include many small gaps. They remain unclassified. None of these counts gives the amount of flash available for a patch.
+
+The [settings check](../reconstruction/settings_catalog.py) creates a local `build/reconstruction/settings.csv` with key names, line numbers, marker offsets and the observed search order. It omits values and comments. The supplied profile has 177 records and 176 distinct names. There are 182 aligned marker names in the mapped data. The two sets share 167 names. The visible parser looks up 31 markers in the same order in both programs. Of these, 23 occur in the profile. A matching name alone does not establish a setting's format or behavior. For example, lines 298 and 301 have the same screen orientation key. Only line 298 matches the full `:0` marker.
+
+## Link a test service in C
+
+The [default service](../src/f103/boundaries.c) occupies its own member of the ARM library. Its return value stops a caller at a missing service. To supply a response, the test linker can accept one C source that exports only `openq5_resume` with the [declared signature](../src/f103/boundaries.h). The linker puts this object before the archive and checks for undefined symbols. It produces `provider.elf` separately from `compare.elf`. Both files use emulator addresses.
+
+The [serial test provider](../reconstruction/serial_provider.c) supplies the profile selection, startup acknowledgements and recording state for one 16-command scenario. The C program makes ordinary calls and returns. The test pauses it at poll requests to deliver serial input. It never writes the C return register to simulate a response. The [comparison](../reconstruction/provider_test.py) checks the requests, serial output and machine state against the same input sequence as the ordinary card test. This adds no recovered service to the function count. The provider has no storage backend.
+
+Use `--jobs 4` with a full comparison or `--self-test` to run independent board simulations in separate processes. The default is one process. The workers read the same linked program, run different scenarios and report separate counts for starts, commands, interrupts and entries. The direct function comparisons and command replay still run in order.
+
+## Home screen temperature
+
+The [profile test](../reconstruction/thermal_board_profile.py) checks 29 values against the supplied Q5 configuration file. It puts these values in a retained EEPROM image and resets the simulated controller. This bypasses the missing file reader. The test uses a type 1 sensor, a 175 °C minimum and 367 extruder steps per millimetre. The [display test](../reconstruction/thermal_board_display_temperature.py) also checks the unconfigured defaults.
+
+When the fractional part is at least one half, the home screen code adds one degree to the live reading when it prepares a label. The first update can add two degrees. A later update adds one. The next control sample replaces this value. Both the serial report and the extrusion check can use the changed value before that sample.
+
+At a constant filtered input of 684, the serial reading is normally 174.88 °C. At the fifth and fifteenth service intervals it is 176.88 °C and 175.88 °C. A relative 0.1 mm extrusion request produces 36 simulated pulses at each of those two intervals. It produces none at the four other test points. At 700 the first update alone lets the request proceed. At 701 the reported value of 173.50 °C is just below 173.5 in memory and neither update changes it. The original code and the reconstruction agree. These results describe the tested paths and timing in the emulator. No hardware test or correction is included.

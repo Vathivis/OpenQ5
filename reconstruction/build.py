@@ -41,8 +41,10 @@ def compile_sources():
 			# The ABI helper belongs in the archive, outside the stock function list.
 			if src.name == "aeabi.c" and name == "__aeabi_fcmpgt":
 				continue
-			# The test reset adapter and vector table are not stock functions.
-			if src.name == "vectors.c" and name in ("openq5_entry", "openq5_vectors", "openq5_resume"):
+			# Test adapters do not contribute to the stock function list.
+			if src.name == "vectors.c" and name in ("openq5_entry", "openq5_vectors"):
+				continue
+			if src.name == "boundaries.c" and name == "openq5_resume":
 				continue
 			if name in owners:
 				raise ValueError(f"Duplicate definition of {name}")
@@ -59,7 +61,7 @@ def compile_sources():
 	return archive, owners
 
 
-def link_test(archive, owners, *, application=False):
+def link_test(archive, owners, *, application=False, provider=None):
 	# A missing implementation must have an explicit service declaration.
 	headers = [SRC/"services.h", *sorted(SRC.glob("command_io.h")), *sorted(SRC.glob("numeric_input.h")),
 		*sorted(SRC.glob("sd_*_io.h")),
@@ -74,11 +76,21 @@ def link_test(archive, owners, *, application=False):
 		"-target", "thumb-freestanding-eabi", "-mcpu", "cortex_m3", "-O", "ReleaseSmall",
 		"-ffunction-sections", "-fno-compiler-rt", "-femit-bin=" + str(runtime))
 	out = OUT/"compare.elf"
+	extra = []
+	if provider is not None:
+		if not application:
+			raise ValueError("A service provider requires an application link")
+		obj = OUT/"provider.o"
+		zig("clang", *FLAGS, "-I", SRC, "-c", provider, "-o", obj)
+		if set(symbols(ELFFile(BytesIO(obj.read_bytes())))) != {"openq5_resume"}:
+			raise ValueError("The provider must export only openq5_resume")
+		extra.append(obj)
+		out = OUT/"provider.elf"
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []
 	entry = ["--entry=openq5_entry", "-uopenq5_vectors"] if application else ["--entry=0"]
 	zig("ld.lld", "--fatal-warnings", *entry, f"-Ttext={CODE:#x}", "--gc-sections",
-		*("-u" + k for k in sorted(owners)), archive, runtime, *copy,
+		*("-u" + k for k in sorted(owners)), *extra, archive, runtime, *copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
 	elf = ELFFile(BytesIO(out.read_bytes()))
 	undefined = [s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
