@@ -18,7 +18,7 @@ PARTIAL = {
 	"q5_dispatch_m": "OpenQ5 implements eight SD requests in C. The comparison supplies replies for all ten original requests.",
 	"q5_fatal_stop": "The active print path requires a supplied reply before the lift and motor stop.",
 	"q5_qr_encode": "Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.",
-	"q5_startup_constructors": "The connected tests supply a reply for the missing third constructor before serial setup.",
+	"q5_startup_constructors": "The wrapper returns the original record pointer. Tests supply the third constructor effects before serial setup.",
 	"q5_ui_action": "All three poll sites supply their inherited edit values. Actions 1016 and 1017 still require external replies.",
 	**{"q5_" + name: "Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O." +
 		(" Unknown modes retain two stack bytes in stock and are rejected in C." if name.endswith("_mode") else "")

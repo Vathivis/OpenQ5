@@ -12,6 +12,38 @@ import storage_replies
 
 REPORT = Path("docs/F103-services.csv")
 
+# Group only by the branch operands of the 27 visible instructions.
+# The inferred names describe requests, not recovered service bodies.
+GROUPS = {
+	"Poll print controls": (0x10478, 0x28ed2),
+	"Record command": (0x105fa, 0x10ac4),
+	"End recording": (0x10602, 0x10990),
+	"List files": (0x12cda,),
+	"Mount": (0x12ce8, 0x16ad4, 0x4fc8e),
+	"Release": (0x12cf6, 0x4fc82),
+	"Select": (0x12d46, 0x25a40, 0x25a68),
+	"Start": (0x12d7e, 0x25a50),
+	"Pause": (0x12dbc,),
+	"Report progress": (0x12de0,),
+	"Start recording": (0x12df8,),
+	"Remove file": (0x12e10,),
+	"Start by name": (0x12e28,),
+	"Fatal stop": (0x29b38,),
+	"Read configuration": (0x3f6f8,),
+	"Scan directory": (0x46c02, 0x4711c, 0x4794c),
+}
+
+
+def target_groups(index):
+	targets = {pc: target for f in index["functions"] for pc, target, kind in f["calls"]
+		if kind == "call" and target is not None and 0 <= target < 0x8000}
+	labels = {pc: label for label, sites in GROUPS.items() for pc in sites}
+	require(labels.keys() == targets.keys() and len(labels) == sum(map(len, GROUPS.values())))
+	require(len(set(targets.values())) == len(GROUPS), "Unexpected number of service destinations")
+	for label, sites in GROUPS.items():
+		require(len({targets[pc] for pc in sites}) == 1, "Different branch destinations", label)
+	return labels
+
 
 def cases():
 	for pc, stage in board_link.STOPS.items():
@@ -45,6 +77,8 @@ def render(index, direct, board, provider):
 	rows = list(cases())
 	sites = {pc for pc, _, _, _ in rows}
 	indirect, = (pc for pc, stage, _, _ in rows if stage == board_link.CONSTRUCTOR)
+	groups = target_groups(index)
+	groups[indirect] = "Third constructor"
 	require(indirect not in names and len(rows) == len(sites))
 	require(sites == names.keys() | {indirect}, "Unmatched service sites", sites ^ (names.keys() | {indirect}))
 	require(set(direct) | set(board) == sites, "Unexpected or missing service replies")
@@ -54,12 +88,12 @@ def render(index, direct, board, provider):
 	require({stage for _, stage, _, _ in rows} == set(range(1, len(interfaces)+1)))
 	stream = StringIO()
 	writer = csv.writer(stream, lineterminator="\n")
-	writer.writerow(("File offset", "Caller", "Kind", "C interface", "Request", "Test",
+	writer.writerow(("File offset", "Caller", "Kind", "C interface", "Request", "Target group", "Test",
 		"Direct test replies", "Serial test replies", "OpenQ5 provider visits from reset", "Original service body"))
 	for pc, stage, suite, detail in sorted(rows):
 		counts = board if suite == "board_card" else direct
 		require(counts.get(pc, 0) > 0, "Untested request", hex(pc), suite)
 		writer.writerow((f"0x{pc:05x}", names.get(pc, "run_constructors"),
-			"indirect" if pc == indirect else "direct", interfaces[stage-1], detail,
+			"indirect" if pc == indirect else "direct", interfaces[stage-1], detail, groups[pc],
 			f"reconstruction/{suite}.py", direct.get(pc, 0), board.get(pc, 0), provider.get(pc, 0), "missing"))
 	return stream.getvalue()

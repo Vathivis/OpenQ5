@@ -103,5 +103,7 @@ void q5_load_runtime(const uint8_t *initial_data) {
 	} else {
 		initial_globals();
 	}
-	q5_startup_constructors();
+	// The last record is the constructor list handler at file offset
+	// 0x72f8c. The following address is a cursor only, never read here.
+	q5_startup_constructors((const uint32_t *)(0x08007000 + 0x72f90));
 }

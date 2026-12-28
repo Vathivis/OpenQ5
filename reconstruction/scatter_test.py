@@ -144,8 +144,7 @@ def init_data(pair, rng):
 		require(stock.cpu.mem_read(SRAM+0x28b6, 8) == ram[0x28b6:0x28be])
 
 		def constructors(m, next_record, *_):
-			if m is stock:
-				require(next_record == FLASH+0x72f90)
+			require(next_record == FLASH+0x72f90)
 			m.events.append(("constructors",))
 			return FLASH+0x72f90
 

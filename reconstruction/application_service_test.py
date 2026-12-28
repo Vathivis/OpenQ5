@@ -10,6 +10,8 @@ import card_job_test
 import grid_service_test as grid
 import profile_provider_test as profile
 import recovery_service_test
+import sd_provider_paths
+import sd_provider_paused
 import thermal_board_axes as axes
 import thermal_board_config as thermal
 import thermal_board_endstops as stops
@@ -79,7 +81,9 @@ def exercise(sections, entries, directory):
 	layouts = grid.layouts(sections, entries, data)
 	control = card_job_test.verify(sections, entries)
 	recovery = recovery_service_test.verify(sections, entries)
-	return dict(fields=fields, layouts=layouts, requests=control, recovery=recovery)
+	paths = sd_provider_paths.exercise(sections, entries)
+	paused = sd_provider_paused.run(sections, entries)
+	return dict(fields=fields, layouts=layouts, requests=control, recovery=recovery, paths=paths, paused=paused)
 
 
 def verify(sections, entries, directory=None):

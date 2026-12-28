@@ -273,6 +273,7 @@ import thermal_arc_move_test
 import thermal_planner_test
 import thermal_cartesian_test
 import startup_test
+import startup_services
 import scatter_test
 import platform_test
 import application_test
@@ -521,7 +522,7 @@ def main():
 			thermal_timer_test, thermal_tick_test, thermal_step_pins_test, thermal_endstop_test,
 			thermal_delta_test, thermal_linear_test, thermal_stepper_test,
 			thermal_scale_test, thermal_remainder_test, thermal_angle_test, thermal_length_test,
-			thermal_arc_segment_test, thermal_arc_move_test, startup_test, scatter_test, platform_test,
+			thermal_arc_segment_test, thermal_arc_move_test, startup_test, startup_services, scatter_test, platform_test,
 			application_test, saved_move_test, command_support_test, probe_travel_test, stop_test,
 			thermal_planner_test, thermal_cartesian_test, printer_setup_test, probe_result_test, probe_test, survey_test,
 			thermal_delta_producer_test, thermal_probe_move_test, thermal_linked_motion_test, thermal_plane_test,

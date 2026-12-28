@@ -143,7 +143,8 @@ def board(pair, rng):
 def reset(pair, rng):
 	# The third constructor has no mapped implementation. Substitute the
 	# sequence here. Separate tests follow the first two constructor calls.
-	def constructors(m, *_):
+	def constructors(m, next_record, *_):
+		require(next_record == FLASH+0x72f90)
 		m.events.append(("constructors",))
 		return FLASH+0x72f90
 

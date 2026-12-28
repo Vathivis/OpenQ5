@@ -60,8 +60,7 @@ def start(pair, rng):
 			inputs(pair, rng, 2 if ready else 1280, ready, 2)
 
 		def constructors(m, next_record, *_):
-			if m is pair.original:
-				require(next_record == FLASH+0x72f90)
+			require(next_record == FLASH+0x72f90)
 			require(m.cpu.mem_read(SRAM+0x28b8, 0xa5d4) == bytes(0xa5d4))
 			m.events.append(("constructed",))
 			return FLASH+0x72f90

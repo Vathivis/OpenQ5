@@ -18,6 +18,8 @@ import sd_board_cancel
 import sd_board_capture
 import sd_board_capture_drain
 import sd_board_capture_paths
+import sd_board_capture_replay
+import sd_board_capture_reselect
 import sd_board_complete
 import sd_board_contract
 import sd_board_data_error
@@ -51,7 +53,8 @@ CARD = (sd_board_mount, sd_board_resume, sd_board_irq, sd_board_devices, sd_boar
 	sd_board_browser, sd_board_select, sd_board_retry, sd_board_cancel, sd_board_recover, sd_board_swap, sd_board_partial,
 	sd_board_stop_retry, sd_board_size, sd_board_empty, sd_board_root, sd_board_stale, sd_board_contract,
 	sd_board_paths, sd_board_reverse, sd_board_multi, sd_board_stop_error, sd_board_data_error, sd_board_job,
-	sd_board_restore, sd_board_capture, sd_board_capture_drain, sd_board_capture_paths)
+	sd_board_restore, sd_board_capture, sd_board_capture_drain, sd_board_capture_paths,
+	sd_board_capture_replay, sd_board_capture_reselect)
 
 
 def measure(suite, sections, entries, raw, offsets):

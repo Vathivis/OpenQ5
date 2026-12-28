@@ -48,11 +48,12 @@ void q5_run_constructors(const uint32_t *begin, const uint32_t *end) {
 	}
 }
 
-// 0x72f90, partial. Only the first two constructor calls are available in
-// order. Serial setup follows an unresolved third constructor.
-void q5_startup_constructors(void) {
+// 0x72f90. The four table slots run in order. The wrapper saves the
+// scatter cursor across all calls and returns it to the record walker.
+const uint32_t *q5_startup_constructors(const uint32_t *next_record) {
 	q5_init_timer_objects();
 	q5_init_motion_objects();
 	if (openq5_resume(OPENQ5_CONSTRUCTOR, 0))
 		q5_serial_init();
+	return next_record;
 }

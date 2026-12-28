@@ -14,6 +14,8 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 ## Reconstruction progress
 
+See the [review of the 20 partial F103 functions](docs/F103-partials.md) for the evidence, tests and remaining gaps. The [service table](docs/F103-services.csv) groups 27 direct calls by their 16 destinations and lists one indirect constructor call.
+
 <!-- openq5:progress -->
 | Board and function list | Candidate functions | Recovered names | Tested C rewrites |
 | --- | ---: | ---: | ---: |
@@ -44,7 +46,7 @@ The complete count includes 51 [default interrupt handlers](src/f103/default_irq
 
 The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
 
-The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,379 serial commands across 532 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
+The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,454 serial commands across 550 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
 
 The [service list](docs/F103-services.csv) shows the 27 direct calls out of the application and one indirect constructor call. Each row has a test of the caller with supplied replies. Several sites can call the same missing service.
 
@@ -251,14 +253,14 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 
 The totals exclude the following partial implementations.
 
-- [`q5_config_init`](src/f103/sd_config_init.c) (558 comparisons). The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.
-- [`q5_printer_setup`](src/f103/printer_setup.c) (487 comparisons). The OpenQ5 build registers a card. The original setup service is missing.
+- [`q5_config_init`](src/f103/sd_config_init.c) (606 comparisons). The OpenQ5 C reader adds 111 fields to the 31 visible checks. The original entry and other keys are missing.
+- [`q5_printer_setup`](src/f103/printer_setup.c) (551 comparisons). The OpenQ5 build registers a card. The original setup service is missing.
 - [`q5_main_loop`](src/f103/sd_main_loop.c) (4,160 comparisons). OpenQ5 polls the print controls in C. The original poll and recording services are missing.
 - [`q5_drain_commands`](src/f103/sd_drain.c) (927 comparisons). Two recording services are missing. Tests resume with supplied file states.
 - [`q5_dispatch_m`](src/f103/dispatch_m.c) (4,089 comparisons). OpenQ5 implements eight SD requests in C. The comparison supplies replies for all ten original requests.
 - [`q5_fatal_stop`](src/f103/stop.c) (199 comparisons). The active print path requires a supplied reply before the lift and motor stop.
 - [`q5_qr_encode`](src/f103/display_qr.c) (1,313 comparisons). Version 2 placement changes motion fields on the idle screen. Tests for versions 5 through 13 stop before placement.
-- [`q5_startup_constructors`](src/f103/startup.c) (16 comparisons). The connected tests supply a reply for the missing third constructor before serial setup.
+- [`q5_startup_constructors`](src/f103/startup.c) (48 comparisons). The wrapper returns the original record pointer. Tests supply the third constructor effects before serial setup.
 - [`q5_ui_action`](src/f103/display_dispatch.c) (10,004 comparisons). All three poll sites supply their inherited edit values. Actions 1016 and 1017 still require external replies.
 - [`q5_pin_mode`](src/f103/gpio.c), [`q5_output_mode`](src/f103/gpio.c) (1,288 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O. Unknown modes retain two stack bytes in stock and are rejected in C.
 - [`q5_pin_write`](src/f103/gpio.c), [`q5_pin_read`](src/f103/gpio.c), [`q5_write_output`](src/f103/gpio.c), [`q5_read_input`](src/f103/gpio.c) (1,196 comparisons). Pin 89 has no valid descriptor. C rejects it. The stock test stops before I/O.
