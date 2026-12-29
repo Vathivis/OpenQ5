@@ -79,7 +79,16 @@ def compile_sources():
 
 
 def link_test(archive, owners, *, application=False, provider=None, panel_guards=True,
-		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True):
+		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True,
+		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False):
+	if hold_recovery and not check_recovery:
+		raise ValueError("A pending recovery decision requires checked recovery")
+	if panel_identifier and provider != SERVICE_MAIN:
+		raise ValueError("The isolated identifier is an application service replacement")
+	if check_recovery and (provider != SERVICE_MAIN or not confirm_recovery):
+		raise ValueError("Checked recovery requires the application service confirmation link")
+	if check_sensors and (provider != SERVICE_MAIN or not staged_settings):
+		raise ValueError("Sensor checks require the staged application settings reader")
 	# A missing implementation must have an explicit service declaration.
 	headers = [SRC/"services.h", *sorted(SRC.glob("command_io.h")), *sorted(SRC.glob("numeric_input.h")),
 		*sorted(SRC.glob("sd_*_io.h")),
@@ -101,6 +110,8 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		obj = OUT/(provider.stem+".o")
 		flags = []
 		if provider == SERVICE_MAIN:
+			if check_sensors:
+				flags.append("-DOPENQ5_CHECK_SENSORS")
 			if reject_uploads:
 				flags.append("-DOPENQ5_REJECT_UPLOADS")
 			if not staged_settings:
@@ -116,15 +127,20 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		# checks. The unchanged archive supplies every comparison build.
 		if provider == SERVICE_MAIN:
 			guards = {}
-			if panel_guards:
-				guards.update(sd_browser_event="OPENQ5_PANEL_GUARDS", display_actions="OPENQ5_PANEL_GUARDS")
-			if confirm_recovery:
-				guards["sd_reopen"] = "OPENQ5_CONFIRM_RECOVERY"
-			if reject_uploads:
-				guards.update(sd_main_loop="OPENQ5_REJECT_UPLOADS", sd_drain="OPENQ5_REJECT_UPLOADS")
-			for name, policy in guards.items():
+			for enabled, policy, sources in (
+				(panel_guards, "OPENQ5_PANEL_GUARDS", ("sd_browser_event", "display_actions")),
+				(confirm_recovery, "OPENQ5_CONFIRM_RECOVERY", ("sd_reopen",)),
+				(reject_uploads, "OPENQ5_REJECT_UPLOADS", ("sd_main_loop", "sd_drain")),
+				(check_recovery, "OPENQ5_CHECK_RECOVERY", ("display_actions", "sd_position", "sd_scan")),
+				(panel_identifier, "OPENQ5_PANEL_IDENTIFIER", ("display_link",)),
+				(hold_recovery, "OPENQ5_HOLD_RECOVERY", ("dispatch_m",)),
+			):
+				if enabled:
+					for name in sources:
+						guards.setdefault(name, []).append("-D"+policy)
+			for name, policies in guards.items():
 				guard = OUT/("guarded_" + name + ".o")
-				zig("clang", *FLAGS, "-D"+policy, "-I", SRC, "-I", SERVICES, "-c", SRC/(name+".c"), "-o", guard)
+				zig("clang", *FLAGS, *policies, "-I", SRC, "-I", SERVICES, "-c", SRC/(name+".c"), "-o", guard)
 				extra.append(guard)
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []

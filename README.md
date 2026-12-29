@@ -10,6 +10,8 @@ The [identifier screen](docs/RECONSTRUCTION.md#identifier-screen-and-motion-stat
 
 In the [power-off test](docs/RECONSTRUCTION.md#power-and-filament-inputs), both builds kept the heater targets and requested full power after `M81` at a simulated 25 °C. The test supplied an inactive print service. The effect of a physical power module is unknown.
 
+The [guarded emulator build](docs/F103-emulator.md) checks six missing sensor types before startup. Tests found that an earlier build could request heater power before it stopped at the first missing temperature reading. The same test build adds recovery checks and an isolated identifier display.
+
 The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a configuration file from an emulated SD card. In the [grid tests](docs/RECONSTRUCTION.md#grid-settings-on-the-card), changing the grid size changed the `G32` contact count with method 1. The delta `G33` path made 21 contacts in every case. The radius changed the spacing. The [settings review](docs/F103-settings.md) explains the separate manual point count and lists the keys the reader still ignores.
 
 ## Reconstruction progress
@@ -48,7 +50,7 @@ The complete count includes 51 [default interrupt handlers](src/f103/default_irq
 
 The [G-code tests](reconstruction/command_check.py) run the original application, a version with calls redirected to **4 rewrites**, and the linked C code alone. They compare 132 commands, 10,156 motion segments, 512 queue records and 50 simulated probe contacts across both tower calculation modes.
 
-The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,574 serial commands across 702 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
+The [connected board tests](docs/RECONSTRUCTION.md#connected-reset-and-serial-commands) run 2,633 serial commands across 780 starts. They compare RAM, EEPROM, serial output and simulated peripheral operations. The tests supply missing service responses. The command and reset tests reach some of the same entries. Do not add the two counts.
 
 The [service list](docs/F103-services.csv) shows the 27 direct calls out of the application and one indirect constructor call. Each row has a test of the caller with supplied replies. Several sites can call the same missing service.
 
@@ -147,7 +149,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [format_float](src/f103/format_float.c) | 1 | 3,591 |
 | [format_output](src/f103/format_output.c) | 4 | 3,701 |
 | [g32](src/f103/g32.c) | 1 | 612 |
-| [gpio](src/f103/gpio.c) | 6 | 937 |
+| [gpio](src/f103/gpio.c) | 6 | 7,081 |
 | [interrupts](src/f103/interrupts.c) | 20 | 14,897 |
 | [kinematics](src/f103/kinematics.c) | 3 | 3,909 |
 | [lcd_bus](src/f103/lcd_bus.c) | 6 | 2,255 |
@@ -251,7 +253,7 @@ Run the [independent tests](docs/RECONSTRUCTION.md#test-without-a-firmware-archi
 | [transfer_status](src/f103/transfer_status.c) | 1 | 1,400 |
 | [transfer_update](src/f103/transfer_update.c) | 1 | 250 |
 | [travel](src/f103/travel.c) | 6 | 2,536 |
-| **Total** | **942** | **570,784** |
+| **Total** | **942** | **576,928** |
 
 The totals exclude the following partial implementations.
 

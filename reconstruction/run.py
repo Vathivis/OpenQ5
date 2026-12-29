@@ -370,6 +370,14 @@ def replay(raw, sections, entries, imports, offsets, update=False):
 	return startup, flows
 
 
+def boundary_checks(sections, entries, raw=None, offsets=None, jobs=1):
+	checks = {}
+	for name, detail in board_matrix.collect(board_coverage.BOUNDARIES, sections, entries, raw, offsets, False, jobs):
+		print("PASS", name, "conditional observations", detail, flush=True)
+		checks[name] = detail
+	return checks
+
+
 def connected_checks(sections, entries, raw=None, offsets=None, update=False, jobs=1):
 	"""Count every C entry used by each independent reset scenario once per visit."""
 	runs = {}
@@ -429,6 +437,8 @@ def main():
 	require(not external and service_entries.keys() == entries.keys())
 	print("Linked", len(service_entries), "functions with experimental C services", flush=True)
 	if args.build_only:
+		output, _, guarded = application_service_test.guarded_link(archive, owners)
+		print("Linked", len(guarded), "functions for the emulator in", output/"application_services.elf", flush=True)
 		return
 	print("PASS", arm_runtime.verify(sections), "ARM runtime comparisons", flush=True)
 	if args.self_test:
@@ -450,6 +460,7 @@ def main():
 		print("PASS serial file paths", sd_provider_capture_paths.verify(archive, owners), flush=True)
 		print("PASS application services",
 			application_service_test.verify(archive, owners, service_code, service_entries, jobs=args.jobs), flush=True)
+		boundary_checks(sections, entries, jobs=args.jobs)
 		board = connected_checks(sections, entries, jobs=args.jobs)
 		print("PASS", board["commands"], "serial commands from reset without stock flash", flush=True)
 		offsets = {"q5_"+name: addr for addr, name in atlas.ANCHORS["F103"].items()}
@@ -492,6 +503,9 @@ def main():
 	print("PASS serial file paths", paths, flush=True)
 	services = application_service_test.verify(archive, owners, service_code, service_entries, args.directory, args.jobs)
 	print("PASS application services", services, flush=True)
+	identifier = application_service_test.reference_identifier(Comparison(raw, index, sections, entries, imports))
+	print("PASS panel identifier", identifier, flush=True)
+	boundaries = boundary_checks(sections, entries, raw, pair.offsets, args.jobs)
 	board = connected_checks(sections, entries, raw, pair.offsets, args.update, args.jobs)
 	print("PASS", board["starts"], "connected starts,", board["commands"], "commands,",
 		len(board["visits"]), "C entries", flush=True)
@@ -635,7 +649,7 @@ def main():
 	(OUT/"settings.csv").write_text(catalog, encoding="utf-8", newline="\n")
 	(OUT/"results.json").write_text(json.dumps(dict(input=index["sha256"], cases=pair.counts,
 		startup_writes=startup, runs=flows, board=board, settings_fragments=parts, all_characters=args.all_characters,
-		partial_blocks=traces,
+		partial_blocks=traces, conditional_runs=boundaries, identifier_reference=identifier,
 		profile_fragments=profile, pid_cycles=args.pid_cycles, service_replies=hits,
 		pin_requests=pin_checks, settings_catalog=keys, application_data=roles, settings_reader=reader,
 		browser_requests=browser, browser_jobs=browser_jobs,

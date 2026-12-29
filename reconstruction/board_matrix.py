@@ -11,6 +11,8 @@ def execute(name, output, sections, entries, raw, offsets, update):
 	# A worker only reads the ELF. Test suites own disjoint reference files.
 	build.OUT = output
 	suite = import_module(name)
+	if suite in board_coverage.BOUNDARIES:
+		return suite.verify(sections, entries, raw, offsets)
 	if suite in (*board_coverage.PANEL, *board_coverage.CARD):
 		result = board_coverage.measure(suite, sections, entries, raw, offsets)
 	else:

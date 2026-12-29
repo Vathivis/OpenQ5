@@ -9,12 +9,19 @@ from elftools.elf.elffile import ELFFile
 
 import build
 import card_job_test
+import checked_recovery_test
 import display_action_provider
 import display_busy_selection_provider
 import display_dialog_provider
+import display_identifier_model
+import display_identifier_panel
 import display_missing_recovery_provider
 import display_recovery_choice
+import display_recovery_eof_choice
+import display_recovery_guard_checked
 import display_selection_provider
+import display_serial_recovery_held
+import display_serial_recovery_overlap
 import fatal_service_test
 import grid_service_test as grid
 import profile_provider_test as profile
@@ -24,9 +31,13 @@ import rejected_upload_test
 import sd_provider_drain
 import sd_provider_filter
 import sd_provider_missing
+import sd_provider_open_attempt
+import sd_provider_ordinary_delete
 import sd_provider_paths
 import sd_provider_paused
 import sd_provider_record_errors
+import sd_provider_reject_split
+import sd_provider_reject_upload
 import sd_provider_restore_fault
 import sd_provider_retry
 import sd_provider_root_retry
@@ -36,16 +47,23 @@ import sd_provider_short_folder
 import sd_provider_short_write
 import sd_provider_stop_fault
 import sd_provider_stop_guard
+import sd_provider_stop_chain
+import sensor_override_test
 import settings_fault_test
+import thermal_confirm_no_move
 import thermal_confirm_restart
 import thermal_display_settings
+import thermal_early_sensor
 import thermal_fatal_restart
 import thermal_integer_policy
 import thermal_provider_fatal
 import thermal_provider_fields
 import thermal_provider_missing
+import thermal_sensor_repair
 import thermal_settings_persistence
+import thermal_settings_sensor_guard
 import thermal_settings_staged
+import thermal_settings_tune
 import thermal_board_axes as axes
 import thermal_board_config as thermal
 import thermal_board_endstops as stops
@@ -105,6 +123,29 @@ def tail_inputs():
 	return sections, entries, names["openq5_resume"] & ~1
 
 
+def identifier_image(folder):
+	elf = ELFFile(BytesIO((folder/"application_services.elf").read_bytes()))
+	address = build.symbols(elf)["openq5_identifier_encode"] & ~1
+	sections = {s["sh_addr"]: s.data() for s in elf.iter_sections() if s["sh_flags"] & 2 and s.data_size}
+	return sections, address
+
+
+def identifier(sections, entries):
+	code, address = identifier_image(build.OUT)
+	require(code == sections)
+	return display_identifier_model.verify(code, address)
+
+
+def reference_identifier(pair):
+	# Keep the separate encoder out of the verified function counts.
+	return display_identifier_model.reference(pair, *identifier_image(build.OUT/"guarded"))
+
+
+def guarded_grid(sections, entries, directory):
+	data = read_config(directory) if directory is not None else None
+	return grid.layouts(sections, entries, data)
+
+
 def settings(sections, entries, directory):
 	data = read_config(directory) if directory is not None else None
 	fields = reader(sections, entries, data)
@@ -121,6 +162,12 @@ def settings(sections, entries, directory):
 # Each test has its own reset state and emulated media. All workers read
 # the same already linked images. No worker compiles or updates a reference.
 CASES = {
+	"stop_chain": sd_provider_stop_chain.verify,
+	"ordinary_delete": sd_provider_ordinary_delete.verify,
+	"rejected_upload": sd_provider_reject_upload.verify,
+	"split_upload": sd_provider_reject_split.verify,
+	"sensor_fields": thermal_settings_sensor_guard.verify,
+	"sensor_tuning": thermal_settings_tune.verify,
 	"no_lift": thermal_provider_fatal.verify,
 	"fatal_restart": thermal_fatal_restart.verify,
 	"display_fields": thermal_display_settings.verify,
@@ -157,6 +204,7 @@ CASES = {
 # Keep the earlier service policies executable. Do not mix their counts
 # with the current link or with tests of the mapped original callers.
 BASELINE = {
+	"open_attempt": sd_provider_open_attempt.verify,
 	"missing_recovery": partial(display_missing_recovery_provider.verify, panel_guards=False),
 	"unknown_keys": thermal_provider_missing.verify,
 	"early_writes": thermal_settings_persistence.verify,
@@ -168,11 +216,39 @@ BASELINE = {
 	"busy": partial(display_busy_selection_provider.verify, panel_guards=False),
 }
 CONFIRM = {
+	"serial_overlap": partial(display_serial_recovery_overlap.verify, check_recovery=False),
+	"confirmed_eof": display_recovery_eof_choice.verify,
+	"no_move": thermal_confirm_no_move.verify,
 	"fatal_restart": thermal_confirm_restart.verify,
 	"choices": display_recovery_choice.verify,
 	"recovery": partial(recovery_service_test.verify, confirm_recovery=True),
 }
-SUITES = {"services": CASES, "baseline": BASELINE, "confirm": CONFIRM}
+CHECKED = {
+	"serial_overlap": partial(display_serial_recovery_overlap.verify, check_recovery=True),
+	"confirmed_guard": display_recovery_guard_checked.verify,
+	"checked_seeks": checked_recovery_test.verify,
+	"choices": display_recovery_choice.verify,
+	"no_move": thermal_confirm_no_move.verify,
+	"fatal_restart": thermal_confirm_restart.verify,
+}
+# The combined link keeps the sensor, recovery and display changes
+# together. Also check the earlier recovery policy on its own above.
+GUARDED = {
+	"serial_held": display_serial_recovery_held.verify,
+	"sensor_repair": thermal_sensor_repair.verify,
+	"sensor_override": sensor_override_test.verify,
+	"early_sensor": thermal_early_sensor.verify,
+	"identifier": identifier,
+	"identifier_panel": display_identifier_panel.verify,
+	"confirmed_guard": display_recovery_guard_checked.verify,
+	"checked_seeks": checked_recovery_test.verify,
+	"recovery": partial(recovery_service_test.verify, confirm_recovery=True),
+	"no_move": thermal_confirm_no_move.verify,
+	"fatal_restart": thermal_confirm_restart.verify,
+	"settings": guarded_grid,
+	"upload_during_job": rejected_upload_test.verify,
+}
+SUITES = {"services": CASES, "baseline": BASELINE, "confirm": CONFIRM, "checked": CHECKED, "guarded": GUARDED}
 
 
 def execute(variant, name, output, sections, entries, directory):
@@ -214,12 +290,19 @@ def alternate(archive, owners, name, **options):
 		build.OUT = saved
 
 
+def guarded_link(archive, owners):
+	return alternate(archive, owners, "guarded", confirm_recovery=True, check_recovery=True,
+		check_sensors=True, hold_recovery=True, panel_identifier=True)
+
+
 def verify(archive, owners, sections, entries, directory=None, jobs=1):
 	links = {
 		"services": (build.OUT, sections, entries),
 		"baseline": alternate(archive, owners, "baseline", panel_guards=False,
 			staged_settings=False, display_fields=False, reject_uploads=False),
 		"confirm": alternate(archive, owners, "confirm", confirm_recovery=True),
+		"checked": alternate(archive, owners, "checked", confirm_recovery=True, check_recovery=True),
+		"guarded": guarded_link(archive, owners),
 	}
 	args = {(variant, name): (*links[variant], directory)
 		for variant, cases in SUITES.items() for name in cases}
@@ -230,7 +313,8 @@ def verify(archive, owners, sections, entries, directory=None, jobs=1):
 			work = {key: pool.submit(execute, *key, *spec) for key, spec in args.items()}
 			checks = {key: future.result() for key, future in work.items()}
 	hits, drain = Counter(), Counter()
-	results = {"baseline": {}, "confirm": {}, "completed": {}}
+	results = {variant: {} for variant in SUITES if variant != "services"}
+	results["completed"] = {}
 	for (variant, name), (info, visits, separate, completed) in checks.items():
 		results["completed"].setdefault(variant, {})[name] = completed
 		if variant != "services":

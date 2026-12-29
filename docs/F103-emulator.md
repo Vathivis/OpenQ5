@@ -1,0 +1,43 @@
+# F103 emulator builds
+
+Use the [build commands](RECONSTRUCTION.md#what-runs-today) from the project root. All the ELF files use addresses reserved for the emulator. They cannot run on the Q5 board. No installation file is produced.
+
+## Which build to use
+
+| Path under `build/reconstruction/` | Purpose |
+| --- | --- |
+| `compare.elf` | Reconstructed application. A missing call needs an explicit response from the test. Use this link for comparisons against the mapped 2.5 code. |
+| `application_services.elf` | The [OpenQ5 services](../src/services/application_services.c) supply the missing calls. Tests include automatic recovery, delayed file errors and the original panel code. |
+| `guarded/application_services.elf` | The same services with early sensor validation, confirmed recovery, file checks, refusal of competing job requests and the isolated identifier display. |
+
+The build command creates all three files. The [test harness](../reconstruction/application_service_test.py) also builds three controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+
+Each link contains 962 named application entries. The service and adapter functions do not contribute to that count. The [28-site report](F103-services.csv) counts OpenQ5 visits in the regular service build. It separates the two drain sites that require a test call frame. It excludes the other service variants.
+
+## Heater checks before startup
+
+Types 5, 6, 7, 50, 51 and 52 have no usable calibration tables in the available application. The original code attempts a load. The C reader stops before that load. Waiting until the conversion can be too late.
+
+* The [tuning test](../reconstruction/thermal_tune_boundary.py) starts at reset with a retained type. It sends `M303` and schedules a TIM4 interrupt at the first conversion in 72 of 96 cases. In 18 cases, both machines issued a heater set write before the missing read. The [file test](../reconstruction/thermal_settings_tune.py) reproduced the 18 writes with the OpenQ5 reader. The observations stop at the missing load or the C trap.
+* The [normal control test](../reconstruction/thermal_control_boundary.py) checks 72 cases with a missing type on a later channel. It also observed 18 set writes. A previous channel can already have a nonzero request.
+* In the [live edit test](../reconstruction/thermal_sensor_edit.py), `M206` changed one saved type. The current heater continued using the working type through `M501`, `M502` and `M500`. The saved type took effect after reset.
+
+With `check_sensors=True`, the [reader](../src/services/settings_reader.c) checks the active channels after loading settings and before committing profile writes. A missing file still requires a check of the retained values. A missing table on an active channel stops the emulator at `openq5_settings_fault` with status 7. The [early stop tests](../reconstruction/thermal_early_sensor.py) cover 66 rejections, 36 inactive channels, 24 corrections and nine normal controls. [Retained edits](../reconstruction/thermal_sensor_repair.py) exercise a file correction followed by a saved correction.
+
+The [hardware test mode](../reconstruction/sensor_override_test.py) can enable the bed even when the file disables it. The check includes that case. Existing file read or line errors take priority. The change only addresses the six known missing tables on the supported channel layouts. It does not validate the installed sensor or the heater circuit.
+
+## Recovery and file selection
+
+The [mapped prompt test](../reconstruction/display_confirmed_scan_board.py) supplies a successful file selection with a real emulated handle. If no move with X, Y and E follows, the scanner reaches the end of the file. The original caller can leave the file locked and the heater targets set after the dialog disappears. The [marker test](../reconstruction/display_saved_marker_board.py) checks two separate EEPROM paths. Marker `0xa7` uses the saved position directly. Marker `0xa8` also searches for a move.
+
+1. With `confirm_recovery=True`, a saved job first opens dialog 2. [A restart after a fatal error](../reconstruction/thermal_confirm_no_move.py) stays cold before a touch. [OK with no eligible move](../reconstruction/display_recovery_eof_choice.py) still exposes the earlier failure.
+2. With `check_recovery=True`, the caller checks the initial position, the scanner result and the final seek where applicable. It restores heat only after these checks pass. The [short file and error tests](../reconstruction/checked_recovery_test.py) cover the exact end of a file and errors in either seek. On failure it requests a stop, attempts to close the file, reports `Error:SD recovery failed` and draws the home screen. The [touch test](../reconstruction/display_recovery_guard_checked.py) checks all three FAT types, including both simulated responses to a write with interrupts masked. A reported failure does not undo earlier changes to the card.
+3. Without a hold, [starting a second job](../reconstruction/display_serial_recovery_overlap.py) during the prompt can leave the first job's name in EEPROM and the second job's settings on the card. With `hold_recovery=True`, the dispatcher refuses named `M23` and `M32` requests and refuses `M24` and `M25` while the decision is pending. The [two-job test](../reconstruction/display_serial_recovery_held.py) checks an initial prompt and another prompt after reset. Card removal and remount remain available.
+
+These tests use generated files and simulated inputs. A successful search does not establish that the saved record belongs to this copy of the job or that a physical restart would be safe.
+
+## Identifier display
+
+With `panel_identifier=True`, page 23 uses a [separate encoder](../src/services/panel_identifier.c) and [renderer](../src/services/panel_identifier_draw.c) for the 20-byte status field. It keeps the previous text in the window and the packed symbol on the stack. It does not use the motion queue for scratch storage.
+
+The [encoder test](../reconstruction/display_identifier_model.py) checks 673 inputs, including one blank. All 672 nonempty data and parity blocks matched. All 425 version 1 grids matched. For the other 247 inputs the original comparison stops before version 2 pattern generation. The [display test](../reconstruction/display_identifier_panel.py) reads the simulated LCD writes, decodes twelve symbols and checks 474,253 pixels including a clear operation. It protects the first 4 KiB of RAM against writes during the panel test. This replacement does not establish the missing behavior of the original general QR encoder.

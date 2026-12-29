@@ -3,6 +3,9 @@
 #include "command_support.h"
 #include "config.h"
 #include "correction.h"
+#ifdef OPENQ5_HOLD_RECOVERY
+#include "display_dialog.h"
+#endif
 #include "display_job.h"
 #include "display_menu.h"
 #include "display_navigation.h"
@@ -71,6 +74,16 @@ static void card_command(Q5Command *command) {
 	int text = command->fields & TEXT;
 	const char *path = 0;
 	unsigned number = command->m;
+#ifdef OPENQ5_HOLD_RECOVERY
+	// M23 replaces the saved name and M24 resets the clock before the
+	// request. M25 can switch the page. A new job can overwrite the
+	// recovery record while its old path is still in EEPROM.
+	if (Q5_U8(Q5_MENU_ID) == 21 && Q5_U8(Q5_DIALOG) == 2 &&
+			(number == 24 || number == 25 || (text && (number == 23 || number == 32)))) {
+		q5_error_line("SD request failed");
+		return;
+	}
+#endif
 	switch (number) {
 	case 20:
 		if (CARD_STATE)

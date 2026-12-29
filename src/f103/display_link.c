@@ -1,6 +1,12 @@
 #include "display_link.h"
 #include "display_adjust.h"
+#ifdef OPENQ5_PANEL_IDENTIFIER
+#include "panel_identifier_draw.h"
+enum { CACHE_BYTES = sizeof(OpenQ5IdentifierCache) };
+#else
 #include "display_qr.h"
+enum { CACHE_BYTES = 0 };
+#endif
 
 enum {
 	CONNECTION = 0x20008790, IDENTIFIER = CONNECTION + 0x68,
@@ -27,7 +33,23 @@ void q5_window_disable(int handle) {
 	set_enabled(handle, 0);
 }
 
-static void draw_code(int label_x) {
+#ifdef OPENQ5_PANEL_IDENTIFIER
+static void draw_code(int opening) {
+	// Each page owns its cache. The allocator can move the window
+	// between refreshes, so reacquire it from its handle each time.
+	_Static_assert(sizeof(Q5Window) == 32, "Window extra data offset");
+	Q5Window *window = q5_gui_object(Q5_HANDLE(WINDOW));
+	if (window) {
+		OpenQ5IdentifierCache *cache = (OpenQ5IdentifierCache *)(window + 1);
+		Q5_U8(DRAWN) = openq5_identifier_draw(cache, (const uint8_t *)IDENTIFIER, opening);
+	}
+}
+
+static void refresh_code(void) {
+	draw_code(0);
+}
+#else
+static void draw_code(int opening) {
 	if (!Q5_U8(DRAWN)) {
 		q5_qr_encode((const uint8_t *)IDENTIFIER);
 		Q5_U8(DRAWN) = 1;
@@ -49,15 +71,16 @@ static void draw_code(int label_x) {
 			}
 		}
 	}
-	q5_draw_text_at((const uint8_t *)IDENTIFIER, label_x, 200);
+	q5_draw_text_at((const uint8_t *)IDENTIFIER, opening ? 15 : 10, 200);
 }
 
 static void refresh_code(void) {
 	if (!Q5_U8(IDENTIFIER))
 		Q5_U8(DRAWN) = 0;
 	else if (!Q5_U8(DRAWN))
-		draw_code(10);
+		draw_code(0);
 }
+#endif
 
 static void show_status(void) {
 	adjust_color(STATUS);
@@ -90,7 +113,7 @@ void q5_menu_23(void) {
 	menu_push(23);
 	q5_display_clear();
 	menu_title_bar();
-	Q5_U16(WINDOW) = q5_window_create(240, 30, 79, 209, 2, Q5_CALLBACK(0x4a0c8), 0);
+	Q5_U16(WINDOW) = q5_window_create(240, 30, 79, 209, 2, Q5_CALLBACK(0x4a0c8), CACHE_BYTES);
 	Q5_U16(STATUS) = q5_caption_create(0, 15, 78, 25, Q5_HANDLE(WINDOW), 2, 0, 354,
 		(const uint8_t *)Q5_RESOURCE(0x4a514));
 	q5_caption_align(Q5_HANDLE(STATUS), 14);
@@ -101,7 +124,7 @@ void q5_menu_23(void) {
 	q5_button_align(Q5_HANDLE(REQUEST), 14);
 	q5_button_background(Q5_HANDLE(REQUEST), 0, 0xff0000);
 	q5_button_background(Q5_HANDLE(REQUEST), 1, 0xff8080);
-	draw_code(15);
+	draw_code(1);
 	q5_button_image(Q5_HANDLE(BACK), Q5_RESOURCE(0x4a7cc), 1);
 	menu_bitmap(Q5_HANDLE(BACK));
 	if (Q5_U8(Q5_LABELS))

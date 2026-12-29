@@ -1,5 +1,6 @@
 // OpenQ5 framing for the known Q5 settings tail and optional RAM mappings.
 #include "settings_reader.h"
+#include "display_menu.h"
 #include "runtime.h"
 #include "sd_config_tail.h"
 #include "sd_open.h"
@@ -84,6 +85,24 @@ static OpenQ5SettingsStatus read_lines(ConfigFile *input, unsigned options, Pend
 	}
 }
 
+static int missing_table(unsigned type) {
+	return (type >= 5 && type <= 7) || (type >= 50 && type <= 52);
+}
+
+static OpenQ5SettingsStatus check_sensors(unsigned options) {
+	if (!(options & OPENQ5_SENSOR_CHECK))
+		return OPENQ5_SETTINGS_OK;
+	// Match the channels initialized by q5_init_heater_channels. The
+	// display override in q5_main can enable the bed after this point.
+	unsigned tools = Q5_U8(Q5_CONFIG + 0x74);
+	int bed = Q5_U8(Q5_CONFIG + 0x75) == 1 || Q5_U8(Q5_UI + 0x1ec) == 1;
+	if (((tools == 1 || tools == 2) && missing_table(Q5_U8(Q5_CONFIG + 5))) ||
+			(tools == 2 && missing_table(Q5_U8(Q5_CONFIG + 6))) ||
+			(bed && missing_table(Q5_U8(Q5_CONFIG + 7))))
+		return OPENQ5_SETTINGS_SENSOR;
+	return OPENQ5_SETTINGS_OK;
+}
+
 OpenQ5SettingsStatus openq5_read_settings(unsigned options) {
 	ConfigFile input;
 	q5_clear_bytes(&input, sizeof(input));
@@ -92,13 +111,15 @@ OpenQ5SettingsStatus openq5_read_settings(unsigned options) {
 		return OPENQ5_SETTINGS_REGISTER;
 	unsigned status = q5_file_open(&input.file, "1:/robin_nano_config.txt", Q5_FILE_READ);
 	if (status)
-		return status == 4 ? OPENQ5_SETTINGS_OK : OPENQ5_SETTINGS_OPEN;
+		return status == 4 ? check_sensors(options) : OPENQ5_SETTINGS_OPEN;
 	Pending changes;
 	changes.used = 0;
 	OpenQ5SettingsStatus result = read_lines(&input, options, &changes);
 	// Leave the file on the card. The test only handles part of the profile.
 	if (q5_file_close(&input.file) && result == OPENQ5_SETTINGS_OK)
 		return OPENQ5_SETTINGS_CLOSE;
+	if (result == OPENQ5_SETTINGS_OK)
+		result = check_sensors(options);
 	if (result == OPENQ5_SETTINGS_OK)
 		commit(&changes);
 	return result;

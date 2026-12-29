@@ -8,6 +8,11 @@
 #include "sd_resume.h"
 #include "sd_stream.h"
 #include "state.h"
+#ifdef OPENQ5_CHECK_RECOVERY
+#include "card_job.h"
+#include "display_actions_io.h"
+#include "report.h"
+#endif
 
 // These are local continuations of 0x25960, not new firmware entries.
 // Each test starts with its own register inputs at the indicated offset.
@@ -38,11 +43,27 @@ __attribute__((used, retain)) static void display_resume_ready(int available) {
 	}
 	Q5PrintState *job = Q5_PRINT_STATE;
 	q5_resume_position(job);
+#ifdef OPENQ5_CHECK_RECOVERY
+	// A read-only seek can clamp the offset and still report success.
+	// The second seek in the scanner must also reach its original byte.
+	uint32_t offset = job->position;
+	if (offset > job->file.size || q5_file_seek(&job->file, offset) ||
+			job->file.position != offset ||
+			(Q5_RESUME_RECORD->marker == Q5_RESUME_SCAN && q5_resume_print(job) < 0)) {
+		openq5_abort_print(job);
+		q5_error_line("SD recovery failed");
+		display_root(1);
+		q5_menu_01();
+		return;
+	}
+	openq5_restore_heat();
+#else
 	q5_file_seek(&job->file, job->position);
 	if (Q5_RESUME_RECORD->marker == Q5_RESUME_SCAN && q5_resume_print(job) < 0) {
 		display_root(1);
 		return;
 	}
+#endif
 	Q5_PRINT_STATUS = 4;
 	display_root(3);
 	q5_menu_06();

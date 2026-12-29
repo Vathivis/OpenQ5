@@ -69,31 +69,26 @@ def valid_speeds(pair):
 	pair.reset()
 
 
-def diagnose_speed(pair):
-	# Standalone investigation of the low-level helper. This is not a
-	# caller of either mode wrapper. Do not add it to matching counts.
+def signed_speeds(pair):
+	# Test the helper directly. The wrappers never accept these
+	# speeds for driven pins. Use only a simulated, valid port.
 	pair.reset()
 	descriptor = SRAM+0x100
-	differences = []
-	for bit, speed, mode in product(range(16), (0x80, 0x81, 0xfe, 0xff), (0x10, 0x18, 0x1c)):
+	for bit, speed, mode in product(range(16), range(0x80, 0x100), (0x10, 0x18, 0x1c)):
 		control = PORTS+4*(bit//8)
 		pair.write(control, 0)
 		pair.write(descriptor, pack("<HBB", 1 << bit, speed, mode))
-		stock, safe = pair.machines
-		for m, address in ((stock, FLASH+0x2a85c), (safe, pair.entries["q5_gpio_configure"])):
-			m.run(address, (PORTS, descriptor), REGISTERS, 0, 500, bit & 1)
+		pair.call("gpio_configure", PORTS, descriptor, masked=bit & 1)
 		signed = ((speed-256 | (mode & 15)) << (4*(bit%8))) & 0xffffffff
-		require(stock.events == [("read", control, 4, 0), ("write", control, 4, signed)])
-		if stock.events != safe.events:
-			differences.append((bit, speed, mode, signed, tuple(safe.events)))
+		require(pair.original.events == [("read", control, 4, 0), ("write", control, 4, signed)])
 	pair.reset()
-	return differences
 
 
 def verify(pair):
 	count = sweep(pair, product(MODES, range(89), UNKNOWN, SEEDS))
 	require(count == 19224)
 	valid_speeds(pair)
+	signed_speeds(pair)
 	return count
 
 

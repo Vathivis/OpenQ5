@@ -97,4 +97,5 @@ def verify(sections, entries):
 	total = Counter()
 	for index in (None, 0, 1, 2, 3, 4, 5):
 		total.update(exercise(sections, entries, panel, index))
+	require(total["boots"] == 14 and total["commands"] == 0 and total["paused"] == 2)
 	return dict(total)

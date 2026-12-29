@@ -36,6 +36,9 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 #ifndef OPENQ5_SCALAR_SETTINGS
 		options |= OPENQ5_DISPLAY_FIELDS;
 #endif
+#ifdef OPENQ5_CHECK_SENSORS
+		options |= OPENQ5_SENSOR_CHECK;
+#endif
 		OpenQ5SettingsStatus status = openq5_read_settings(options);
 		if (status != OPENQ5_SETTINGS_OK)
 			openq5_settings_fault(status);

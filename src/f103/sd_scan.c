@@ -46,8 +46,14 @@ int q5_resume_print(void *print) {
 				job->active = 0;
 				reset_queue();
 				job->position = restart;
-				q5_file_seek(&job->file, restart);
+				unsigned status = q5_file_seek(&job->file, restart);
 				__asm__ volatile ("cpsie i" ::: "memory");
+#ifdef OPENQ5_CHECK_RECOVERY
+				if (status || job->file.position != restart)
+					return -1;
+#else
+				(void)status;
+#endif
 				return 0;
 			}
 		}

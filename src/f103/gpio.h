@@ -5,7 +5,8 @@
 
 typedef struct {
 	uint16_t pins;
-	uint8_t speed;
+	// LDRSB at 0x2a86a extends this byte before the mode bits are set.
+	int8_t speed;
 	uint8_t mode;
 } Q5GpioConfig;
 

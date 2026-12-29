@@ -12,7 +12,7 @@ The C files in [src/f103](../src/f103) compile together into a freestanding Cort
 
 | Command from the repository root | Result |
 | --- | --- |
-| `uv run --python 3.15.3 reconstruction/run.py --build-only` | Compile `build/reconstruction/libopenq5.a` and link `compare.elf` |
+| `uv run --python 3.15.3 reconstruction/run.py --build-only` | Build `libopenq5.a` and the [three emulator links](F103-emulator.md#which-build-to-use) under `build/reconstruction/` |
 | `uv run --python 3.15.3 reconstruction/run.py --self-test` | Test the linked code without Q5.zip |
 | `uv run --python 3.15.3 reconstruction/run.py C:\firmware` | Build, compare with the original code and check the README and CSV files |
 | `uv run --python 3.15.3 reconstruction/run.py C:\firmware --update` | Regenerate the tracker after all comparisons pass |
@@ -680,7 +680,7 @@ The [caller list](../reconstruction/thermal_partial_callers.tsv) records 234 dir
 
 * The [six unsupported sensor types](../reconstruction/thermal_sensor_gaps.py) select three tables with no data. If both loads complete, the zero length leads to a zero result. This supplies no temperature calibration. The C application stops before the first load.
 * With pin 89, [both mode functions](../reconstruction/thermal_pin_gaps.py) request a peripheral clock write with mask `0x20202020`. The zero pin mask prevents a port access. The data functions depend on a bus response at a low address. The C application rejects pin 89.
-* For an [unknown mode](../reconstruction/thermal_mode_gaps.py) the original code uses two bytes left on the stack. The C application rejects the request. The original common helper sign-extends invalid speed bytes. The C helper uses an unsigned speed. At the observed supported call sites the speed is 3 or ignored.
+* For an [unknown mode](../reconstruction/thermal_mode_gaps.py) the original code uses two bytes left on the stack. The C application rejects the request. The helper loads the speed as a signed byte at `0x2a86a`. The C descriptor now has the same signed field. The direct test checks all 128 high byte values at 16 positions in three driven modes. At the observed supported call sites the speed is 3 or ignored.
 
 Use `--partial-limits` with the stock comparison for the extended checks. It adds 131,072 conditional sensor observations, 175,394 mode observations and 1,331 panel calls per build. These checks stay outside the published comparison counts. A supplied load, a conditional bus result and an intentional C rejection give no evidence that the hardware would respond the same way.
 
@@ -708,7 +708,7 @@ The [settings reader](../src/services/settings_reader.c) uses defaults for a mis
 
 ### What the third constructor can change
 
-The [startup state trace](../reconstruction/constructor_state.py) follows eight starts through the first position report. It compares two supplied effects at the unknown constructor. One leaves the cleared fields alone. The other sets a serial queue word and points the SD history cursor at the first saved position. Serial initialization clears the queue word in both cases. The cursor survives. No instruction reads it in this idle test. Both runs give the same serial traffic, interrupts and retained settings. This result rules out using that traffic to identify the constructor.
+The [startup state trace](../reconstruction/constructor_state.py) follows eight starts through the first position report. It compares two supplied effects at the unknown constructor. One leaves the cleared fields alone. The other sets a serial queue word and points the SD history cursor at the first saved position. Serial initialization clears the queue word in both cases. The cursor survives. No instruction reads it in this idle test. Both runs give the same serial traffic, interrupts and retained settings. This result rules out using that traffic to identify the constructor. In [six recovery runs](../reconstruction/constructor_recovery.py), the mapped code at `0x9798` rewrote the history cursor before `0x967e` read it. Both initial values gave the same first history entry and end-of-file result.
 
 The mapped reads here use the LCD identifier at `0x22a3a`, the job status at `0x2277a` and the recording state at `0x105e6`. The [print state layout](../src/f103/sd_print_state.h) ends before the separate job status and LCD fields. The original constructor may have other memory or device effects. Its replacement still acknowledges the call without writing anything.
 
