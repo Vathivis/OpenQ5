@@ -10,6 +10,9 @@
 #include "serial.h"
 #include "services.h"
 #include "travel.h"
+#ifdef OPENQ5_GUARD_SELECTION
+#include "command_queue.h"
+#endif
 #ifdef OPENQ5_PANEL_GUARDS
 #include "card_job.h"
 #include "display_navigation.h"
@@ -180,6 +183,16 @@ int q5_dialog_event(Q5Message *message) {
 	// Leave Cancel available without resetting the running job's clock.
 	if (Q5_U8(Q5_DIALOG) == 1 && openq5_job_busy(Q5_PRINT_STATE))
 		return 0;
+#endif
+#ifdef OPENQ5_GUARD_SELECTION
+	if (Q5_U8(Q5_DIALOG) == 1) {
+		// The receiver runs before touch release. Do not select, save
+		// a name or start a file before dispatching a pending M22.
+		const Q5Command *next = q5_peek_command();
+		if (Q5_COMMAND_QUEUE->fatal || (next && !next->from_script &&
+				(next->fields & 2) && (next->m == 22 || next->m == 81 || next->m == 112)))
+			return 0;
+	}
 #endif
 	close_dialog();
 	unsigned type = Q5_U8(Q5_DIALOG);

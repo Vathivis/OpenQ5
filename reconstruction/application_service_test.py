@@ -63,6 +63,7 @@ import sd_provider_stale_name
 import sd_provider_stop_fault
 import sd_provider_stop_guard
 import sd_provider_stop_chain
+import sd_release_priority
 import sensor_override_test
 import settings_fault_test
 import simulated_stop_test
@@ -290,6 +291,7 @@ SUITES = {
 	"selection": {
 		"confirmation": sd_confirmation_test.exercise,
 		"reader": sd_confirmation_test.previous_reader,
+		"release": sd_release_priority.exercise,
 		"early_tuning": tuning_samples_test.baseline,
 	},
 	"simulated": {

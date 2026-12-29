@@ -26,6 +26,7 @@ The [confirmation checks](../reconstruction/sd_confirmation_test.py) use the act
 - A touch releases an earlier idle reader before it changes the name. Cancel leaves no reader. On the list, a request to start without a reader or pause without a running job leaves the card mounted.
 - During confirmation, `M20` and `M27` remain available. The program refuses `M21`, `M23`, `M24`, `M25`, `M28`, `M30` and `M32`. It discards a refused upload through `M29`.
 - `M22` clears the list and the old choice before it releases the card. Home appears. After `M21` the operator must make a new selection. An additional touch at the old OK location can now select Tools. It cannot confirm the previous job.
+- An [input timing test](../reconstruction/sd_release_priority.py) places `M22` one scan before, on, and one scan after the release of OK. A release command already in the serial queue takes priority. No file opens and no name is saved. One scan later the file is already open. The release then closes it. An `M27` status request in the same scan still reports the accepted job.
 
 The tests cover explicit card release on three simulated FAT types. They do not establish that the board detects physical removal. An open file confirmation and a pending recovery decision use different checks.
 
