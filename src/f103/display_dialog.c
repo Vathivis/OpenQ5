@@ -9,6 +9,7 @@ enum {
 #define RESOURCE_TEXT(offset) ((const uint8_t *)Q5_RESOURCE(offset))
 #ifdef OPENQ5_INSPECTION_PANEL
 #include "../independent/inspection_resources.h"
+#include "inspection_panel.h"
 #define EMPTY openq5_inspection_text(0x26114)
 #else
 #define EMPTY RESOURCE_TEXT(0x26114)
@@ -158,6 +159,10 @@ static void labels(unsigned type) {
 void q5_dialog_screen(unsigned type) {
 	menu_push(21);
 	Q5_U8(Q5_DIALOG) = type;
+#ifdef OPENQ5_INSPECTION_PANEL
+	if (type == 1)
+		openq5_panel_prompt();
+#endif
 	Q5_U16(Q5_CONFIRM) = 0;
 	Q5_U16(Q5_CANCEL) = 0;
 	q5_text_background(Q5_U32(Q5_UI + 4));

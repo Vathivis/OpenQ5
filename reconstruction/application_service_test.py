@@ -303,6 +303,7 @@ SUITES = {
 		"filenames": inspection_panel_test.filenames,
 		"held_touch": inspection_panel_test.held_touch,
 		"slides": inspection_panel_test.slides,
+		"confirmation_slides": inspection_panel_test.confirmation_slides,
 		"idle_stops": inspection_panel_test.idle_stops,
 		"directory_errors": inspection_panel_test.directory_errors,
 		"memory": inspection_memory_test.measure,

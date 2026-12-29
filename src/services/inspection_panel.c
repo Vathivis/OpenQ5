@@ -1,5 +1,6 @@
 #include "inspection_panel.h"
 #include "command_queue.h"
+#include "display_dialog.h"
 #include "display_menu.h"
 #include "display_widgets.h"
 #include "sd_print_state.h"
@@ -7,6 +8,7 @@
 enum {
 	PROGRESS = 0x2000c828 + 12,
 	BUTTON = 0x2000c828 + 16,
+	CONFIRM_LABEL = 0x2000ad38,
 	CAPTION = 0x2000ae04
 };
 
@@ -16,7 +18,17 @@ static const uint8_t paused[] = "PAUSED";
 // Each address shows the same text without adding a writable global.
 enum { WAIT_RELEASE, READY, PRESSED };
 static const uint8_t done[3][5] = {"DONE", "DONE", "DONE"};
+static const uint8_t ok[3][5] = {"OK", "OK", "OK"};
 static const uint8_t stopped[] = "STOPPED";
+
+void openq5_panel_prompt(void) {
+	// A contact that opened the dialog cannot also accept the file.
+	Q5_U32(CONFIRM_LABEL) = (uintptr_t)ok[WAIT_RELEASE];
+}
+
+static int file_prompt(void) {
+	return Q5_U8(Q5_MENU_ID) == 21 && Q5_U8(Q5_DIALOG) == 1;
+}
 
 void openq5_panel_begin(void) {
 	// This slot belongs to the page 3 button. Reset it each time the
@@ -29,11 +41,15 @@ void openq5_panel_released(void) {
 	// Require a sample with no contact after we announce completion.
 	if (Q5_U8(Q5_MENU_ID) == 3 && Q5_U32(CAPTION) == (uintptr_t)done[WAIT_RELEASE])
 		Q5_U32(CAPTION) = (uintptr_t)done[READY];
+	if (file_prompt() && Q5_U32(CONFIRM_LABEL) == (uintptr_t)ok[WAIT_RELEASE])
+		Q5_U32(CONFIRM_LABEL) = (uintptr_t)ok[READY];
 }
 
 void openq5_panel_position(int x, int y) {
 	// A slide into the button generates the same down event as a tap.
 	// Check the mapped contact before the dispatcher delays it by a sample.
+	if (file_prompt() && q5_window_at(x, y) != Q5_HANDLE(Q5_CONFIRM))
+		Q5_U32(CONFIRM_LABEL) = (uintptr_t)ok[WAIT_RELEASE];
 	if (Q5_U8(Q5_MENU_ID) != 3)
 		return;
 	uintptr_t caption = Q5_U32(CAPTION);
@@ -42,15 +58,26 @@ void openq5_panel_position(int x, int y) {
 		Q5_U32(CAPTION) = (uintptr_t)done[WAIT_RELEASE];
 }
 
+static int tap(uintptr_t slot, const uint8_t labels[3][5], unsigned event) {
+	if (event == 1 && Q5_U32(slot) == (uintptr_t)labels[READY])
+		Q5_U32(slot) = (uintptr_t)labels[PRESSED];
+	if (event == 3 && Q5_U32(slot) == (uintptr_t)labels[PRESSED])
+		Q5_U32(slot) = (uintptr_t)labels[WAIT_RELEASE];
+	if (event != 2 || Q5_U32(slot) != (uintptr_t)labels[PRESSED])
+		return 0;
+	Q5_U32(slot) = (uintptr_t)labels[READY];
+	return 1;
+}
+
+int openq5_panel_confirm(unsigned event) {
+	return file_prompt() && tap(CONFIRM_LABEL, ok, event);
+}
+
 int openq5_panel_dismiss(unsigned event) {
 	if (Q5_U8(Q5_MENU_ID) != 3 || Q5_COMMAND_QUEUE->fatal ||
 			Q5_PRINT_STATE->active || Q5_PRINT_STATE->file.volume)
 		return 0;
-	if (event == 1 && Q5_U32(CAPTION) == (uintptr_t)done[READY])
-		Q5_U32(CAPTION) = (uintptr_t)done[PRESSED];
-	if (event == 3 && Q5_U32(CAPTION) == (uintptr_t)done[PRESSED])
-		Q5_U32(CAPTION) = (uintptr_t)done[WAIT_RELEASE];
-	return event == 2 && Q5_U32(CAPTION) == (uintptr_t)done[PRESSED];
+	return tap(CAPTION, done, event);
 }
 
 void openq5_panel_pause(int pause) {

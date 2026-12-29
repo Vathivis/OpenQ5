@@ -209,6 +209,37 @@ def held_touch(sections, entries):
 	return dict(boots=3, held=12, acknowledged=12)
 
 
+def confirmation_slides(sections, entries):
+	# A move of one pixel can be lost before the widget sees it.
+	# Require all mapped positions in the contact to stay on OK.
+	inside, gap, edge, adjacent = (100, 142), (162, 142), (149, 142), (150, 142)
+	routes = ((gap, inside), (inside, gap), (inside, gap, inside),
+		(adjacent, edge), (edge, adjacent, edge))
+	with power(sections, entries, 7000, 0x5c, b"M114\n") as b:
+		prompt(b, JOB)
+		m = b.m
+		initial = list(b.opens)
+		before = b.visits.copy()
+		for route in routes:
+			for point in route:
+				for _ in range(3):
+					b.sample(point)
+			b.sample(None)
+			require(m.read(PAGE, 1) == 21 and m.string(SELECTED) == JOB, route)
+			require(b.opens == initial and not m.read(FILE) and not m.read(LOCKS))
+			require(not m.read(FILE+ACTIVE, 1) and not m.read(PRINT+5, 1))
+			b.text(0, 0, b"HOME>FILES>CONFIRM")
+		visits = b.visits-before
+		require(not visits["q5_print_time_start"] and not visits["q5_menu_03"])
+		b.touch(CANCEL, 2)
+		require(b.opens == initial)
+		b.touch(FIRST, 21)
+		b.touch(edge, 3)
+		require(b.opens == initial+[(JOB, 1)] and m.read(PRINT+5, 1))
+		complete(b, b"M114\n")
+	return dict(boots=1, ignored=len(routes), accepted=1, canceled=1)
+
+
 def slides(sections, entries):
 	inside, outside = (248, 70), (230, 70)
 	with power(sections, entries, 7000, 0x5c, b"M114\n") as b:
@@ -491,7 +522,8 @@ def filenames(sections, entries):
 
 def verify(sections, entries):
 	from inspection_memory_test import measure
-	tests = (routes, failures, sensors, serial, filenames, held_touch, slides, directory_errors, idle_stops)
+	tests = (routes, failures, sensors, serial, filenames, held_touch, slides,
+		confirmation_slides, directory_errors, idle_stops)
 	results = {test.__name__: test(sections, entries) for test in tests}
 	results["memory"] = measure(sections, entries)
 	return results

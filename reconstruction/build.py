@@ -176,7 +176,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				(inspection_panel, "OPENQ5_INSPECTION_PANEL", ("application", "display_assets",
 					"display_choices", "display_fixed", "display_home", "display_dialog",
 					"display_print_page", "display_print", "display_refresh", "display_touch",
-					"display_pointer", "card_job",
+					"display_pointer", "display_actions", "card_job",
 					"sd_main_loop", "dispatch_m", "sd_browser_event", "sd_browser_page",
 					"card_browser", "sd_list", "sd_name")),
 				(stop_guard, "OPENQ5_STOP_GUARD", ("application", "serial", "timers", "thermal_pwm",

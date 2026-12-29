@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 // Test-only adapter for the independent, cold inspection build.
+void openq5_panel_prompt(void);
+int openq5_panel_confirm(unsigned event);
 void openq5_panel_begin(void);
 void openq5_panel_pause(int pause);
 void openq5_panel_finish(int success);
