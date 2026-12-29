@@ -16,6 +16,8 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 ## Reconstruction progress
 
+The [F103 readiness assessment](docs/F103-readiness.md) explains why 20 functions remain partial. It compares two 2.5 builds, identifies the missing services and sets out the tests for a standalone program.
+
 See the [review of the 20 partial F103 functions](docs/F103-partials.md) for the evidence, tests and remaining gaps. The [service table](docs/F103-services.csv) groups 27 direct calls by their 16 destinations and lists one indirect constructor call.
 
 The [block report](docs/F103-partial-blocks.csv) lists the original code reached in the direct tests. The tests reached 3,593 of 3,622 mapped block starts in these 20 functions. The 29 untested starts are in the QR encoder. Reaching a block does not verify the effects of a missing service.

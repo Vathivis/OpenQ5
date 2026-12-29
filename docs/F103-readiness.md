@@ -1,0 +1,87 @@
+# Can OpenQ5 run on its own?
+
+**All 962 known F103 entries compile from source. The program still needs help from the emulator to start and run a job.** There is no board build or release image. The next milestone is a cold start from one ARM executable with only hardware simulated.
+
+## Why the count stopped at 942
+
+The [function list](F103.csv) counts an entry as a complete rewrite when the C version passes the direct comparisons and has no known gap under those rules. The 942 include 51 default interrupt handlers. A handler that returns immediately counts once, as does the whole M command dispatcher. The fraction cannot predict when the printer will run.
+
+| Question | Evidence | What remains open |
+| --- | --- | --- |
+| Can we build the code without a vendor file? | Yes. Each of the [three emulator builds](F103-emulator.md) links 962 named entries without undefined symbols. | The linker uses test addresses. A linked service can still be a test adapter. |
+| Can it reach the main loop? | Yes. At checkpoint `aa5b818`, 780 simulated starts across 97 scenarios reached 645 distinct entries, including 17 of the 20 partials. The separate run without the vendor file repeated all 2,633 commands. | Some tests supply firmware replies, RAM values or application data. No one run covers all these entries. |
+| What did the 20 partial entries pass? | They have 53,539 direct comparisons. Tests reached 3,593 of 3,622 [mapped block starts](F103-partial-blocks.csv). All 29 remaining starts belong to one encoder. | A visit does not check every path or side effect. Even complete coverage of the caller cannot reveal a missing service. |
+| Which missing calls have replacements? | The [service report](F103-services.csv) has 28 sites. The C services ran at 26 sites from reset. Two recording sites needed a separate call to the command drain loop. | The third constructor has only an acknowledgement. The other services implement OpenQ5 decisions about files, settings and print control. |
+| Can it operate the board? | No complete standalone run has passed. | We still need the application resources, a board memory layout, interrupt and timing checks, and physical validation. |
+
+## What the second 2.5 build adds
+
+The [comparison](F103-alternate.csv) covers the standard F103 file (472,082 bytes) and the alternate (472,204 bytes). In the 20 functions, 13,522 instruction pairs and seven switch tables passed the relocation checks. All 27 direct calls leave the available code for the same 16 destinations. The four-slot constructor table moved by 124 bytes. Its third slot still points outside the available code. The three parser fragments contain another 1,779 matching instruction pairs and the same seven exits.
+
+This is a static check of the specified code. It permits relocated addresses. Data at a new address can differ. The alternate cannot supply the missing implementations. The [comparison script](../reconstruction/alternate_reference.py) checks file identity and compares only mapped application code. It does not change the baseline or add to the stock count.
+
+To repeat the check, keep both references outside Git. Supply the directory containing the standard `Q5.zip` and the path to the alternate file. Omit `--thermal` for the static comparison alone.
+
+```powershell
+uv run --python 3.15.3 reconstruction/alternate_reference.py C:\firmware C:\firmware\GitHub-Robin_nano.bin --thermal
+```
+
+## Decisions for the 20 functions
+
+The [function review](F103-partials.md) lists the evidence, offsets and tests. The middle column below describes what the available code establishes. A supplied reply lets the test inspect the caller after a missing operation. The last column gives the separate OpenQ5 decision and remaining work.
+
+### Twelve functions depend on missing code
+
+Exact recovery needs another permitted source for the service bodies or an authoritative description of their effects. A printer observation can check a selected outcome. It cannot reveal every write or error path. We can complete the OpenQ5 behavior independently.
+
+| Owner and function | Original evidence | OpenQ5 decision and remaining work |
+| --- | --- | --- |
+| Main · `startup_constructors` | Four calls, three known initializers and a preserved return pointer. Recovery replaces the supplied history cursor before use. | The third call currently does nothing. Test cold starts with varied RAM. Give each required field an explicit initializer. Original writes and peripheral effects are unknown. |
+| Main · `config_init` | Defaults, retained settings, the return path and 31 checks in three parser fragments. | Keep the [C reader](F103-settings.md) with buffered writes. Resolve 23 ignored names and the orientation setting or mark them unsupported. Framing, key order and error policy are missing. Test interrupted commits separately. |
+| Main · `printer_setup` | The mount call shares a target with M21 and action 1017. Both supplied card states reach timer setup. | Keep the common C mount. Check a missing, damaged and replaced card at startup. The original mount and failure state are unknown. |
+| Main · `main_loop` | Poll, record and M29 call sites, command slots and consumption order. | Use the C control queue and writer. Verify failed uploads through the next command and reset. The original recording format and close policy are unknown. |
+| Main · `fatal_stop` | An active file adds a call before the motion and motor stop. With a supplied reply, heater targets can remain set. | The active-job service clears targets before closing. A pin can stay high until another PWM cycle. Require one stop rule for idle, printing, waiting and recovery. Verify output pins and restart. |
+| SD · `drain_commands` | Two calls share the main writer destinations. No ordinary caller was found in the mapped code. | Keep the shared C writer and separate frame tests. Establish a real caller before counting these two sites as reached from reset. |
+| SD · `dispatch_m` | Ten SD requests, paths and continuations. M23 can copy a refused selection. | Keep the C handlers and preserve the current job across M23 and M32 failures. Require all competing file changes to respect a pending recovery decision. The original policy is missing. |
+| SD · `receive_commands` | Reopen, seek and active flag checks after a failed read. | Use the same C poll as the main loop. Test removal, retry, pause and stop without injected firmware responses. The original poll timing and effects are unknown. |
+| SD · `browser_event` | Both page directions call one missing scanner. Short final pages are covered. | Keep C navigation. Verify stale rows, removal and retry with the real C scanner. Original ordering and failure rules are missing. |
+| SD · `browser_page` | Initial scan, depth and selection use the same service. | Publish and test the C filter and ordering for a new card and changed directory. Exact stock enumeration is unavailable. |
+| Display · `ui_action` | Poll arguments and actions 1016 and 1017 match release and mount requests. | Share C card operations with serial control. Verify release and remount while an upload or recovery is pending. Original handle and error effects are unknown. |
+| Display · `dialog_event` | Two selection results affect control flow. Start shares the M24 target. | Keep explicit confirmation and file checks before heat. Test failed OK, Cancel, remount and restart. Original selection, activation and persistence rules are missing. |
+
+### One display function has unsafe shared storage
+
+| Owner and function | Original evidence | OpenQ5 decision and remaining work |
+| --- | --- | --- |
+| Display · `qr_encode` | Tests reached 167 of 196 block starts. Version 2 placement changed motion state. Complete placement and return for versions 5 to 13 are unverified. | Use the [isolated encoder](F103-emulator.md#identifier-display) for the actual 20-byte status field. Of 672 nonempty cases, all word blocks and 425 complete version 1 grids matched. The other 247 original comparisons stopped before pattern generation. Separate tests decode the simulated screen. Keep larger formats unsupported until a real caller requires them. |
+
+### Seven functions have deliberate limits
+
+Both files contain 89 pin descriptors. Pin 89 would read the following font data. Both files also contain the same 14 sensor table lengths, including three empty rows. The [separate thermal comparison](../reconstruction/thermal_reference_boundaries.py) matched 216 stops before missing sensor reads, 88 returns after clock operations and 48 stops before pin transfers in each build. These checks do not assign a bus response or add C comparison credit.
+
+| Owner and function | Original evidence | OpenQ5 decision and remaining work |
+| --- | --- | --- |
+| Thermal · `read_temperature` | Types 5, 6, 7, 50, 51 and 52 select the three missing tables. The ordinary curves and the requests for missing data are known. | The C reader stops. The guarded link rejects these six types before use. Verify that every enabled heater has a working conversion, a valid input route and a calibrated sensor. A fixed or stale value must not qualify. |
+| Thermal · `pin_mode` | Valid setup matches. Pin 89 causes a clock write. An unknown mode can use two old stack bytes. | Keep the C refusal of missing pins and unknown modes. Confirm the valid mapping against a board diagram. |
+| Thermal · `output_mode` | The second entry has its own clock and stack observations. | Retain the same rejection here and check both callers. Do not copy indeterminate stack values. |
+| Thermal · `pin_write` | A value of 1 selects set. Others select clear. Pin 89 requests a zero-mask store to an invalid port. | Suppress the store. A valid output needs a documented port and mask. The invalid bus outcome is unknown. |
+| Thermal · `pin_read` | For pin 89 a completed read would return zero. The test stops before the load. | Return zero without the load. Reject an invalid wait at command entry so M226 cannot wait indefinitely for high. |
+| Thermal · `write_output` | The other output entry also requests an invalid store on pin 89. | Keep the no-op. Check command rejection before it reaches this wrapper. There is no verified bus response. |
+| Thermal · `read_input` | The M42 path has a zero mask. A supplied load gives zero. | Keep the zero result without the load. Report invalid pins to the caller. The physical result of that access is unknown. |
+
+There is no reason to try an invalid hardware access. A schematic, sensor specifications and later controlled measurements can validate supported configurations. They cannot establish the contents of a missing file or justify copying unpredictable behavior.
+
+## How to measure a working application
+
+Keep the stock count and record these milestones separately. A replacement passes only its own stated tests. A full application pass requires all necessary operations to work together in one build.
+
+1. **Start without firmware assistance.** Main owns reset, the vector table and the test for this milestone. Use one test ELF. Keep the vendor application unmapped. Permit hardware inputs, including card sectors, clock state, GPIO, ADC, serial bytes and interrupt delivery. Require the C code to supply every firmware return, initialize RAM, read the profile, draw Home and answer M105. Run from different initial RAM patterns. Fail on any extra application data, supplied function result or host repair of RAM.
+2. **Make startup and stopping safe in the emulator.** Keep motion and heat inhibited in the initial independent build. Reject an invalid machine profile, automatic hardware tests and unusable active sensors. Test M112, M81 and fatal errors during idle, waits, tuning, file I/O and recovery. Check actual output transitions, queued motion and a subsequent restart. Ensure drawing the screen cannot alter control temperatures or motion state.
+3. **Run one job end to end.** SD owns card and serial behavior. Display owns Home, browser, prompts and generated resources. Thermal owns sensor and output traces. Run selection, pause, resume, stop, completion and cold restart with both serial and touch inputs. Include a full card, failed writes, removal, replacement and cancellation. Do not restore heat on an uncertain file identity.
+4. **Prove the board assumptions.** Check the memory map, stack margin, interrupt routing and priorities, clock and ADC timing, pin map, panel and nonvolatile storage. A separate hardware plan and explicit permission are required for any physical test. The first hardware objective would be a cold test with outputs isolated. Version 2.6 remains reserved.
+
+### Why these checks matter
+
+The [linker](../reconstruction/build.py) places test code at `0x08100000`. The [test vector table](../src/f103/vectors.c) lives in that link. [Setup](../src/f103/application.c) still requests a vector base of `0x08007000`. The [board model](../reconstruction/board_link.py) calls handlers itself. A passing test therefore cannot prove that the processor would use the linked table. Some display tests provide [generated data](../reconstruction/display_resources_linked.py) at resource addresses. Those resources must have a defined source in the standalone build.
+
+The [serial stop](RECONSTRUCTION.md#serial-stop-observation), [power-off](RECONSTRUCTION.md#power-and-filament-inputs), [screen update](RECONSTRUCTION.md#home-screen-temperature) and [restart](RECONSTRUCTION.md#recovery-after-an-error) tests are release blockers. For example, a simulated screen update raised a control reading from 174.88 °C to 176.88 °C and led to 36 extruder pulses. A message saying the heaters are disabled is insufficient. Verify the requests, latched outputs and subsequent interrupts. None of these tests used a printer.
