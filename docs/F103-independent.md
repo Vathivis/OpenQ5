@@ -24,9 +24,15 @@ Each command builds `application_services.elf` under `build/reconstruction`, in 
 | Display | Draw Home with [local labels](../src/independent/home_panel.h), a [fixed font](../src/independent/home_font.h) and the reconstructed UI. | Simulate LCD, touch and SPI flash. Generated solid-color test images stand in for the icons and startup artwork. |
 | Commands and temperature | Parse serial bytes. Filter ADC samples. Run heater control, reports and screen refresh. | Supply sensor samples, port levels and timer events. Observe output writes. |
 
-The [cold board test](../reconstruction/cold_start.py) rejects mapped vendor flash, supplied return registers, injected calls and direct RAM fixes. After the initial pattern, a host write to SRAM must match the direction, peripheral, destination and length of an active ADC, SPI or SDIO DMA channel. The foreground pauses at a poll and resumes at its first instruction. The executable provides its own service result. The third constructor still has a C acknowledgement with no recovered effects.
+The [cold board test](../reconstruction/cold_start.py) rejects mapped vendor flash, supplied return registers, injected calls and direct RAM fixes. After the initial pattern, a host write to SRAM must match the direction, peripheral, destination and length of an active ADC, SPI or SDIO DMA channel. The foreground pauses at a poll and resumes at its first instruction. The executable provides its own service result.
 
 These checks do not model interrupt latency, exact hardware stacking, sensor wiring, heat transfer or mechanical loads. The ARM code uses emulator addresses. Board placement, memory limits, bootloader compatibility and the physical safety systems remain open.
+
+### Third constructor
+
+The original third initializer is unavailable in both 2.5 builds. The [OpenQ5 replacement](../src/services/application_services.c) runs after the motion initializer and before the serial initializer. It registers an empty FAT volume in RAM and points the next file position at the start of the 20-entry history. It sends no card commands. The separate heated simulator also clears its stop and sample flags here.
+
+The [startup test](../reconstruction/startup_service_test.py) compares the global area and memory above the stack before and after the call. It checks all three initial RAM patterns in each build. Only the two pointers and, where applicable, the seven flag bytes can change. A separate simulated job reads 22 feed changes without motor steps. It pauses after the nineteenth entry, resumes, wraps the history and starts a second job from the first slot. All 66 recorded positions matched across the three FAT formats. The test checks the replacement. It cannot tell us which fields the original initializer wrote.
 
 ### Observed memory use
 

@@ -74,6 +74,7 @@ import sensor_override_test
 import settings_fault_test
 import simulated_pin_test
 import simulated_stop_test
+import startup_service_test
 import tuning_interrupt_test
 import tuning_samples_test
 import thermal_confirm_no_move
@@ -321,6 +322,7 @@ SUITES = {
 		"paused_fault": simulated_stop_test.previous_fault,
 	},
 	"simulated": {
+		"startup": startup_service_test.history,
 		"heater_profiles": heater_profile_test.restart,
 		"heater_edges": heater_window_test.edges,
 		"heater_windows": heater_window_test.intervals,

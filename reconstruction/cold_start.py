@@ -31,6 +31,7 @@ from platform_test import VTOR
 from profile_provider_test import card, PATH
 from sd_board_mount import Volume, NAMES
 from sd_independent import Independent, opened
+from startup_service_test import StartupTrace
 from thermal_board_test import ThermalBoard, ROOM, bits, pwm, h, link
 from thermal_tune_boundary import sets
 
@@ -188,14 +189,19 @@ def report(b, line, text):
 	outputs_off(b)
 
 
+class StartupBoard(StartupTrace, ColdBoard):
+	pass
+
+
 def power_on(sections, entries, clusters, fill, *, redraw=False):
 	volume, cluster = profile_volume(sections, entries, clusters, PROFILE)
-	b = ColdBoard(sections, entries, bytes(2048))
+	b = StartupBoard(sections, entries, bytes(2048))
 	m = b.m
 	with ExitStack() as stack:
 		b.connect(stack, Panel(), volume, volume.blocks, False)
 		stack.enter_context(b.watch_memory(fill))
 		b.start(fill)
+		require(b.checked)
 		outputs_off(b)
 		require(b.stages == [1, 2, 3, 4] and b.opens == [(p, 1) for p in (PATH, *NAMES)])
 		require((False, volume.data+cluster-2, 1, False) in b.disk.transfers)

@@ -136,6 +136,8 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				flags.append("-DOPENQ5_CHECK_SENSORS")
 			if cold_start:
 				flags.append("-DOPENQ5_COLD_START")
+			if stop_guard:
+				flags.append("-DOPENQ5_STOP_GUARD")
 			if reject_diagnostics:
 				flags.append("-DOPENQ5_REJECT_DIAGNOSTICS")
 			if reject_uploads:
@@ -179,7 +181,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 					"display_pointer", "display_actions", "card_job",
 					"sd_main_loop", "dispatch_m", "sd_browser_event", "sd_browser_page",
 					"card_browser", "sd_list", "sd_name")),
-				(stop_guard, "OPENQ5_STOP_GUARD", ("application", "serial", "timers", "thermal_pwm",
+				(stop_guard, "OPENQ5_STOP_GUARD", ("serial", "timers", "thermal_pwm",
 					"thermal_control", "thermal_targets", "thermal_tune", "thermal_periodic", "dispatch",
 					"dispatch_g", "dispatch_m", "stop", "card_job", "sd_main_loop", "settings_reader")),
 			):

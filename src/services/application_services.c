@@ -5,6 +5,9 @@
 #include "card_record.h"
 #include "report.h"
 #include "settings_reader.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #ifdef OPENQ5_COLD_START
 #include "command_queue.h"
 #include "sd_browser_page.h"
@@ -12,8 +15,22 @@
 #endif
 
 int openq5_resume(OpenQ5Boundary site, void *state) {
-	if (site == OPENQ5_CONSTRUCTOR)
-		return state == 0;
+	if (site == OPENQ5_CONSTRUCTOR) {
+		if (state)
+			return 0;
+#ifdef OPENQ5_STOP_GUARD
+		openq5_stop_init();
+#endif
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_STOP_GUARD)
+		// OpenQ5 owns these initial values. Register the empty FAT
+		// object in RAM without probing the card before clock setup.
+		// Each fresh or reopened job still resets its own cursor.
+		Q5_PRINT_STATE->next_position = (uintptr_t)Q5_PRINT_STATE->history;
+		return openq5_register_card(Q5_PRINT_STATE);
+#else
+		return 1;
+#endif
+	}
 	if (site == OPENQ5_CARD_COMMAND)
 #ifdef OPENQ5_REJECT_UPLOADS
 		return openq5_card_command(state, 1);
