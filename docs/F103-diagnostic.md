@@ -4,6 +4,8 @@
 
 This is a small program for the assumed Robin Nano V1.2 with an STM32F103VE. It tests a separate boot path. It cannot print, move, heat, home, calibrate, upload a file or save settings. It does not link the printer application. The [stock reconstruction count](F103-readiness.md) is unchanged.
 
+The [SD compatibility and recovery review](F103-recovery.md) uses the frozen raw archive as input to a separate packaging check. It covers the actual V1.2 update history, SD format, rollback options and limits of USB recovery. Never use the raw archive or a renamed raw binary for an update.
+
 ## Build and test offline
 
 These commands use Windows x64 and free-threaded Python 3.15. Run them at the repository root with the dependencies in the local uv cache. The [Windows helper](../reconstruction/windows_unicorn.py) prepares the Unicorn wheel in `build/python-3.15t/wheels`. Keep that folder in the search path for both commands. The diagnostic requires no original firmware archive.
@@ -113,8 +115,8 @@ The independent review also interrupted 44 peripheral operations. Each case rest
 
 ## What blocks a first board test
 
-1. Confirm the fitted board revision, MCU, heater and driver polarity, and pin mapping. Record the physical off levels across power-up, reset, the bootloader handoff and faults with the loads isolated. Firmware cannot control the interval before its first instruction. A register check cannot measure connector voltage.
-2. Establish the installed bootloader's accepted application format, memory limits, entry conditions and recovery method. The application assumes privileged Cortex-M3 execution and usable SRAM. The emulator does not establish watchdog, debug pin, interrupt stacking or inherited peripheral behavior.
+1. The owner confirmed V1.2 and previous successful F103 updates on this board. Verify the exact MCU marking, heater and driver polarity, and pin mapping before electrical tests. Record the physical off levels across power-up, reset, the bootloader handoff and faults with the loads isolated. Firmware cannot control the interval before its first instruction. A register check cannot measure connector voltage.
+2. Keep the two verified recovery applications separate from the test card. The published Q5 format and application offset match the offline checks. The actual loader's acceptance, erase behavior, watchdog state and handoff remain untested. The application assumes privileged Cortex-M3 execution and usable SRAM.
 3. Validate the actual clock, display controller, touch wiring, sensor types, SD timing and serial interface under a separately authorized bench test. Keep the printer out of service until the results support the next step.
 
-**USB update support is unconfirmed.** The [archived GRID10 log](GRID10.md#hardware-checks) shows a previous application answered commands over USB. The [console setup](../src/f103/application.c) and [USART3 pin table](F103-emulator.md) explain the serial path. Earlier Q5 builds use the SD update name `Robin_nano.bin`. None of that establishes that this board's installed bootloader accepts an update over USB or accepts this raw image by any method. No connection or installation was attempted.
+**Do not rely on USB for recovery.** The [archived GRID10 log](GRID10.md#hardware-checks) shows a previous application answered serial commands. The [board drawings and ST bootloader table](F103-recovery.md#why-the-usb-socket-is-not-the-fallback) explain why this does not establish a USB update path. No connection or installation was attempted.
