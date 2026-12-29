@@ -15,8 +15,10 @@ Use the [build commands](RECONSTRUCTION.md#what-runs-today) from the project roo
 | `cold/application_services.elf` | [Independent startup](F103-independent.md) with local vectors and Home resources. Only status commands are available. |
 | `inspection/application_services.elf` | [Independent file inspection](F103-independent.md#read-a-job-without-printing) with motion and heat inhibited. |
 | `panel/application_services.elf` | [Touch and serial inspection](F103-independent.md#choose-a-file-on-the-touchscreen) with generated panel resources, status labels and the same output restrictions. |
+| `board_simulation/application_services.elf` | [Independent print simulation](F103-independent.md#run-a-job-with-simulated-outputs) with serial commands, timer interrupts, heater outputs and extruder steps. |
+| `print_panel/application_services.elf` | [Combined touch and serial simulation](F103-independent.md#run-all-16-replacements-together) with all 16 replacement operations in one program. |
 
-The build command creates all nine files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+The build command creates all eleven files. The [test harness](../reconstruction/application_service_test.py) also builds controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
 
 ## Confirm the displayed file
 

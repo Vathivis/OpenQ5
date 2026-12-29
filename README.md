@@ -26,6 +26,8 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 The [F103 readiness assessment](docs/F103-readiness.md) explains why 20 functions remain partial. It compares two 2.5 builds, identifies the missing services and sets out the tests for a standalone program.
 
+The [paired caller test](docs/F103-replacements.md#compare-the-11-q5-callers-with-the-c-services) uses the same OpenQ5 services with the original Q5 callers and their C rewrites. It checks all 27 direct calls from 11 functions. The two calls in `drain_commands` require a separate test frame.
+
 The [OpenQ5 startup replacement](docs/F103-independent.md#third-constructor) registers the empty card volume and sets the file history cursor before serial setup. The independent panel checks that the file name and data still agree after a card change at startup. The separate heated simulator checks both limits again after reset. These are tested replacements. They do not increase the count of verified stock rewrites.
 
 See the [review of the 20 partial F103 functions](docs/F103-partials.md) for the evidence, tests and remaining gaps. The [service table](docs/F103-services.csv) groups 27 direct calls by their 16 destinations and lists one indirect constructor call.

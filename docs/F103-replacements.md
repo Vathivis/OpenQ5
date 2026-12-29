@@ -37,6 +37,30 @@ The comparison build keeps an idle reader at the end of the file. The [guarded s
 
 The [coverage check](../reconstruction/service_coverage.py) requires all 16 named operations in the ARM link. It checks every request site in the combined tests, with separate totals for the two drain sites. A request can fail. The tests for each operation check the resulting state and outputs.
 
+The [service table](F103-services.csv) counts the base service tests. The generated inputs produced 8,757 calls from reset. The published Q5 settings text added 16 calls. The resulting 8,773 calls include 7,927 direct requests and 846 visits to the replacement constructor. The separate drain test added 201 requests. Protected variants, direct operation tests and the paired comparisons below have separate counts.
+
+## Compare the 11 Q5 callers with the C services
+
+Run this optional check from the repository root with a local copy of the standard Q5 2.5 F103 application.
+
+```powershell
+uv run --python 3.15t reconstruction/mapped_services.py C:\firmware\Robin_nano.bin
+```
+
+The [test](../reconstruction/mapped_services.py) reads from file offset `0x8000` to the end and checks the length and SHA-256 of that region. It rejects the alternate Q5 and QQ-S applications. No vendor file goes into the build or the repository.
+
+Each pair runs the visible ARM caller and its C rewrite with the same compiled OpenQ5 operations. The adapters pass the actual request to the C service. A failure must also reach the correct continuation. The tests use simulated devices and generated cards. Some need an initial RAM state or a separate call frame. These comparisons establish how the **callers** use the replacements. The original service results and side effects remain unknown.
+
+| Q5 callers | Direct sites | Checks |
+| --- | ---: | --- |
+| [Main loop, receiver, drain and M dispatcher](../reconstruction/mapped_commands_test.py) | 16 | 60 returns, including both recording paths, a read retry and the ten card commands. The two drain calls use a separate frame. |
+| [Configuration](../reconstruction/mapped_profile_test.py) and [printer setup](../reconstruction/mapped_setup_test.py) | 2 | Missing settings, a valid file and a failed sector read. Six ordinary pairs and twelve independent startup pairs check card initialization. |
+| [Browser page and events](../reconstruction/mapped_browser_test.py) | 3 | 203 directory requests. These include four read failures and two shorter redraws. |
+| [Display actions](../reconstruction/display_mapped_actions.py) and [dialogs](../reconstruction/display_mapped_dialogs.py) | 5 | 12 mounts, 9 releases and 75 dialog state checks. The dialog comparison retains the original continuation for file selection, recovery and start. |
+| [Fatal stop](../reconstruction/mapped_fatal_test.py) | 1 | The active caller reaches the abort operation. The paused caller skips it. The guarded shutdown policy has separate tests. |
+
+All 27 direct sites must run. The checker counts each site separately before grouping it by destination. The indirect constructor is outside this count. The [service table](F103-services.csv) reports separate tests and does not add these comparisons to its totals.
+
 ## What remains open
 
 Eleven entries in the [20-function review](F103-partials.md) call these services directly. Their visible instructions can be compared with the original. The missing routines still prevent complete stock verification. The tests reach 25 direct sites from reset. The two recording sites in [drain_commands](../src/f103/sd_drain.c) require a [separate call frame](../reconstruction/sd_provider_drain.py). No ordinary caller has been confirmed.
