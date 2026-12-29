@@ -66,9 +66,9 @@ Both files contain 89 pin descriptors. Pin 89 would read the following font data
 | Thermal · `pin_mode` | Valid setup matches. Pin 89 causes a clock write. An unknown mode can use two old stack bytes. | Keep the C refusal of missing pins and unknown modes. Confirm the valid mapping against a board diagram. |
 | Thermal · `output_mode` | The second entry has its own clock and stack observations. | Retain the same rejection here and check both callers. Do not copy indeterminate stack values. |
 | Thermal · `pin_write` | A value of 1 selects set. Others select clear. Pin 89 requests a zero-mask store to an invalid port. | Suppress the store. A valid output needs a documented port and mask. The invalid bus outcome is unknown. |
-| Thermal · `pin_read` | For pin 89 a completed read would return zero. The test stops before the load. | Return zero without the load. Reject an invalid wait at command entry so M226 cannot wait indefinitely for high. |
-| Thermal · `write_output` | The other output entry also requests an invalid store on pin 89. | Keep the no-op. Check command rejection before it reaches this wrapper. There is no verified bus response. |
-| Thermal · `read_input` | The M42 path has a zero mask. A supplied load gives zero. | Keep the zero result without the load. Report invalid pins to the caller. The physical result of that access is unknown. |
+| Thermal · `pin_read` | For pin 89 a completed read would return zero. The test stops before the load. | Return zero without the load. The [simulated M226](F103-emulator.md#check-serial-pin-requests) rejects missing pins before the wait and applies setup to P. |
+| Thermal · `write_output` | The other output entry also requests an invalid store on pin 89. | Keep the no-op. The simulated M42 refuses missing pins and the alias of protected pin 70 before the driver. There is no verified bus response. |
+| Thermal · `read_input` | The M42 path has a zero mask. A supplied load gives zero. | Keep the zero result without the load. The simulated M42 reports invalid pins. The physical result of that access is unknown. |
 
 There is no reason to try an invalid hardware access. A schematic, sensor specifications and later controlled measurements can validate supported configurations. They cannot establish the contents of a missing file or justify copying unpredictable behavior.
 

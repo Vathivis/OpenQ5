@@ -43,6 +43,14 @@ The tests cover zero and 63 samples, the 64th sample, invalid targets, a hot fir
 
 The [timer interruption test](../reconstruction/tuning_interrupt_test.py) starts with both heater pins high. It places TIM4 event 769 at each executed instruction in the output release routine. The earlier order cleared the pins before the power requests. In some cases the interrupt set a pin again and the later stores left zero in both pulse latches. The corrected order clears both requests, then both latches, then the pins. Each case checks the last writes to both ports and the next complete timer cycle. The test models a timer interrupt during a foreground release. It does not measure electrical output or interrupt priority on a board.
 
+The start message can take long enough for a new set of 64 samples to replace the first readings. In the earlier simulation, a new overtemperature or invalid reading on either channel could still let one pulse start. The simulated build checks both channels again if the filter changed. A second change during that check cancels the request. The final check and the two stores run with interrupts masked. The code restores the previous mask before any further message. Ten scheduled tests include both channels, a second change and an emergency stop during the message. These tests cover the first request. They do not measure sensor response after it.
+
+## Check serial pin requests
+
+The [pin tests](../reconstruction/simulated_pin_test.py) check each call to the pin driver and the reply on the serial port. A missing descriptor previously let `M42` report success. The fallback read of zero also kept `M226` waiting for a high input. The simulated build rejects pin numbers outside 0 through 88 before either command calls the driver. It protects pin 88 from setup and output because it shares PB11 with protected pin 70.
+
+For `M226` with `X`, the stock caller uses the requested state `S` as a pin number. The simulator configures only the requested pin `P`. It refuses protected pins and states other than zero or one for setup. A wait without `X` leaves the mode unchanged. The tests check 31 refusals, five accepted commands on pin 87 and a subsequent `M105` reply. They do not establish which physical pins are available on a printer.
+
 ## Stop with active outputs
 
 The [stop code](../src/services/simulated_stop.c) is an OpenQ5 replacement for the emulator. The [earlier comparison](RECONSTRUCTION.md#serial-stop-observation) remains a separate test. The original handler for the active file is unavailable. This test does not change the stock comparison count.

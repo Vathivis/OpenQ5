@@ -29,7 +29,11 @@ typedef struct {
 	float kp, ki, kd;
 } Tune;
 
-static void start_tuning(uintptr_t heater, uint8_t channel) {
+#ifdef OPENQ5_CHECK_SAMPLES
+static int grant_tuning(uintptr_t heater, float target, unsigned channel);
+#endif
+
+static int start_tuning(uintptr_t heater, uint8_t channel, float target) {
 	q5_info_line("PID Autotune start");
 	int bed = Q5_U8(Q5_CONFIG + 0x75) == 1;
 	for (int i = 0; i < TOOLS + bed; ++i) {
@@ -37,13 +41,20 @@ static void start_tuning(uintptr_t heater, uint8_t channel) {
 		Q5_F32(h + 12) = 0;
 		DUTY(h) = 0;
 	}
+#ifdef OPENQ5_CHECK_SAMPLES
+	if (!grant_tuning(heater, target, channel))
+		return 0;
+#else
+	(void)target;
 	TUNING = channel;
 	DUTY(heater) = LIMIT(heater);
+#endif
 	if (channel < TOOLS) {
 		uintptr_t fan = Q5_EXTRUDERS + Q5_EXTRUDER_BYTES*channel + 0x90;
 		Q5_U8(fan + 1) = Q5_U8(fan);
 		Q5_U8(Q5_EXTRUDERS + 0x91) = Q5_U8(Q5_EXTRUDERS + 0x90);
 	}
+	return 1;
 }
 
 static void gains(Tune *t, int32_t period) {
@@ -131,10 +142,8 @@ static int read_for_tuning(void) {
 	return 1;
 }
 
-static int ready_to_tune(uintptr_t heater, float target, unsigned channel) {
-	// Release any earlier PWM pulse before the first read or reply.
-	openq5_drop_heater_outputs();
-	q5_clear_heater_targets();
+static int check_start(uintptr_t heater, float target, unsigned channel) {
+	OPENQ5_STOP->samples_changed = 0;
 	if (!OPENQ5_STOP->samples_ready) {
 		q5_error_line("PID Autotune waiting for temperature samples");
 		return 0;
@@ -148,13 +157,36 @@ static int ready_to_tune(uintptr_t heater, float target, unsigned channel) {
 	}
 	return 1;
 }
+
+static int grant_tuning(uintptr_t heater, float target, unsigned channel) {
+	// Sending the start line can span a filter update. Check that pair
+	// before requesting power. If it changes again, leave the outputs off.
+	if (OPENQ5_STOP->samples_changed && !check_start(heater, target, channel))
+		return 0;
+	// Only the final decision and the two stores need to be indivisible.
+	// Do not mask interrupts during a conversion or serial output.
+	uint32_t mask;
+	__asm__ volatile ("mrs %0, primask\ncpsid i" : "=r"(mask) :: "memory");
+	int ready = !OPENQ5_STOP->samples_changed && !openq5_stopped();
+	if (ready) {
+		TUNING = channel;
+		DUTY(heater) = LIMIT(heater);
+	}
+	__asm__ volatile ("msr primask, %0" :: "r"(mask) : "memory");
+	if (!ready && !openq5_stopped())
+		q5_error_line("PID Autotune waiting for temperature samples");
+	return ready;
+}
 #endif
 
 // 0x30734. The initial reading precedes the UI calls. Stock finishes
 // when the number of completed heating cycles exceeds the request.
 void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles, int save) {
 #ifdef OPENQ5_CHECK_SAMPLES
-	if (!ready_to_tune(heater, target, channel))
+	// Release an earlier pulse before the first read or reply.
+	openq5_drop_heater_outputs();
+	q5_clear_heater_targets();
+	if (!check_start(heater, target, channel))
 		return;
 #endif
 	uint32_t report = q5_millis();
@@ -167,7 +199,8 @@ void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles
 		cycles = 5;
 	if (cycles > 20)
 		cycles = 20;
-	start_tuning(heater, channel);
+	if (!start_tuning(heater, channel, target))
+		return;
 	for (;;) {
 #ifdef OPENQ5_STOP_GUARD
 		if (openq5_stopped())

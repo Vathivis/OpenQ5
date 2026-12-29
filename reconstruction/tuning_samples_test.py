@@ -1,9 +1,11 @@
 """Check the first and last simulated heater pulses in an M303 command."""
 from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_PRIMASK
 
 from machine import REGS, require
-from simulated_stop_test import RESET_OUTPUTS, STOP, STOPPED, configured, off, powered
+from simulated_stop_test import RESET_OUTPUTS, STOP, STOPPED, configured, off, poll, powered
 from thermal_board_display_interrupt import run_timers
+from thermal_board_incoming import enqueue
 from thermal_board_pid import schedule
 from thermal_board_test import ROOM, TIM4, ThermalBoard, h, pwm
 from thermal_tune_boundary import sets
@@ -89,6 +91,64 @@ def readiness(sections, entries):
 			require(not sets(b.m))
 			inactive(b.m)
 	return dict(boots=4, early=4, bad_targets=6, hot=2, previous_power=2)
+
+
+def new_window(sections, entries):
+	# A complete filter window can arrive while the start line is in
+	# progress. Drive event 256 from a serial write and 257 from the next
+	# sensor read. The previous request used the older, colder readings.
+	for channel in (0, 1):
+		for case in ("fault", "hot", "ready", "repeat", "stop"):
+			with configured(sections, entries) as b:
+				m = b.m
+				value = {"fault": 0, "hot": 1272 if channel else 140}.get(case, ROOM)
+				samples = (ROOM, value) if channel else (value, ROOM)
+				run_timers(b, 192, (ROOM, ROOM))
+				run_timers(b, 63, samples)
+				require(b.clock.count[TIM4] == 255 and m.read(pwm.FILTERED) == ROOM*0x10001)
+				reads, sent = [], []
+
+				def read(cpu, pc, width, user):
+					require(not cpu.reg_read(UC_ARM_REG_PRIMASK))
+					reads.append((cpu.reg_read(REGS[0]), m.read(h.DUTY, 2)))
+					require(len(reads) <= 5, reads)
+					if len(reads) <= 4:
+						inactive(m)
+					if len(reads) == 3:
+						require(b.clock.count[TIM4] == 256 and m.read(pwm.FILTERED+2*channel, 2) == value)
+						run_timers(b, 64 if case == "repeat" else 1, samples)
+					elif len(reads) == 5:
+						require(case == "ready" and m.read(h.DUTY, 2) == 255 << (8*channel))
+						enqueue(b, b"M112\n")
+
+				def transmit(cpu, pc, width, user):
+					require(not cpu.reg_read(UC_ARM_REG_PRIMASK))
+					if len(reads) == 2 and not sent:
+						sent.append(cpu.reg_read(REGS[1]))
+						inactive(m)
+						run_timers(b, 1, samples)
+						if case == "stop":
+							enqueue(b, b"M112\n")
+
+				b.at(entries["q5_read_temperature"], read)
+				b.at(entries["q5_serial_byte"], transmit)
+				b.u.ctl_flush_tb()
+				b.queue_serial(b"M303 P%d S%d\n" % (channel, 60 if channel else 100))
+				reply = poll(b)
+				require(sent == [ord("I")] and b"PID Autotune start" in reply)
+				require(reads[:2] == [(h.FIRST, 0), (h.BED, 0)])
+				require(not b.u.reg_read(UC_ARM_REG_PRIMASK) and not sets(m))
+				inactive(m)
+				if case == "ready":
+					require(len(reads) == 5 and reply.endswith(STOPPED))
+				elif case == "stop":
+					require(m.read(STOP, 1) and reply.endswith(STOPPED))
+				else:
+					require(len(reads) == (3 if case == "fault" and not channel else 4))
+					end = {"fault": SENSOR+STOPPED, "hot": TARGET, "repeat": WAIT}[case]
+					require(reply.endswith(end), case, reply)
+					require(bool(m.read(STOP, 1)) == (case == "fault"))
+	return dict(boots=10, faults=2, hot=2, started=2, changed_again=2, stopped=2)
 
 
 def faults(sections, entries):

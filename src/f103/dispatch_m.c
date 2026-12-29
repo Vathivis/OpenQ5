@@ -243,19 +243,34 @@ static __attribute__((used)) void print_transition(int start) {
 	}
 }
 
-static void output_pin(const Q5Command *command) {
+static int protected_pin(int pin) {
 	static const int8_t sensitive[] = {
 		0, 1, 50, 51, 49, 23, 23, 12, 35, 13, 31, 31, 33, 30, 34, 32, 62,
 		-1, -1, 57, 58, 65, 17, 26, 29, 1, 0, 70
 	};
-	if (!(command->fields & P))
-		return;
-	int pin = command->p;
 	int blocked = pin < 0;
+#ifdef OPENQ5_STOP_GUARD
+	// Pins 88 and 70 both map to PB11 in the reconstructed table.
+	if (pin == 88)
+		blocked = 1;
+#endif
 	for (unsigned i = 0; i < sizeof(sensitive); ++i)
 		if (sensitive[i] == pin)
 			blocked = 1;
-	if (blocked) {
+	return blocked;
+}
+
+static void output_pin(const Q5Command *command) {
+	if (!(command->fields & P))
+		return;
+	int pin = command->p;
+#ifdef OPENQ5_STOP_GUARD
+	if ((unsigned)pin >= Q5_PIN_COUNT) {
+		q5_error_line("M42 pin out of range");
+		return;
+	}
+#endif
+	if (protected_pin(pin)) {
 		q5_error_line("Pin can not be set by M42, is in sensitive pins! ");
 	} else if (!(command->fields & S)) {
 		q5_output_mode(pin, 2);
@@ -493,8 +508,25 @@ static void set_jerk(const Q5Command *command) {
 static void wait_pin(const Q5Command *command) {
 	if ((command->fields & (S | P)) != (S | P))
 		return;
+#ifdef OPENQ5_STOP_GUARD
+	// An invalid read returns zero. Waiting for high would never finish.
+	if ((uint32_t)command->p >= Q5_PIN_COUNT) {
+		q5_error_line("M226 pin out of range");
+		return;
+	}
+	if (command->fields & X) {
+		// In the simulation, configure only the pin that will be read.
+		// The stock caller uses the requested state as the pin number.
+		if ((uint32_t)command->s > 1 || protected_pin(command->p)) {
+			q5_error_line("M226 pin setup refused");
+			return;
+		}
+		q5_pin_mode(command->p, q5_float_equal(command->x, 0) ? 0 : 2);
+	}
+#else
 	if (command->fields & X)
 		q5_pin_mode(command->s, q5_float_equal(command->x, 0) ? 0 : 2);
+#endif
 	do {
 		q5_periodic_service();
 #ifdef OPENQ5_STOP_GUARD

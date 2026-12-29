@@ -16,6 +16,7 @@ static const uint8_t pins[] = {
 	B+11, B+10, B+14, B+15, B+13, F+6, F+8, F+9, F+11, G+8,
 	G+10, G+13, G+14, G+15, F+7, G+9, F+10, B+10, B+11
 };
+_Static_assert(sizeof(pins) == Q5_PIN_COUNT, "F103 logical pin count");
 
 static uintptr_t port_for(unsigned pin) {
 	return 0x40010800u + (pins[pin] / 16u) * 0x400u;

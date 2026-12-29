@@ -1,0 +1,60 @@
+"""Reject missing pin descriptors before simulated serial requests reach a driver."""
+from cold_job_test import TEMPERATURE
+from cold_start import outputs_off, report
+from machine import REGS, require
+from simulated_stop_test import configured
+from thermal_board_test import ROOM, ThermalBoard
+from thermal_pin_serial import ILLEGAL, SENSITIVE, requests
+
+INVALID = {42: b"Error:M42 pin out of range\r\n", 226: b"Error:M226 pin out of range\r\n"}
+SETUP = b"Error:M226 pin setup refused\r\n"
+
+
+def verify(sections, entries):
+	with configured(sections, entries) as b:
+		ThermalBoard.elapsed(b, ROOM, ROOM)
+		seen = []
+		def observe(cpu, pc, width, name):
+			seen.append((name, cpu.reg_read(REGS[0])))
+			# Stop a regression at the driver entry, before an invalid
+			# high wait can stall all subsequent serial commands.
+			require(len(seen) <= 10 and seen[-1][1] < 89, seen)
+
+		for name in ("pin_mode", "pin_read", "pin_write", "output_mode", "read_input", "write_output", "write_pwm"):
+			b.at(entries["q5_"+name], observe, name)
+		b.u.ctl_flush_tb()
+		refused = []
+		for req in requests():
+			if req.line.startswith(b"M42 "):
+				reason = INVALID[42]
+			elif req.line.startswith(b"M226 P88 "):
+				reason = SETUP
+			else:
+				reason = INVALID[226]
+			refused.append((req.line, reason))
+		refused.extend((
+			(b"M42 P-1", INVALID[42]), (b"M42 P345 S1", INVALID[42]), (b"M42 P87 S256", ILLEGAL),
+			(b"M42 P70 S1", SENSITIVE), (b"M42 P88 S1", SENSITIVE), (b"M42 P88", SENSITIVE),
+			(b"M226 P-1 S1", INVALID[226]), (b"M226 P90 S0", INVALID[226]),
+			(b"M226 P1 S0 X0", SETUP), (b"M226 P88 S1 X1", SETUP), (b"M226 P87 S2 X0", SETUP),
+		))
+		for line, reason in refused:
+			report(b, line+b"\n", reason)
+			require(not seen, line, seen)
+		# A valid input still completes low. A mode request changes the
+		# requested pin only. Plain waits never configure another pin.
+		for line in (b"M226 P87 S0 X0\n", b"M226 P87 S0 X1\n", b"M226 P87 S0\n"):
+			seen.clear()
+			report(b, line, b"")
+			require(seen == ([("pin_mode", 87)] if b"X" in line else [])+[("pin_read", 87)])
+		seen.clear()
+		report(b, b"M42 P87\n", b" to 87 is 0\r\n")
+		require(seen == [(k, 87) for k in ("output_mode", "pin_mode", "read_input", "pin_read")])
+		seen.clear()
+		report(b, b"M42 P87 S0\n", b"Set output: 87 to 0\r\n")
+		require(("write_output", 87) in seen and all(pin == 87 for _, pin in seen))
+		seen.clear()
+		report(b, b"M105\n", TEMPERATURE)
+		require(not seen)
+		outputs_off(b)
+	return dict(refused=len(refused), valid=5, followup=1)

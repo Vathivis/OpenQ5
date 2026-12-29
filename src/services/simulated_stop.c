@@ -12,6 +12,7 @@ void openq5_stop_init(void) {
 	OPENQ5_STOP->length = 0;
 	OPENQ5_STOP->comment = 0;
 	OPENQ5_STOP->samples_ready = 0;
+	OPENQ5_STOP->samples_changed = 0;
 }
 
 void openq5_drop_heater_outputs(void) {

@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+enum { Q5_PIN_COUNT = 89 };
+
 typedef struct {
 	uint16_t pins;
 	// LDRSB at 0x2a86a extends this byte before the mode bits are set.

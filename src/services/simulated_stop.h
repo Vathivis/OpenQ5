@@ -8,7 +8,7 @@
 typedef struct {
 	volatile uint8_t stopped, handled, length, comment;
 	uint8_t line[96];
-	volatile uint8_t samples_ready;
+	volatile uint8_t samples_ready, samples_changed;
 } OpenQ5Stop;
 _Static_assert(sizeof(OpenQ5Stop) <= 128, "Stop state exceeds emulator reservation");
 #define OPENQ5_STOP ((OpenQ5Stop *)0x2000ff80)

@@ -80,6 +80,7 @@ static void sample_inputs(void) {
 			// A zero filter value alone cannot distinguish startup
 			// from a completed conversion at the high end of the curve.
 			OPENQ5_STOP->samples_ready = CHANNELS == 2 && BED_ENABLED;
+			OPENQ5_STOP->samples_changed = 1;
 #endif
 			n = 0;
 		}

@@ -68,6 +68,7 @@ import sd_release_priority
 import sd_folder_selection
 import sensor_override_test
 import settings_fault_test
+import simulated_pin_test
 import simulated_stop_test
 import tuning_interrupt_test
 import tuning_samples_test
@@ -307,6 +308,8 @@ SUITES = {
 	},
 	"simulated": {
 		"sample_checks": tuning_samples_test.readiness,
+		"new_window": tuning_samples_test.new_window,
+		"pins": simulated_pin_test.verify,
 		"release_timing": tuning_interrupt_test.verify,
 		"tuning_faults": tuning_samples_test.faults,
 		"tuning_runs": tuning_samples_test.completed,
