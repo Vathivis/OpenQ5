@@ -172,10 +172,11 @@ class NoProfile(Recovery):
 
 
 def controls(sections, entries, panel):
-	# A comment, a wrapped value and a later assignment can enable mode
-	# 1. Only the final byte, after the entire profile, is decisive.
+	# Comments leave the default unchanged. A real assignment, a wrapped
+	# value or a later assignment can still enable mode 1.
 	cases = (
-		(True, 1, b"# "+KEY+b" 1\n", [1], 8),
+		(True, 1, b"# "+KEY+b" 1\n", [], 0),
+		(True, 1, KEY+b" 1\n", [1], 8),
 		(False, 1, KEY+b" 257", [1], 8),
 		(False, 1, KEY+b" 0\n"+KEY+b" 1\n", [0, 1], 8),
 		(True, 5, KEY+b":1\n", [0], 0),
@@ -201,4 +202,4 @@ def verify(sections, entries):
 		retry(sections, entries, panel, clusters)
 	controls(sections, entries, panel)
 	return dict(sensor_stops=3, diagnostic_stops=6, corrected=3, after_profile_removal=3,
-		other_inactive=4, prompt=8, home=2, sensor_passes=30)
+		other_inactive=5, prompt=9, home=2, sensor_passes=33)

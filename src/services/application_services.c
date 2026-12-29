@@ -73,7 +73,7 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 #if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 		// The profile reader has closed its file. The cached root can
 		// now describe a different card, even with no handles open.
-		if (q5_volume_register(1, &Q5_PRINT_STATE->volume) || !openq5_mount_card(state)) {
+		if (!openq5_mount_card(state)) {
 #ifdef OPENQ5_SIMULATED_BOARD
 			openq5_request_stop();
 #endif
@@ -92,6 +92,9 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 		}
 		// Keep the timer and status loop running after a media failure.
 		return 1;
+#else
+		ok = openq5_prepare_card(state);
+		break;
 #endif
 	case OPENQ5_UI_MOUNT:
 		ok = openq5_mount_card(state);

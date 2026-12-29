@@ -702,7 +702,7 @@ The [settings reader](../src/services/settings_reader.c) uses defaults for a mis
 
 ### Remaining control failures
 
-* In the [no-lift stop test](../reconstruction/thermal_provider_fatal.py), the OpenQ5 service clears the heater targets before closing the file. The two PWM values already in use stay at 255. They fall on the 245th or 111th simulated TIM4 interrupt, depending on the starting phase. The serial report alone cannot confirm that either output is off.
+* In the earlier [no-lift stop test](../reconstruction/thermal_provider_fatal.py), clearing the targets left two active pulses until TIM4 interrupt 245 or 111. On the simulated one-tool Q5 with a bed, the OpenQ5 service now clears both requests, both pulse latches and both output pins before the first file close. The test checks the low writes at close, the intervening interrupts and the next phase-zero writes. A serial report alone cannot confirm that either output is off.
 * In the [recovery stop test](../reconstruction/sd_provider_stop_fault.py), two directory errors leave the recovery file on disk. A subsequent reset offers the job again. The [restore test](../reconstruction/sd_provider_restore_fault.py) checks how a read error affects the saved position.
 * The [card action test](../reconstruction/display_action_provider.py) shows that a command already buffered before release can still execute. In the [dialog test](../reconstruction/display_dialog_provider.py) the original caller starts its timer before the replacement service reports that the selected file is missing.
 

@@ -40,6 +40,7 @@ class NoLift(Services):
 			require(m.read(FILE+ACTIVE, 1) == m.read(STATUS, 1) == 1)
 			require(m.read(FILE) == m.read(LOCKS) == VOLUME)
 			require(heater_state(m) == ACTIVE_HEAT)
+			self.before_abort = len(m.events)
 			self.on_entry = dict(self.disk.blocks)
 			self.transfers = len(self.disk.transfers)
 			self.steps.append("fatal")
@@ -58,6 +59,12 @@ class NoLift(Services):
 		require(not m.read(FILE+ACTIVE, 1) and not m.read(STATUS, 1))
 		if name == "file_close":
 			require(u.reg_read(REGS[0]) == FILE and m.read(FILE) == m.read(LOCKS) == VOLUME)
+			# The original motor stop may follow a long wait. Both
+			# outputs must already be low at the first FAT operation.
+			require(not m.read(pwm.LATCH, 2))
+			outputs = [e for e in m.events[self.before_abort:] if e[0] == "write" and
+				any(e[1] in (port, port+4) and e[3] & bit for port, bit in pwm.PORTS[:2])]
+			require(outputs == [("write", port+4, 4, bit) for port, bit in pwm.PORTS[:2]], outputs)
 		else:
 			require(not m.read(FILE) and not m.read(LOCKS))
 		if name == "stop_machine":
@@ -70,9 +77,9 @@ class NoLift(Services):
 		self.u.ctl_flush_tb()
 
 
-def wait_pwm(b, phase):
-	# A zero duty request takes effect on the next phase-zero interrupt.
-	# Observe both falling writes and reject a subsequent rising write.
+def check_pwm(b, phase):
+	# The service has already cleared the outputs. The next phase-zero
+	# interrupt repeats both low writes. No intervening pulse is valid.
 	m = b.m
 	require(m.read(pwm.PHASE, 2) == phase*0x101)
 	off = [("write", port+4, 4, bit) for port, bit in pwm.PORTS[:2]]
@@ -91,7 +98,7 @@ def wait_pwm(b, phase):
 			continue
 		actual = [e for e in m.events if e[0] == "write" and e[1] in ports]
 		require(actual == (off if ticks == due else []), ticks, actual)
-		require(m.read(pwm.LATCH, 2) == (0xffff if ticks < due else 0))
+		require(not m.read(pwm.LATCH, 2))
 	require(heater_state(m) == CLEARED)
 	ThermalBoard.elapsed(b, ROOM, ROOM)
 	require(not m.read(pwm.LATCH, 2) and heater_state(m) == CLEARED)
@@ -161,7 +168,7 @@ def check(sections, entries, panel, clusters, ceiling, moved, intervals):
 		require(b.visits["q5_dispatch_m"] == before["q5_dispatch_m"]+1)
 		require(b.uart[-1] == (COLD if moved else b"")+REPLY, b.uart[-1])
 		require(link.pulses(m.events) == (0, 0, 0, 0) and m.read(CURRENT+8) == z)
-		require(m.read(MOTOR, 1) & 1 and m.read(pwm.LATCH, 2) == 0xffff)
+		require(m.read(MOTOR, 1) & 1 and not m.read(pwm.LATCH, 2))
 		require(not m.read(FILE) and not m.read(LOCKS) and m.read(FILE+OFFSET) == len(TRIGGER))
 		require(b.u.mem_read(RECORD, 72) == record)
 		running(boards, 0, 0, 0)
@@ -173,7 +180,7 @@ def check(sections, entries, panel, clusters, ceiling, moved, intervals):
 		require(not m.read(MESSAGE) and b.uart[-1] == b"M999\nok 0\r\ninfo:Continue from fatal state\r\n")
 		send(boards, b"M105\n")
 		require(b.uart[-1] == b"M105\nok 0\r\n"+COLD)
-		delay = wait_pwm(b, phase)
+		recheck = check_pwm(b, phase)
 		send(boards, b"M105\n")
 		require(b.uart[-1] == b"M105\nok 0\r\n"+COLD)
 		require(m.read(CURRENT+8) == z and m.read(FILE+OFFSET) == len(TRIGGER))
@@ -181,7 +188,7 @@ def check(sections, entries, panel, clusters, ceiling, moved, intervals):
 		recovery(b, vol, moved)
 		require(not b.masked)
 		b.check()
-		return phase, delay
+		return phase, recheck
 
 
 def verify(sections, entries, directory=None):
@@ -192,4 +199,4 @@ def verify(sections, entries, directory=None):
 	for clusters in (1024, 5000, 70000):
 		for ceiling, moved, intervals in ((15, False, 2), (14.5, False, 3), (15.5, True, 2), (15, True, 3)):
 			results.append(check(sections, entries, panel, clusters, ceiling, moved, intervals))
-	return dict(starts=len(results), falling_edges=sorted(set(results)))
+	return dict(starts=len(results), cleared_before_close=len(results), phase_zero=sorted(set(results)))

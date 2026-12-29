@@ -191,10 +191,11 @@ def faults(sections, entries):
 			require(sets(m) == [("write", port, 4, bit)])
 			last = m.events.index(("write", port, 4, bit))
 			report = next(i for i, ev in enumerate(m.events) if i > last and ev[:2] == ("write", USART3+4))
-			# At phase zero TIM4 also clears the inactive channel. The
-			# timer and foreground each clear both before the first error byte.
+			# TIM4 first clears the inactive channel. The interrupt stop,
+			# foreground stop and card abort each reset both outputs before
+			# the first error byte, even when there is no file to close.
 			resets = [ev for ev in m.events[last+1:report] if ev in RESET_OUTPUTS]
-			require(resets == [RESET_OUTPUTS[1-channel], *RESET_OUTPUTS, *RESET_OUTPUTS], resets)
+			require(resets == [RESET_OUTPUTS[1-channel]]+RESET_OUTPUTS*3, resets)
 			inactive(m)
 			ThermalBoard.elapsed(b, ROOM, ROOM)
 			off(m)

@@ -6,19 +6,20 @@
 #include "display_menu.h"
 #include "inspection_panel.h"
 #endif
-#ifdef OPENQ5_STOP_GUARD
 #include "simulated_stop.h"
-#endif
 #include "card_record.h"
 #include "command_queue.h"
 #include "display_print.h"
 #include "limits.h"
 #include "nv.h"
 #include "report.h"
+#include "report_io.h"
 #include "sd_list.h"
 #include "sd_mount.h"
 #include "sd_open.h"
 #include "sd_remove.h"
+#include "transfer_buffer.h"
+#include "transfer_helpers.h"
 
 #define REQUESTS Q5_U8(0x200027e8)
 #define STATUS Q5_PRINT_STATUS
@@ -132,6 +133,14 @@ int openq5_clear_selection(Q5PrintState *job) {
 #endif
 
 int openq5_select_job(Q5PrintState *job, const char *path) {
+	// Recovery can restore saved targets without passing through Start.
+	// Refuse before closing an idle reader or opening another job.
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped())
+		return 0;
+#endif
+	if (job != Q5_PRINT_STATE || Q5_COMMAND_QUEUE->fatal || (REQUESTS & (PAUSE | STOP)))
+		return 0;
 	if (!path || !*path || !release_idle_file(job))
 		return 0;
 	job->position = job->size = 0;
@@ -146,11 +155,31 @@ int openq5_select_job(Q5PrintState *job, const char *path) {
 	return 1;
 }
 
+static int reader_ready(const Q5PrintState *job) {
+	const Q5File *file = &job->file;
+	if (!job->mounted || file->volume != &job->volume || Q5_FAT_VOLUMES[1] != file->volume ||
+			file->volume->drive != 1 || file->flags != Q5_FILE_READ || q5_file_validate(file))
+		return 0;
+	// A failed close can leave a non-null file. Check its reader lock
+	// before starting the timer or associating a new recovery name.
+	unsigned index = file->lock - 1;
+	if (index >= 2 || file->position > file->size)
+		return 0;
+	const Q5FatLock *lock = &Q5_FAT_LOCKS[index];
+	return lock->volume == file->volume && lock->holders && lock->holders < 0x100;
+}
+
 int openq5_start_job(Q5PrintState *job) {
+	if (job != Q5_PRINT_STATE)
+		return 0;
 	// M24 and Resume post the same bit. A refused attempt must consume
 	// the request too, even if a failed reopen left no file handle.
 	REQUESTS &= ~RESUME;
-	if (!job->file.volume || !(job->file.flags & Q5_FILE_READ))
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped())
+		return 0;
+#endif
+	if ((REQUESTS & (PAUSE | STOP)) || Q5_COMMAND_QUEUE->fatal || job->recording || !reader_ready(job))
 		return 0;
 	if (!job->active && STATUS != PAUSED && STATUS != RECOVERED) {
 #if defined(OPENQ5_PROTECT_RECOVERY_MEDIA) && !defined(OPENQ5_INSPECT_JOB)
@@ -182,7 +211,20 @@ int openq5_job_poll(Q5PrintState *job) {
 		return 1;
 	REQUESTS &= ~flags;
 	if (flags & STOP) {
-		int closed = close_job(job);
+		int closed;
+		if (job->recording == 1) {
+			// Stop can arrive after M28 but before M29. Preserve a
+			// failed close for retry. A closed writer has no handle,
+			// but trailing serial input still belongs to the upload.
+			job->active = 0;
+			STATUS = 0;
+			q5_print_time_stop();
+			closed = openq5_end_record(job);
+			if (!job->recording)
+				job->recording = OPENQ5_DISCARD_UPLOAD;
+		} else {
+			closed = close_job(job);
+		}
 		// Stop already removed the recovery file. Close alone would
 		// leave this job eligible for recovery at the next startup.
 		// Use the same completion marker as Cancel and EOF.
@@ -204,10 +246,45 @@ int openq5_job_poll(Q5PrintState *job) {
 	return 1;
 }
 
-int openq5_mount_card(Q5PrintState *job) {
+int openq5_pause_job(Q5PrintState *job) {
+	if (job != Q5_PRINT_STATE)
+		return 0;
+	// M25 already posts PAUSE for a running file. Keep the same
+	// priority for direct calls and for a pending resume or stop.
+	REQUESTS |= PAUSE;
+	return openq5_job_poll(job);
+}
+
+int openq5_report_progress(Q5PrintState *job) {
+	if (job != Q5_PRINT_STATE)
+		return 0;
+	if (job->active || STATUS == PAUSED) {
+		q5_label_uint("SD printing byte ", job->position);
+		q5_label_uint_line("/", job->size);
+	} else {
+		q5_output("Not SD printing");
+	}
+	return 1;
+}
+
+int openq5_prepare_card(Q5PrintState *job) {
+	// The comparison link continues with the volume that supplied its
+	// profile. The independent startup and explicit mounts refresh it.
 	Q5FatDirectory dir;
 	job->mounted = openq5_register_card(job) && !q5_directory_open(&dir, "1:");
 	return job->mounted;
+}
+
+int openq5_mount_card(Q5PrintState *job) {
+	// M21 and action 1017 request the current medium. A cached directory
+	// can belong to a card that was removed without an earlier M22.
+	if (job != Q5_PRINT_STATE || openq5_job_busy(job))
+		return 0;
+	if (job->file.volume)
+		return reader_ready(job);
+	if (q5_volume_register(1, &job->volume))
+		return 0;
+	return openq5_prepare_card(job);
 }
 
 static int unregister_card(Q5PrintState *job) {
@@ -218,14 +295,35 @@ static int unregister_card(Q5PrintState *job) {
 }
 
 int openq5_release_card(Q5PrintState *job) {
-	return !job->recording && close_job(job) && unregister_card(job);
+	if (job != Q5_PRINT_STATE || job->recording)
+		return 0;
+	int closed = close_job(job);
+	if (!closed) {
+		// A stale read handle cannot be closed again. Report its error
+		// but let M22 release the old locks so M21 can mount a new card.
+		// A writer or a pending metadata change must stay available.
+		if (job->file.volume != &job->volume || job->file.flags != Q5_FILE_READ ||
+				job->volume.dirty || Q5_FAT_VOLUMES[1] != &job->volume)
+			return 0;
+		job->file.volume = NULL;
+	}
+	if (!unregister_card(job))
+		return 0;
+	// Never carry an old pause or resume into a newly mounted job.
+	// A posted stop still belongs to the foreground poll.
+	REQUESTS &= ~(PAUSE | RESUME);
+	return closed;
 }
 
 int openq5_abort_print(Q5PrintState *job) {
-	// OpenQ5 policy for the missing active-file hook. A file close alone
-	// leaves the targets and PWM requests in place through the motor stop.
-	// Clear them before any storage I/O. Preserve the recovery evidence.
+	if (job != Q5_PRINT_STATE)
+		return 0;
+	// Targets and duty requests alone do not end a latched pulse.
+	// Use the simulator pin map only for its one-tool Q5 with bed.
+	// This also runs at inspection EOF, so never post a stop here.
 	q5_clear_heater_targets();
+	if (Q5_U8(Q5_CONFIG + 0x74) == 1 && Q5_U8(Q5_CONFIG + 0x75) == 1)
+		openq5_drop_heater_outputs();
 	REQUESTS &= ~(PAUSE | RESUME | STOP);
 	return close_job(job);
 }
@@ -258,7 +356,7 @@ void openq5_finish_inspection(int stopped) {
 }
 #endif
 
-static int list_files(const char *folder) {
+int openq5_list_files(const char *folder) {
 	Q5FatDirectory dir;
 	if (!folder || q5_directory_open(&dir, folder))
 		return 0;
@@ -266,8 +364,20 @@ static int list_files(const char *folder) {
 	Q5FileInfo info = { .long_name = label, .capacity = sizeof(label) };
 	q5_output("Begin file list");
 	unsigned error;
-	while (!(error = q5_directory_read(&dir, &info)) && info.name[0])
-		q5_output((const char *)(label[0] ? label : info.name));
+	while (!(error = q5_directory_read(&dir, &info)) && info.name[0]) {
+		uint8_t *name = label[0] ? label : info.name;
+		if (BUFFERED) {
+			// Leave room for LF. A short alias identifies the same FAT entry.
+			if (q5_string_length((const char *)name) >= Q5_TRANSFER_PAYLOAD)
+				name = info.name;
+			// Channel 2 drops status lines starting with wait or busy.
+			// FAT lookup ignores ASCII case. Change only this local copy.
+			if (q5_string_find(name, (const uint8_t *)"wait") == name ||
+					q5_string_find(name, (const uint8_t *)"busy") == name)
+				name[0] -= 'a' - 'A';
+		}
+		q5_output((const char *)name);
+	}
 	q5_output("End file list");
 	return !error;
 }
@@ -289,6 +399,30 @@ static int card_path(char *path, const char *name) {
 	q5_string_copy(path, "1:/");
 	q5_string_append(path, name);
 	return 1;
+}
+
+int openq5_remove_file(Q5PrintState *job, const char *name) {
+	char path[100];
+	if (job != Q5_PRINT_STATE || !card_path(path, name) || !release_idle_file(job))
+		return 0;
+	// The stock unlink operation also accepts empty directories. M30 is
+	// a file request. Resolve short and long names before allowing it.
+	uint8_t alias[12];
+	Q5FatDirectory dir = {.short_name = alias, .long_name = Q5_FAT_LONG_NAME};
+	if (Q5_FAT_VOLUMES[1] != &job->volume || q5_fat_mount(1, 1, &dir.volume) ||
+			q5_fat_walk(&dir, (const uint8_t *)path + 2) || !dir.entry || (dir.entry[11] & 0x10))
+		return 0;
+	if (!q5_fat_unlink(path))
+		return 1;
+	// A failed metadata write can leave a deletion in the FAT window.
+	// Force the next lookup to read the card. Do not retry the deletion
+	// on a later upload or promise to undo sectors already written.
+	if (job->volume.dirty) {
+		job->volume.dirty = 0;
+		job->volume.type = 0;
+		job->mounted = 0;
+	}
+	return 0;
 }
 
 static int run_named(Q5PrintState *job, const char *name) {
@@ -317,7 +451,7 @@ int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
 	int ok;
 	switch (request->command) {
 	case 20:
-		ok = list_files(request->path);
+		ok = openq5_list_files(request->path);
 		break;
 	case 21:
 		ok = openq5_mount_card(job);
@@ -343,24 +477,18 @@ int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
 			job->mounted = 0;
 		break;
 	case 25:
-		// The mapped M25 caller sets the pause flag for a running job.
-		ok = openq5_job_poll(job);
+		ok = openq5_pause_job(job);
 		break;
 	case 27:
-		if (job->active || STATUS == PAUSED) {
-			q5_label_uint("SD printing byte ", job->position);
-			q5_label_uint_line("/", job->size);
-		} else {
-			q5_output("Not SD printing");
-		}
-		return 1;
+		ok = openq5_report_progress(job);
+		break;
 	case 28:
-	case 30:
-		ok = card_path(path, request->path) && release_idle_file(job);
-		if (ok)
-			ok = request->command == 28 ? openq5_begin_record(job, path) : !q5_fat_unlink(path);
-		if (!ok && reject_uploads && request->command == 28)
+		ok = card_path(path, request->path) && release_idle_file(job) && openq5_begin_record(job, path);
+		if (!ok && reject_uploads)
 			openq5_decline_upload(job);
+		break;
+	case 30:
+		ok = openq5_remove_file(job, request->path);
 		break;
 	case 32:
 		ok = run_named(job, request->path);

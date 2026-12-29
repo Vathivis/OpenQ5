@@ -8,12 +8,16 @@ from struct import pack
 from elftools.elf.elffile import ELFFile
 
 import build
+import card_controls_test
 import card_job_test
+import card_media_test
 import checked_recovery_test
 import cold_job_test
 import cold_start
 import inspection_panel_test
 import display_action_provider
+import display_file_list
+import display_select_service
 import display_busy_selection_provider
 import display_dialog_provider
 import display_hardware_mode
@@ -72,6 +76,7 @@ import sd_release_priority
 import sd_folder_selection
 import sensor_override_test
 import settings_fault_test
+import stop_upload_test
 import simulated_board_test
 import simulated_pin_test
 import simulated_stop_test
@@ -192,6 +197,10 @@ def settings(sections, entries, directory):
 CASES = {
 	"stop_chain": sd_provider_stop_chain.verify,
 	"ordinary_delete": sd_provider_ordinary_delete.verify,
+	"card_media": card_media_test.verify,
+	"card_controls": card_controls_test.verify,
+	"file_list": display_file_list.verify,
+	"stop_upload": stop_upload_test.verify,
 	"rejected_upload": sd_provider_reject_upload.verify,
 	"split_upload": sd_provider_reject_split.verify,
 	"sensor_fields": thermal_settings_sensor_guard.verify,
@@ -316,6 +325,7 @@ SUITES = {
 		"memory": inspection_memory_test.measure,
 	},
 	"selection": {
+		"select_service": display_select_service.verify,
 		"confirmation": sd_confirmation_test.exercise,
 		"folders": sd_folder_selection.exercise,
 		"reader": sd_confirmation_test.previous_reader,
