@@ -38,6 +38,8 @@ The simulated build adds `check_samples=True` to the stop policy. Before tuning 
 
 The tests cover zero and 63 samples, the 64th sample, invalid targets, a hot first reading, an earlier full pulse and a fault in the other channel while the selected output is on. Both complete tuning runs match the earlier sequence of twelve power requests. The success tests supply elapsed times and temperature samples and execute each 256-interrupt cycle. They do not predict heater response or select calibration values for a printer.
 
+The [timer interruption test](../reconstruction/tuning_interrupt_test.py) starts with both heater pins high. It places TIM4 event 769 at each executed instruction in the output release routine. The earlier order cleared the pins before the power requests. In some cases the interrupt set a pin again and the later stores left zero in both pulse latches. The corrected order clears both requests, then both latches, then the pins. Each case checks the last writes to both ports and the next complete timer cycle. The test models a timer interrupt during a foreground release. It does not measure electrical output or interrupt priority on a board.
+
 ## Stop with active outputs
 
 The [stop code](../src/services/simulated_stop.c) is an OpenQ5 replacement for the emulator. The [earlier comparison](RECONSTRUCTION.md#serial-stop-observation) remains a separate test. The original handler for the active file is unavailable. This test does not change the stock comparison count.

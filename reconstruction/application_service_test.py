@@ -67,6 +67,7 @@ import sd_release_priority
 import sensor_override_test
 import settings_fault_test
 import simulated_stop_test
+import tuning_interrupt_test
 import tuning_samples_test
 import thermal_confirm_no_move
 import thermal_confirm_restart
@@ -296,6 +297,7 @@ SUITES = {
 	},
 	"simulated": {
 		"sample_checks": tuning_samples_test.readiness,
+		"release_timing": tuning_interrupt_test.verify,
 		"tuning_faults": tuning_samples_test.faults,
 		"tuning_runs": tuning_samples_test.completed,
 		"waits": simulated_stop_test.blocked,

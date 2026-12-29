@@ -15,14 +15,14 @@ void openq5_stop_init(void) {
 }
 
 void openq5_drop_heater_outputs(void) {
-	// Zero duty alone cannot end a pulse that TIM4 already latched.
-	// Keep the fan and ADC running while forcing PC3 and PA0 low.
-	Q5_U32(0x40011014) = 8;
-	Q5_U32(0x40010814) = 1;
-	Q5_U8(0x2000cc50) = 0;
-	Q5_U8(0x2000cc51) = 0;
+	// TIM4 may start a new cycle between any two stores. Remove both
+	// requests before clearing the latched values and the actual pins.
 	Q5_U8(Q5_DUTY) = 0;
 	Q5_U8(Q5_DUTY + 1) = 0;
+	Q5_U8(0x2000cc50) = 0;
+	Q5_U8(0x2000cc51) = 0;
+	Q5_U32(0x40011014) = 8;
+	Q5_U32(0x40010814) = 1;
 	Q5_U32(Q5_EXTRUDERS + 0x30 + 12) = 0;
 	Q5_U32(Q5_BED + 12) = 0;
 }
