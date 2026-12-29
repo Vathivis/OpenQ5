@@ -145,7 +145,9 @@ static int encode(int at, const uint8_t *s, Segment part, unsigned group) {
 	at = append(at, 1u << mode, 4);
 	at = append(at, mode == KANJI ? length / 2 : length, count_bits(group, mode));
 	Q5_I32(Q5_QR_BITS) = at;
-	while (length && at >= 0) {
+	// After overflow, append leaves the data alone. The panel still writes
+	// -1 for each item in this segment. The caller skips later segments.
+	while (length) {
 		if (mode == NUMERIC) {
 			int n = length < 3 ? length : 3;
 			int value = 0;

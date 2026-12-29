@@ -62,6 +62,8 @@ def mixed(pair, rng):
 
 
 def capacity(pair):
+	from display_qr_writes_linked import observe
+
 	# A long byte segment on each side of a numeric segment stays split.
 	# Move the last header and the last partial group across bit 3200.
 	for group, digits in product(range(3), range(17, 24)):
@@ -74,7 +76,11 @@ def capacity(pair):
 			if not delta:
 				require(encode(pair, base, group) == fixed+count*8)
 			for tail in (b"3"*20, b"M"*21):
-				require(encode(pair, base+tail, group) == 0xffffffff)
+				# Identical final RAM can hide missing -1 stores in the last
+				# segment. Compare each address, width and value in order.
+				with observe(pair.original) as stock, observe(pair.rewrite) as edited:
+					require(encode(pair, base+tail, group) == 0xffffffff)
+				require(stock == edited, "QR overflow stores", group, digits, delta, tail[:1])
 
 
 def verify(pair):

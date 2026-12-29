@@ -28,6 +28,8 @@ The [startup comparisons](../reconstruction/startup_services.py) enter each func
 
 ## Display
 
+**QR payload overflow.** The [payload helper](../src/f103/display_qr_data.c) now writes the failed bit count for every remaining item in the current segment. It stops before the next segment. The old loop left the same final RAM but skipped writes in 168 of 210 overflow cases on the alternate Q5. The [capacity test](../reconstruction/display_qr_data_test.py) compares the address, width and value of each write in order. Separate checks on 399-byte and 400-byte inputs matched 4,078 and 4,077 stores up to the original version write. The original was stopped there. The C encoder rejected that layout. These are separate outcomes and do not verify larger grids.
+
 | Entry | Verified behavior | Missing evidence and disposition |
 | --- | --- | --- |
 | `qr_encode` at `0x59d14` | [The identifier screen](RECONSTRUCTION.md#identifier-screen-and-motion-state) changes motion state even on an idle board. The [store trace](../reconstruction/display_qr_writes_linked.py) checks intermediate counts and memory writes on the status field. | Complete placement and return for versions 5 through 13 are unverified. Keep the existing stops. The [isolated replacement](F103-emulator.md#identifier-display) has separate tests for a 20-byte status field. |
