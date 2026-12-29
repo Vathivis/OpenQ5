@@ -191,8 +191,21 @@ def serial_input(sections, entries):
 	return dict(full_queue=95, ignored=5, complete_line=1)
 
 
+def previous_fault(sections, entries):
+	# Keep the old 11-pass control on a separate link without the
+	# per-window check. It still exercises the final error latch.
+	stopped_files(sections, entries, ("previous",))
+	return dict(paused=1, control_passes=11)
+
+
 def files(sections, entries):
-	for source in ("serial", "fatal", "file", "sensor"):
+	stopped_files(sections, entries, ("serial", "fatal", "file", "sensor"))
+	return dict(active=3, paused=1, closed=4)
+
+
+def stopped_files(sections, entries, sources):
+	from thermal_board_display_interrupt import run_timers
+	for source in sources:
 		with powered(sections, entries, job=b"M112\nM104 S130\n") as b:
 			m = b.m
 			b.send(b"M32 PRINT.GCO\n")
@@ -222,6 +235,17 @@ def files(sections, entries):
 				require(not m.read(STOP, 1) and m.read(h.DUTY, 2) == 0xffff)
 			elif source == "sensor":
 				b.send(b"M25\n")
+				require(m.read(STATUS, 1) == 2 and m.read(pwm.COUNT) == 12)
+				require(b.uart[-1] == b"M25\nok 0\r\n")
+				m.events.clear()
+				run_timers(b, 51, (4092, ROOM))
+				require(not m.read(STOP, 1) and m.read(pwm.LATCH, 2) == 0xffff)
+				run_timers(b, 1, (4092, ROOM))
+				require(m.read(pwm.FILTERED, 2) == 4058 and not closed)
+				immediate(m)
+				require(m.read(FILE) == VOLUME and m.read(STATUS, 1) == 2)
+			elif source == "previous":
+				b.send(b"M25\n")
 				require(m.read(STATUS, 1) == 2)
 				for _ in range(10):
 					ThermalBoard.elapsed(b, 4092, ROOM)
@@ -244,9 +268,14 @@ def files(sections, entries):
 				require(b"Testing fatal error" in out)
 			off(m)
 			require(m.read(FILE+OFFSET) == (5 if source == "file" else 0))
+			if source == "sensor":
+				require(out == b"Error:Heater sensor out of range\r\n"+STOPPED)
+				for _ in range(11):
+					ThermalBoard.elapsed(b, 4092, ROOM)
+					off(m)
+				require(closed == [entries["q5_file_close"]])
 			ThermalBoard.elapsed(b, ROOM, ROOM)
 			off(m)
 			b.send(b"M105\n")
 			require(b.uart[-1].endswith(b" /0 B:25.00 /0 B@:0 @:0\r\n"))
 			off(m)
-	return dict(active=3, paused=1, closed=4)

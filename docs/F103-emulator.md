@@ -45,6 +45,14 @@ The [timer interruption test](../reconstruction/tuning_interrupt_test.py) starts
 
 The start message can take long enough for a new set of 64 samples to replace the first readings. In the earlier simulation, a new overtemperature or invalid reading on either channel could still let one pulse start. The simulated build checks both channels again if the filter changed. A second change during that check cancels the request. The final check and the two stores run with interrupts masked. The code restores the previous mask before any further message. Ten scheduled tests include both channels, a second change and an emergency stop during the message. These tests cover the first request. They do not measure sensor response after it.
 
+## Check each temperature window
+
+The normal controller runs every 390 TIM4 events. The ADC filter publishes a new pair every 64 events. The earlier simulator could request full power on an invalid low reading. It could also use the reading from event 390 to set a pin at event 513, even after the filter reported an error at event 512. Another good reading at 576 could hide the error from the controller at 780.
+
+The simulated build computes the permitted counts at startup from the reconstructed type 1 curve and both configured upper limits. It uses integer comparisons in the interrupt. The [window tests](../reconstruction/heater_window_test.py) combine two adjacent ADC levels to reach exact counts. With limits of 275 °C for the tool and 150 °C for the bed, counts 131 through 4044 and 1067 through 4044 respectively are in range. The lower temperature limit is −10 °C. These values apply to this generated profile only.
+
+While a target, power request or pulse is active, a complete out-of-range pair stops both channels. The timer clears both pins. The foreground reports the fault. The stop persists even when a good window replaces the bad one before the next control pass. A separate tuning test checks both pins at events 319 and 320 while the other sensor fails. This policy has no stock equivalence claim. A stale input that remains in range is still undetectable by this check.
+
 ## Check serial pin requests
 
 The [pin tests](../reconstruction/simulated_pin_test.py) check each call to the pin driver and the reply on the serial port. A missing descriptor previously let `M42` report success. The fallback read of zero also kept `M226` waiting for a high input. The simulated build rejects pin numbers outside 0 through 88 before either command calls the driver. It protects pin 88 from setup and output because it shares PB11 with protected pin 70.
@@ -62,7 +70,7 @@ The [tests](../reconstruction/simulated_stop_test.py) start with both heater req
 - Interrupt a heater wait, temperature tuning, a pin wait, a dwell, a timed motor disable and a wait for motion. Refuse a queued move after the stop.
 - Fill the 95-byte queue. Check that the interrupt still detects the stop. Ignore a stop inside a comment, a message or a longer command number.
 - Stop after ten extruder steps. Send 32 timer updates before the foreground releases the move. Require zero further steps. `M114` must report that the position is unknown. The planned endpoint cannot identify where the motor stopped.
-- Stop three running files and one paused file. Check both heater outputs before the close attempt. The four causes are `M81`, a test fatal error, `M112` in the file and a failed sensor. No lift is requested.
+- Stop three running files and one paused file. Check both heater outputs before the close attempt. The four causes are `M81`, a test fatal error, `M112` in the file and a failed sensor. No lift is requested. The earlier control test still checks the eleventh bad pass in a separate link without the window check. The new simulation stops the paused file at the first faulty window and stays off for eleven more control passes.
 
 The stop lasts until reset. `M105` and `M115` remain available. Reset does not establish a known physical position or a safe recovery. The tests use generated panel resources and scheduled interrupts. They do not measure interrupt latency, simultaneous interrupts, external power switching or any physical output. The immediate serial check covers the primary port. File and auxiliary commands still depend on foreground parsing. The independent cold and inspection builds keep heat and motion inhibited throughout.
 

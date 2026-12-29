@@ -1,6 +1,9 @@
 #include "thermal_sensor.h"
 #include "spi.h"
 #include "state.h"
+#ifdef OPENQ5_CHECK_SAMPLES
+#include "simulated_stop.h"
+#endif
 
 #define FILTERED(index) Q5_U16(0x2000cd84 + 2*(index))
 
@@ -132,6 +135,31 @@ static float thermistor(unsigned type, int sample) {
 		__builtin_trap();
 	}
 }
+
+#ifdef OPENQ5_CHECK_SAMPLES
+// The simulated profile admits two type 1 thermistors only. The curve
+// decreases with the filter count. Do the float work once, before TIM4.
+static unsigned first_count(float limit, int inclusive) {
+	unsigned low = 0, high = 4093;
+	while (low < high) {
+		unsigned mid = (low + high) / 2;
+		float reading = thermistor(1, mid);
+		if (reading < limit || (inclusive && reading == limit))
+			high = mid;
+		else
+			low = mid + 1;
+	}
+	return low;
+}
+
+void openq5_prepare_sample_limits(void) {
+	// Each upper temperature limit gives the lowest permitted count.
+	// The common lower limit gives the highest permitted count.
+	for (unsigned i = 0; i < 2; ++i)
+		OPENQ5_STOP->minimum[i] = first_count(Q5_F32(Q5_CONFIG + 0x64 + 4*i), 1);
+	OPENQ5_STOP->maximum = first_count(-10, 0) - 1;
+}
+#endif
 
 static int thermocouple(unsigned channel) {
 	if (channel != 1 && channel != 2)

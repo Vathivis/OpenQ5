@@ -147,6 +147,9 @@ int q5_main(void) {
 	q5_load_axis_settings();
 	q5_assign_adc_channels();
 	q5_init_heater_channels();
+#ifdef OPENQ5_CHECK_SAMPLES
+	openq5_prepare_sample_limits();
+#endif
 	q5_systick_init(1000);
 	Q5_U32(0x20000cd0) = 115200;
 	q5_serial_start(Q5_CONSOLE, 115200, 1);

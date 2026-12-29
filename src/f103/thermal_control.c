@@ -218,6 +218,9 @@ static void control(uintptr_t h, uint32_t now, int warming) {
 // duty belongs to the tuning routine until normal control resumes.
 void q5_manage_heaters(void) {
 	q5_watchdog_reload();
+#ifdef OPENQ5_CHECK_SAMPLES
+	openq5_check_power();
+#endif
 	Cycle cycle = {.now = q5_millis()};
 	for (int i = 0; i < HEATERS; ++i) {
 		uintptr_t h = HEATER(i);

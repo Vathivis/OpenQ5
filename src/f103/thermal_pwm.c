@@ -22,6 +22,27 @@
 
 enum { HOTEND_PORT = 0x40011000, BED_PORT = 0x40010800, FAN_PORT = 0x40010c00 };
 
+#ifdef OPENQ5_CHECK_SAMPLES
+void openq5_check_power(void) {
+	if (openq5_stopped())
+		return;
+	// A target can precede the first request. A latched pulse can
+	// outlast that request. Check both channels throughout this interval.
+	if (!Q5_U32(Q5_EXTRUDERS + 0x30 + 12) && !Q5_U32(Q5_BED + 12) &&
+			!Q5_U8(Q5_DUTY) && !Q5_U8(Q5_DUTY + 1) && !LATCHED(0) && !LATCHED(1))
+		return;
+	for (unsigned i = 0; i < 2; ++i) {
+		uint16_t value = FILTERED(i);
+		if (!OPENQ5_STOP->samples_ready || value < OPENQ5_STOP->minimum[i] ||
+				value > OPENQ5_STOP->maximum) {
+			OPENQ5_STOP->sensor_fault = Q5_U8(Q5_HEATERS + 0x21) < 2 ? 2 : 1;
+			openq5_request_stop();
+			return;
+		}
+	}
+}
+#endif
+
 static void begin_pulse(int channel, uintptr_t port, unsigned mask) {
 	uint8_t duty = Q5_U8(Q5_DUTY + channel);
 #ifdef OPENQ5_COLD_START
@@ -81,6 +102,7 @@ static void sample_inputs(void) {
 			// from a completed conversion at the high end of the curve.
 			OPENQ5_STOP->samples_ready = CHANNELS == 2 && BED_ENABLED;
 			OPENQ5_STOP->samples_changed = 1;
+			openq5_check_power();
 #endif
 			n = 0;
 		}
@@ -92,6 +114,11 @@ static void sample_inputs(void) {
 void q5_pwm_and_adc(void) {
 	uint8_t heat = HEATER_PHASE;
 	if (!heat) {
+#ifdef OPENQ5_CHECK_SAMPLES
+		// A command can change the duty after the last window.
+		if (Q5_U8(Q5_DUTY) || Q5_U8(Q5_DUTY + 1))
+			openq5_check_power();
+#endif
 		begin_pulse(0, HOTEND_PORT, 8);
 		if (BED_ENABLED)
 			begin_pulse(BED_CHANNEL, BED_PORT, 1);

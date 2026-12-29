@@ -169,8 +169,13 @@ def faults(sections, entries):
 					run_timers(b, 193, (ROOM, ROOM))
 					require(m.read(pwm.LATCH, 2) == power and b.clock.count[TIM4] == 257)
 					# Fail the other sensor while the tuning output is high.
-					run_timers(b, 64, (4092, ROOM) if channel else (ROOM, 4092))
-					require(m.read(pwm.LATCH, 2) == power)
+					bad = (4092, ROOM) if channel else (ROOM, 4092)
+					run_timers(b, 62, bad)
+					require(m.read(pwm.LATCH, 2) == power and b.clock.count[TIM4] == 319)
+					run_timers(b, 1, bad)
+					require(m.read(STOP, 1) and not m.read(pwm.LATCH, 2) and not m.read(h.DUTY, 2))
+					require([ev for ev in m.events if ev in RESET_OUTPUTS][-2:] == RESET_OUTPUTS)
+					run_timers(b, 1, bad)
 
 			pc = entries["q5_read_temperature"]
 			hook = b.u.hook_add(UC_HOOK_CODE, sample, None, pc, pc)
@@ -179,15 +184,17 @@ def faults(sections, entries):
 				require(tune(b, channel, 60 if channel else 150).endswith(SENSOR+STOPPED))
 			finally:
 				b.u.hook_del(hook)
-			require(reads == [h.FIRST, h.BED, h.FIRST]+([] if channel else [h.BED]))
+			# The timer stopped the pulse. No fourth conversion is needed
+			# even when the bad sensor is the second one in the pair.
+			require(reads == [h.FIRST, h.BED, h.FIRST])
 			port, bit = pwm.PORTS[channel]
 			require(sets(m) == [("write", port, 4, bit)])
 			last = m.events.index(("write", port, 4, bit))
 			report = next(i for i, ev in enumerate(m.events) if i > last and ev[:2] == ("write", USART3+4))
 			# At phase zero TIM4 also clears the inactive channel. The
-			# failure path then clears both before its first error byte.
+			# timer and foreground each clear both before the first error byte.
 			resets = [ev for ev in m.events[last+1:report] if ev in RESET_OUTPUTS]
-			require(resets == [RESET_OUTPUTS[1-channel], *RESET_OUTPUTS], resets)
+			require(resets == [RESET_OUTPUTS[1-channel], *RESET_OUTPUTS, *RESET_OUTPUTS], resets)
 			inactive(m)
 			ThermalBoard.elapsed(b, ROOM, ROOM)
 			off(m)

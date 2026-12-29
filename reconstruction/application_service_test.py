@@ -30,6 +30,7 @@ import display_serial_recovery_overlap
 import display_startup_mode_guard
 import fatal_service_test
 import grid_service_test as grid
+import heater_window_test
 import panel_temperature_test
 import profile_provider_test as profile
 import recovery_cancel_test
@@ -308,7 +309,12 @@ SUITES = {
 		"release": sd_release_priority.exercise,
 		"early_tuning": tuning_samples_test.baseline,
 	},
+	"previous_control": {
+		"paused_fault": simulated_stop_test.previous_fault,
+	},
 	"simulated": {
+		"heater_edges": heater_window_test.edges,
+		"heater_windows": heater_window_test.intervals,
 		"sample_checks": tuning_samples_test.readiness,
 		"new_window": tuning_samples_test.new_window,
 		"pins": simulated_pin_test.verify,
@@ -390,6 +396,8 @@ def verify(archive, owners, sections, entries, directory=None, jobs=1):
 		"confirm": alternate(archive, owners, "confirm", confirm_recovery=True),
 		"checked": alternate(archive, owners, "checked", confirm_recovery=True, check_recovery=True),
 		"previous_screen": alternate(archive, owners, "previous_screen", **cold_start.GUARDS),
+		"previous_control": alternate(archive, owners, "previous_control", **cold_start.GUARDS,
+			panel_temperatures=True, stop_guard=True, guard_selection=True),
 		**emulator_links(archive, owners),
 	}
 	args = {(variant, name): (*links[variant], directory)

@@ -13,6 +13,7 @@ void openq5_stop_init(void) {
 	OPENQ5_STOP->comment = 0;
 	OPENQ5_STOP->samples_ready = 0;
 	OPENQ5_STOP->samples_changed = 0;
+	OPENQ5_STOP->sensor_fault = 0;
 }
 
 void openq5_drop_heater_outputs(void) {
@@ -105,5 +106,8 @@ void openq5_finish_stop(void) {
 	if (!openq5_abort_print(Q5_PRINT_STATE))
 		q5_error_line("Stop could not close file");
 	Q5_PRINT_STATE->recording = 0;
+	if (OPENQ5_STOP->sensor_fault)
+		q5_error_line(OPENQ5_STOP->sensor_fault == 2 ?
+			"PID Autotune sensor out of range" : "Heater sensor out of range");
 	q5_error_line("Stopped. Reset required");
 }
