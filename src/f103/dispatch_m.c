@@ -253,14 +253,17 @@ static __attribute__((used)) void print_transition(int start) {
 static int protected_pin(int pin) {
 	static const int8_t sensitive[] = {
 		0, 1, 50, 51, 49, 23, 23, 12, 35, 13, 31, 31, 33, 30, 34, 32, 62,
-		-1, -1, 57, 58, 65, 17, 26, 29, 1, 0, 70
+		-1, -1, 57, 58, 65, 17, 26, 29, 1, 0, 70,
+#ifdef OPENQ5_STOP_GUARD
+		// PWM on these pins can reprogram TIM4 or TIM2. The TIM5
+		// channel on pin 58 is already in the original list.
+		4, 5, 6, 7, 59, 60, 61,
+		// PC0 and PC1 are the ADC inputs. Both aliases of PB10
+		// and PB11 belong to USART3. Pin 70 above is PB11.
+		54, 55, 71, 87, 88
+#endif
 	};
 	int blocked = pin < 0;
-#ifdef OPENQ5_STOP_GUARD
-	// Pins 88 and 70 both map to PB11 in the reconstructed table.
-	if (pin == 88)
-		blocked = 1;
-#endif
 	for (unsigned i = 0; i < sizeof(sensitive); ++i)
 		if (sensitive[i] == pin)
 			blocked = 1;

@@ -61,7 +61,19 @@ While a target, power request or pulse is active, a complete out-of-range pair s
 
 The [pin tests](../reconstruction/simulated_pin_test.py) check each call to the pin driver and the reply on the serial port. A missing descriptor previously let `M42` report success. The fallback read of zero also kept `M226` waiting for a high input. The simulated build rejects pin numbers outside 0 through 88 before either command calls the driver. It protects pin 88 from setup and output because it shares PB11 with protected pin 70.
 
-For `M226` with `X`, the stock caller uses the requested state `S` as a pin number. The simulator configures only the requested pin `P`. It refuses protected pins and states other than zero or one for setup. A wait without `X` leaves the mode unchanged. The tests check 31 refusals, five accepted commands on pin 87 and a subsequent `M105` reply. They do not establish which physical pins are available on a printer.
+For `M226` with `X`, the stock caller uses the requested state `S` as a pin number. The simulator configures only the requested pin `P`. It refuses protected pins and states other than zero or one for setup. A wait without `X` leaves the mode unchanged. The tests check 33 refusals, five accepted commands on simulated pin 83, a wait without setup on pin 87 and a subsequent `M105` reply. They do not establish which physical pins are available on a printer.
+
+An `M42` read also changes the pin mode. In the previous simulator that could change the two analog inputs or the serial transmit pin. A write of zero to pin 4 or 59 also replaced the period and divider on a running timer. The simulator reserves these pins before it calls a driver.
+
+| Resource in the simulator | Logical pins |
+| --- | --- |
+| TIM4 for heater output and sampling | 4 through 7 |
+| TIM2 for motor steps | 59 through 61 |
+| TIM5 and the existing heater output | 58 |
+| PC0 and PC1 for analog inputs | 54, 55 |
+| PB10 and PB11 for USART3, including aliases | 70, 71, 87, 88 |
+
+With both heater pulses active, the [pin tests](../reconstruction/simulated_pin_test.py) check 56 refusals across these 14 numbers. No pin driver ran for those commands. The timer registers, pin modes and pulse state stayed unchanged. The subsequent `M112` still reached the motor output driver and cleared the heater outputs.
 
 ## Stop with active outputs
 
