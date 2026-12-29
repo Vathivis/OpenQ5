@@ -2,19 +2,21 @@
 from collections import Counter
 from contextlib import contextmanager, ExitStack
 
-from cold_job_test import JOB, progress
+from cold_job_test import JOB, TEMPERATURE, progress
 from cold_start import Panel, outputs_off, profile_volume
 from display_leveling import PAGE
 from display_print_test import PRINT
 from inspection_panel_test import BUTTON, CARDS, FAILED, KEYS, OK, PanelBoard, prompt
 from machine import REGS, require
 from sd_blocks import LOCKS, VOLUME, VOLUMES
+from sd_command_service import SELECTED
 from sd_files import FILE, POSITION
 from sd_main_loop import WRITING
 from sd_position import ACTIVE, MOUNTED, OFFSET, RECORD
 from sd_provider_record_errors import ERROR
 from sd_record_service import MAIN_RECORD, record
 from sd_reopen import STATUS
+from sd_scan import LINE
 from service_coverage import OPERATIONS
 from simulated_board_test import DONE, IDLE, MOVE, OPTIONS, PREFIX, Simulator, interrupt_finish
 from simulated_stop_test import PROFILE_DATA, RESET_OUTPUTS, STOP, STOPPED, off
@@ -144,6 +146,70 @@ def serial_jobs(b):
 	ready(b)
 
 
+def serial_names(sections, entries):
+	# A shorter name is a real file. A split at a space or the drive
+	# colon must never select, overwrite or delete the shorter file.
+	for card in CARDS:
+		with power(sections, entries, b"M105\n", card) as b:
+			m = b.m
+			for name in (b"BENCH", b"1"):
+				send(b, b"M28 "+name)
+				send(b, b"M105")
+				send(b, b"M29")
+			send(b, b"M23 Bench cube.gcode", FAILED)
+			send(b, b"M32 Bench cube.gcode", FAILED)
+			send(b, b"M30 Bench cube.gcode", FAILED)
+			ready(b)
+			send(b, b"M28 Bench cube.gcode")
+			send(b, b"M105")
+			send(b, b"M105")
+			send(b, b"M29")
+			send(b, b"M22")
+			send(b, b"M21")
+			send(b, b"M23 Bench cube.gcode   ;comment", b" Size:10\r\nFile selected\r\n")
+			require(m.string(SELECTED) == b"1:/Bench cube.gcode")
+			send(b, b"M24")
+			for _ in range(2):
+				require(b.cycle() == COLD_REPORT)
+				b.update()
+			completed(b)
+			send(b, b"m32 1:/Bench cube.gcode")
+			require(m.string(SELECTED) == b"1:/Bench cube.gcode")
+			for _ in range(2):
+				require(b.cycle() == COLD_REPORT)
+				b.update()
+			completed(b)
+			send(b, b"M30 1:/Bench cube.gcode")
+			send(b, b"M22")
+			send(b, b"M21")
+			send(b, b"M23 Bench cube.gcode", FAILED)
+			for name in (b"BENCH", b"1"):
+				send(b, b"M23 "+name, b" Size:5\r\nFile selected\r\n")
+				require(m.string(SELECTED) == b"1:/"+name)
+			# A colon outside a file argument is still a separator.
+			pair = b"M105:M105\n"
+			queue = b.queue_serial(pair)
+			b.respond()
+			b.run_to_poll(b.resume)
+			b.advance()
+			require(b.uart[-1] == pair+b"ok 0\r\n"+TEMPERATURE)
+			require((m.read(queue+96)-m.read(queue+100)) % 96 == 5)
+			require(b.cycle() == b"ok 0\r\n"+TEMPERATURE)
+			require(m.read(queue+96) == m.read(queue+100))
+			# The original expansion of a full line writes into last_line.
+			for number, command, suffix in (
+					(1, b"M23 "+b"x"*87, FAILED),
+					(2, b"M23 1:/PRINT.GCO", b" Size:5\r\nFile selected\r\n"),
+					(3, b"M22", b"")):
+				data = b"N%d "%number+command+b"\n"
+				b.send(data)
+				b.update()
+				require(b.uart[-1] == data+b"ok %d\r\n"%number+suffix)
+				require(m.read(LINE+96) == m.read(LINE+100) == number)
+			ready(b)
+	return dict(boots=len(CARDS), jobs=2*len(CARDS), protected_files=2*len(CARDS))
+
+
 def start_panel_job(b):
 	m = b.m
 	prompt(b, JOB)
@@ -263,5 +329,5 @@ def interrupted_completion(sections, entries):
 	return dict(boots=2, sensor=1, serial=1, completed=0)
 
 
-TESTS = dict(workflow=workflow, controls=controls, rejected_uploads=rejected_uploads,
+TESTS = dict(workflow=workflow, serial_names=serial_names, controls=controls, rejected_uploads=rejected_uploads,
 	interrupted_completion=interrupted_completion)

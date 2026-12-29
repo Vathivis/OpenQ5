@@ -1,11 +1,11 @@
 """Interrupt the last heater target store and the subsequent EOF stop read."""
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_MCLASS, CS_MODE_THUMB
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK
 
 from cold_job_test import progress
 from cold_start import outputs_off
-from machine import REGS, require
+from machine import require
 from sd_position import RECORD
 from simulated_board_test import DONE, HALT, IDLE, power
 from simulated_stop_test import STOP, STOPPED, off
@@ -39,7 +39,7 @@ def prepare(b, samples):
 
 def boundaries(b):
 	# Identify both boundaries in this particular compiled ELF.
-	stores, pages = [], []
+	stores, pages, reads = [], [], []
 
 	def target(cpu, access, addr, size, value, user):
 		require(size == 4 and not value)
@@ -48,9 +48,14 @@ def boundaries(b):
 	def page(cpu, pc, width, user):
 		pages.append(cpu.reg_read(UC_ARM_REG_LR) & ~1)
 
+	def stop_read(cpu, access, addr, size, value, user):
+		require(addr == STOP and size == 1)
+		reads.append(cpu.reg_read(UC_ARM_REG_PC))
+
 	prepare(b, (680, ROOM))
 	address = h.BED+12
 	b.u.hook_add(UC_HOOK_MEM_WRITE, target, None, address, address)
+	b.u.hook_add(UC_HOOK_MEM_READ, stop_read, None, STOP, STOP)
 	b.at(b.entries["q5_home_message"], page)
 	b.u.ctl_flush_tb()
 	require(b.cycle() == DONE and stores and len(pages) == 1)
@@ -58,7 +63,10 @@ def boundaries(b):
 	thumb = Cs(CS_ARCH_ARM, CS_MODE_MCLASS | CS_MODE_THUMB)
 	write = next(thumb.disasm_lite(bytes(b.u.mem_read(stores[0], 4)), stores[0]))
 	read = next(thumb.disasm_lite(bytes(b.u.mem_read(pages[0], 4)), pages[0]))
-	require(write[2].startswith("str") and read[2:] == ("ldrb", "r0, [r4]"), write, read)
+	# Check the actual stop byte. Register allocation changes when the
+	# receiver and the inlined completion path share a different frame.
+	require(write[2].startswith("str") and read[2].startswith("ldrb") and reads.count(read[0]) == 1,
+		write, read, reads)
 	return (write[0], write[0]+write[1]), (read[0], read[0]+read[1])
 
 
@@ -81,7 +89,6 @@ def interrupt(b, pc, source, after):
 	require(not m.read(h.FIRST+12) and m.read(h.BED+12) == (0 if serial or after else bits(60)))
 	require(b.closes == ([len(JOB)] if serial else []))
 	if serial:
-		require(b.u.reg_read(REGS[4]) == STOP and (not after or not b.u.reg_read(REGS[0])))
 		enqueue(b, b"M112\n")
 	else:
 		run_timers(b, 1, samples)

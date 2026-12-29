@@ -78,6 +78,32 @@ def compile_sources():
 	return archive, owners
 
 
+def compile_runtime(folder):
+	# The Cortex-M3 has no hardware floating point. Use the compiler's
+	# ordinary runtime for arithmetic, never a call into the stock file.
+	runtime = folder/"builtins.a"
+	zig("build-lib", Path(ziglang.__file__).parent/"lib/compiler_rt.zig",
+		"-target", "thumb-freestanding-eabi", "-mcpu", "cortex_m3", "-O", "ReleaseSmall",
+		"-ffunction-sections", "-fno-compiler-rt", "-femit-bin=" + str(runtime))
+	return runtime
+
+
+def read_link(out):
+	elf = ELFFile(BytesIO(out.read_bytes()))
+	undefined = [s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
+		if s.name and s["st_shndx"] == "SHN_UNDEF"]
+	if undefined:
+		raise ValueError(f"Unresolved ARM symbols: {undefined}")
+	sections = {}
+	for section in elf.iter_sections():
+		if section["sh_flags"] & 2 and section.data_size:
+			start = section["sh_addr"]
+			if not CODE <= start < start + section.data_size <= IMPORTS or section["sh_flags"] & 1:
+				raise ValueError(f"Unexpected test section {section.name} at {start:#x}")
+			sections[start] = section.data()
+	return elf, sections, symbols(elf)
+
+
 def link_test(archive, owners, *, application=False, provider=None, panel_guards=True,
 		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True,
 		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
@@ -122,12 +148,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 	declared = dict.fromkeys(name for header in headers
 		for name in re.findall(r"\b(q5_\w+)\(", header.read_text(encoding="utf-8")))
 	imports = {name: IMPORTS + i*4 for i, name in enumerate(declared) if name not in owners}
-	# The Cortex-M3 has no hardware floating point. Use the compiler's
-	# ordinary runtime for arithmetic, never a call into the stock file.
-	runtime = OUT/"builtins.a"
-	zig("build-lib", Path(ziglang.__file__).parent/"lib/compiler_rt.zig",
-		"-target", "thumb-freestanding-eabi", "-mcpu", "cortex_m3", "-O", "ReleaseSmall",
-		"-ffunction-sections", "-fno-compiler-rt", "-femit-bin=" + str(runtime))
+	runtime = compile_runtime(OUT)
 	out = OUT/"compare.elf"
 	extra = []
 	if provider is not None:
@@ -173,7 +194,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				(protect_recovery_media, "OPENQ5_PROTECT_RECOVERY_MEDIA",
 					("dispatch_m", "display_actions", "sd_main_loop", "card_job")),
 				(guard_selection, "OPENQ5_GUARD_SELECTION",
-					("dispatch_m", "display_actions", "sd_browser_event", "card_job")),
+					("command_input", "dispatch_m", "display_actions", "sd_browser_event", "card_job")),
 				(check_samples, "OPENQ5_CHECK_SAMPLES", ("settings_reader", "settings_fields",
 					"thermal_sensor", "thermal_pwm", "thermal_control", "thermal_tune")),
 				(cold_start, "OPENQ5_COLD_START", ("platform", "application", "printer_setup",
@@ -217,12 +238,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 	zig("ld.lld", "--fatal-warnings", *entry, f"-Ttext={CODE:#x}", "--gc-sections",
 		*("-u" + k for k in (*sorted(owners), *fragments)), *extra, archive, runtime, *copy,
 		*(f"--defsym={k}={v+1:#x}" for k, v in imports.items()), "-o", out)
-	elf = ELFFile(BytesIO(out.read_bytes()))
-	undefined = [s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
-		if s.name and s["st_shndx"] == "SHN_UNDEF"]
-	if undefined:
-		raise ValueError(f"Unresolved ARM symbols: {undefined}")
-	names = symbols(elf)
+	elf, sections, names = read_link(out)
 	if provider is None:
 		adapters = {"openq5_entry", "openq5_vectors", "openq5_resume", *FRAGMENTS, *CONFIG_IO}
 		if any(k.startswith("openq5_") and k not in adapters for k in names):
@@ -235,11 +251,4 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 	entries = {name: names[name] & ~1 for name in owners}
 	if copy and names.get("__aeabi_memcpy") != names["q5_copy_bytes"]:
 		raise ValueError("The ARM runtime copy must use the tested forward copy")
-	sections = {}
-	for section in elf.iter_sections():
-		if section["sh_flags"] & 2 and section.data_size:
-			start = section["sh_addr"]
-			if not CODE <= start < start + section.data_size <= IMPORTS or section["sh_flags"] & 1:
-				raise ValueError(f"Unexpected test section {section.name} at {start:#x}")
-			sections[start] = section.data()
 	return sections, entries, imports

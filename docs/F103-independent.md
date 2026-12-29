@@ -2,6 +2,12 @@
 
 **OpenQ5 starts an ARM executable from its own vectors.** It reads a generated SD card, draws Home and answers serial status requests. The three cold builds inhibit heater output and motor steps. A [serial print simulation](#run-a-job-with-simulated-outputs) and a [touchscreen simulation](#run-all-16-replacements-together) observe heater and step signals in the emulator. These builds cannot print a part or run on a Q5 board.
 
+## Changes in the guarded program
+
+- The [direction test](../reconstruction/settings_direction_test.py) accepts only 0 or 1 for the three tower directions and the extruder direction. The single-tool startup check runs before it saves any staged file changes. The test keeps a separate comparison with the original input rules.
+- The [serial file tests](../reconstruction/display_serial_aliases.py) check that a name with spaces identifies the intended file. M20 reports the FAT alias for such names. A host can also send the full name. The protected receiver keeps spaces and the drive prefix. It does not expand the text over the saved line number. The touch dialog continues to show the full name.
+- The [writer stop test](../reconstruction/stopped_writer_test.py) checks that the program turns off the outputs before it tries to close a file after Stop. If the close fails, the writer keeps its error and lock. A reset is required.
+
 ## Repeat the checks
 
 Run these commands from the repository root with Python 3.15 and the [Windows emulator setup](RECONSTRUCTION.md#what-runs-today). No command needs a vendor archive, a printer or a physical serial port.

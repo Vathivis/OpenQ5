@@ -24,6 +24,8 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 **All 16 missing service operations now have C implementations in OpenQ5.** The [combined simulator](docs/F103-independent.md#run-all-16-replacements-together) ran all 16 from reset on each of three FAT formats. It ran nine jobs through serial and touchscreen controls. The original service bodies remain unavailable. The verified stock count stays at **942 of 962**.
 
+The [component tests](docs/F103-replacements.md#build-the-operations-separately) also link each operation separately. They test four groups and a combined ARM program without application startup or supplied service replies.
+
 The [F103 readiness assessment](docs/F103-readiness.md) explains why 20 functions remain partial. It compares two 2.5 builds, identifies the missing services and sets out the tests for a standalone program.
 
 The [paired caller test](docs/F103-replacements.md#compare-the-11-q5-callers-with-the-c-services) uses the same OpenQ5 services with the original Q5 callers and their C rewrites. It checks all 27 direct calls from 11 functions. The two calls in `drain_commands` require a separate test frame.

@@ -27,6 +27,25 @@ Offsets in this table identify the original branch targets. They are not address
 | `01578` | `openq5_browse` | [Scan files and folders](../src/services/card_browser.c) on the first page, Next and Previous. [Retire hidden paths after a short redraw](../reconstruction/display_scan_service.py). [Partial pages](../reconstruction/sd_provider_short_folder.py) and [storage failures](../reconstruction/sd_provider_scan_fault.py). |
 | `016fc` | `openq5_read_settings` | [Read the SD profile](../src/services/settings_reader.c) and check it before committing staged writes. [Read failures, comments and capacity](../reconstruction/settings_fault_test.py). The [remaining 23 settings](F103-settings.md) have no confirmed assignment. |
 
+## Build the operations separately
+
+Run the [component tests](../reconstruction/service_components.py) from the repository root.
+
+```powershell
+uv run --python 3.15t reconstruction/service_components.py
+```
+
+Each of the 16 operations can link with its own dependencies. The build first links each operation by itself. It then links the four groups below and a combined program. All 21 ARM links must resolve every symbol without an application entry point, vector table, command dispatcher or service reply adapter. The test linker removes unused functions. The record and combined groups also keep the SDIO interrupt.
+
+The tests call each group directly. They repeat the same checks on the combined program. These calls use the actual C functions and simulated devices. The executable has no startup code. A separate reset test covers startup.
+
+| Group | Checks on each link |
+| --- | --- |
+| [Card and configuration](../reconstruction/component_card_test.py) | Mount, release, staged settings and removal on FAT12, FAT16 and FAT32. Bad boot sectors, invalid lines, failed reads and failed deletes. |
+| [Recording](../reconstruction/sd_group_test.py) | 399 requests and six closes on Stop. The simulated SD controller delivered 842 interrupts and 12 transfer errors. The test also covers full media. |
+| [Browser and selection](../reconstruction/display_direct_services.py) | List, scan, select and start by name. Check 60 requests, including missing files and 12 transfer errors. |
+| [Job control](../reconstruction/job_operations_test.py) | Nine reader operations, 14 rejected requests and eight abort cases. |
+
 ## Checks across operations
 
 The [independent print panel](F103-independent.md#run-all-16-replacements-together) starts from reset without a vendor file. Each run reaches all 16 C operations. It records the actual function entries and checks the results. The program uses the abort operation during ordinary shutdown. A separate [fatal check](../reconstruction/thermal_provider_fatal.py) exercises the error path.
@@ -37,7 +56,7 @@ The comparison build keeps an idle reader at the end of the file. The [guarded s
 
 The [coverage check](../reconstruction/service_coverage.py) requires all 16 named operations in the ARM link. It checks every request site in the combined tests, with separate totals for the two drain sites. A request can fail. The tests for each operation check the resulting state and outputs.
 
-The [service table](F103-services.csv) counts the base service tests. The generated inputs produced 8,757 calls from reset. The published Q5 settings text added 16 calls. The resulting 8,773 calls include 7,927 direct requests and 846 visits to the replacement constructor. The separate drain test added 201 requests. Protected variants, direct operation tests and the paired comparisons below have separate counts.
+The [service table](F103-services.csv) counts the base service tests. The generated inputs produced 8,773 calls from reset. The published Q5 settings text added 16 calls. The resulting 8,789 calls include 7,939 direct requests and 850 visits to the replacement constructor. The separate drain test added 201 requests. Protected variants, direct operation tests and the paired comparisons below have separate counts.
 
 ## Compare the 11 Q5 callers with the C services
 

@@ -70,14 +70,62 @@ static int text_command(uint16_t code) {
 	}
 }
 
+#ifdef OPENQ5_GUARD_SELECTION
+static int file_name_command(int32_t code) {
+	return code == 23 || code == 28 || code == 30 || code == 32;
+}
+
+// The primary port and job files use ':' between commands. In a file
+// argument the first colon after a drive digit belongs to the path.
+static int drive_prefix(const char *line, const char *colon) {
+	const char *p = spaces(line);
+	if (*p == 'N' || *p == 'n') {
+		++p;
+		while (*p >= '0' && *p <= '9')
+			++p;
+		p = spaces(p);
+	}
+	if (*p != 'M' && *p != 'm')
+		return 0;
+	int32_t code = integer(++p);
+	if (code != 20 && !file_name_command(code))
+		return 0;
+	while (*p >= '0' && *p <= '9')
+		++p;
+	p = spaces(p);
+	return *p >= '0' && *p <= '9' && p + 1 == colon;
+}
+#endif
+
+static int separator(char *line, unsigned index) {
+	if (line[index] != ':')
+		return 0;
+#ifdef OPENQ5_GUARD_SELECTION
+	return !drive_prefix(line, line + index);
+#else
+	return 1;
+#endif
+}
+
 static char *capture_text(Q5Command *cmd, char *p) {
 	while (*p >= '0' && *p <= '9')
 		++p;
 	while (*p == ' ')
 		++p;
 	cmd->text = p;
-	while (*p && *p != '*' && (*p != ' ' || cmd->m == 20 || cmd->m == 117))
+	int keep_spaces = cmd->m == 20 || cmd->m == 117;
+#ifdef OPENQ5_GUARD_SELECTION
+	// A shorter file with the same first word may exist. Never open,
+	// overwrite or remove that file in place of the requested name.
+	keep_spaces |= file_name_command(cmd->m);
+#endif
+	while (*p && *p != '*' && (*p != ' ' || keep_spaces))
 		++p;
+#ifdef OPENQ5_GUARD_SELECTION
+	if (file_name_command(cmd->m))
+		while (p > cmd->text && p[-1] == ' ')
+			--p;
+#endif
 	*p = 0;
 	TEXT_IN_USE = 1;
 	cmd->fields |= HAS_TEXT;
@@ -305,7 +353,7 @@ static int serial_character(uint8_t byte, int primary) {
 		INPUT->length = 0;
 		return 0;
 	}
-	if (!byte || byte == '\n' || byte == '\r' || (primary && !INPUT->comment && byte == ':')) {
+	if (!byte || byte == '\n' || byte == '\r' || (primary && !INPUT->comment && separator(INPUT->line, index))) {
 		INPUT->line[index] = 0;
 		INPUT->comment = 0;
 		if (!index) {
@@ -464,7 +512,7 @@ static void file_input(Q5PrintState *job) {
 		unsigned length = INPUT->length + 1;
 		INPUT->line[length-1] = byte;
 		INPUT->length = length;
-		if (byte == '\n' || byte == '\r' || (!INPUT->comment && byte == ':')) {
+		if (byte == '\n' || byte == '\r' || (!INPUT->comment && separator(INPUT->line, length - 1))) {
 			INPUT->line[length-1] = 0;
 		} else if (job->position == job->size || length >= sizeof(INPUT->line)-1) {
 			INPUT->line[length - (byte == ':')] = 0;

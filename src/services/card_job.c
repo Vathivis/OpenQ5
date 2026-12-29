@@ -42,6 +42,15 @@ static int close_job(Q5PrintState *job) {
 	job->active = 0;
 	STATUS = 0;
 	q5_print_time_stop();
+#ifdef OPENQ5_STOP_GUARD
+	if (job->recording == 1 && openq5_stopped()) {
+		// An earlier M29 can leave a dirty directory sector. Use the
+		// writer's sync path. A past error has its own report. Only
+		// a still-open writer means the stop could not close the file.
+		(void)openq5_end_record(job);
+		return !job->recording;
+	}
+#endif
 	return !job->file.volume || !q5_file_close(&job->file);
 }
 
@@ -389,6 +398,12 @@ int openq5_list_files(const char *folder) {
 	unsigned error;
 	while (!(error = q5_directory_read(&dir, &info)) && info.name[0]) {
 		uint8_t *name = label[0] ? label : info.name;
+#ifdef OPENQ5_GUARD_SELECTION
+		// A host can split a name at a space. Offer the actual FAT
+		// alias, including the suffix for each colliding name.
+		if (q5_string_find(name, (const uint8_t *)" "))
+			name = info.name;
+#endif
 		if (BUFFERED) {
 			// Leave room for LF. A short alias identifies the same FAT entry.
 			if (q5_string_length((const char *)name) >= Q5_TRANSFER_PAYLOAD)

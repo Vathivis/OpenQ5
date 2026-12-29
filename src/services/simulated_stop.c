@@ -123,7 +123,9 @@ void openq5_finish_stop(void) {
 	Q5_DEBUG |= 8;
 	if (!openq5_abort_print(Q5_PRINT_STATE))
 		q5_error_line("Stop could not close file");
-	Q5_PRINT_STATE->recording = 0;
+	// Keep a failed writer and its lock together until reset.
+	if (Q5_PRINT_STATE->recording == OPENQ5_DISCARD_UPLOAD)
+		Q5_PRINT_STATE->recording = 0;
 	if (OPENQ5_STOP->sensor_fault)
 		q5_error_line(OPENQ5_STOP->sensor_fault == 2 ?
 			"PID Autotune sensor out of range" : "Heater sensor out of range");

@@ -129,6 +129,11 @@ static OpenQ5SettingsStatus check_startup(unsigned options) {
 		return OPENQ5_SETTINGS_PROFILE;
 	if (Q5_U8(Q5_CONFIG + 5) != 1 || Q5_U8(Q5_CONFIG + 7) != 1)
 		return OPENQ5_SETTINGS_SENSOR;
+	// X, Y, Z and tool 0 set the direction pin only for 1. Other
+	// nonzero values can drive the pin low in both directions.
+	for (unsigned i = 0; i < 4; ++i)
+		if (Q5_U8(Q5_CONFIG + 0x76 + i) > 1)
+			return OPENQ5_SETTINGS_PROFILE;
 #endif
 #ifdef OPENQ5_CHECK_SAMPLES
 	if (!openq5_prepare_sample_limits())

@@ -21,6 +21,7 @@ import display_failed_selection
 import display_file_list
 import display_scan_service
 import display_select_service
+import display_serial_aliases
 import display_busy_selection_provider
 import display_dialog_provider
 import display_hardware_mode
@@ -78,8 +79,10 @@ import sd_provider_stop_chain
 import sd_release_priority
 import sd_folder_selection
 import sensor_override_test
+import settings_direction_test
 import settings_fault_test
 import stop_upload_test
+import stopped_writer_test
 import simulated_board_test
 import simulated_eof_test
 import simulated_panel_test
@@ -200,6 +203,7 @@ def settings(sections, entries, directory):
 # Each test has its own reset state and emulated media. All workers read
 # the same already linked images. No worker compiles or updates a reference.
 CASES = {
+	"directions": settings_direction_test.normal,
 	"stop_chain": sd_provider_stop_chain.verify,
 	"ordinary_delete": sd_provider_ordinary_delete.verify,
 	"card_media": card_media_test.verify,
@@ -309,11 +313,12 @@ PROTECTED = {
 	"temperature": partial(panel_temperature_test.verify, corrected=True),
 }
 SUITES = {
-	"board_simulation": {**simulated_board_test.TESTS, "completion_boundary": simulated_eof_test.verify},
-	"print_panel": simulated_panel_test.TESTS,
+	"board_simulation": {**simulated_board_test.TESTS, "completion_boundary": simulated_eof_test.verify,
+		"directions": settings_direction_test.verify, "stopped_writer": stopped_writer_test.verify},
+	"print_panel": {**simulated_panel_test.TESTS, "stopped_writer": stopped_writer_test.verify},
 	"services": CASES, "baseline": BASELINE, "confirm": CONFIRM, "checked": CHECKED, "guarded": GUARDED,
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
-	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
+	"protected": PROTECTED, "cold": {"boot": cold_start.verify, "directions": settings_direction_test.verify},
 	"inspection": {"file": cold_job_test.verify},
 	"panel": {
 		"routes": inspection_panel_test.routes,
@@ -333,6 +338,7 @@ SUITES = {
 	},
 	"selection": {
 		"select_service": display_select_service.verify,
+		"serial_aliases": display_serial_aliases.verify,
 		"failed_selection": display_failed_selection.verify,
 		"scan_service": display_scan_service.verify,
 		"confirmation": sd_confirmation_test.exercise,

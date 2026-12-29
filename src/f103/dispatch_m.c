@@ -200,8 +200,14 @@ static void card_command(Q5Command *command) {
 		if (!q5_string_find((const uint8_t *)command->text, (const uint8_t *)"1:"))
 			q5_string_copy(CARD_NAME, "1:/");
 		q5_string_append(CARD_NAME, command->text);
+#ifdef OPENQ5_GUARD_SELECTION
+		// Expanding the argument in the receiver's 96-byte buffer can
+		// overwrite the accepted line number. Keep the original text.
+		path = CARD_NAME;
+#else
 		q5_string_copy((char *)command->text, CARD_NAME);
 		path = command->text;
+#endif
 		break;
 	case 24:
 		if (CARD_STATE == 2)
