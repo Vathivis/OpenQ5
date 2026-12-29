@@ -7,6 +7,9 @@
 #include "numbers.h"
 #include "single.h"
 #include "travel.h"
+#ifdef OPENQ5_PANEL_TEMPERATURES
+#include "panel_temperature.h"
+#endif
 
 enum {
 	REFRESH = Q5_MENU_ID - 1, HOME_READY = Q5_MENU_ID + 1,
@@ -61,10 +64,14 @@ static void remember_tool(int index, int select) {
 	}
 	uintptr_t reading = Q5_U32(ACTIVE_TOOL) + 56;
 	float value = Q5_F32(reading);
+#ifdef OPENQ5_PANEL_TEMPERATURES
+	Q5_F32(Q5_UI + 0x34 + 4 * index) = q5_int_to_float(openq5_panel_degrees(value));
+#else
 	float fraction = q5_float_subtract(value, q5_int_to_float(q5_float_to_int(value)));
 	if (fraction >= 0.5f)
 		Q5_F32(reading) = q5_float_add(1, value);
 	Q5_U32(Q5_UI + 0x34 + 4 * index) = Q5_U32(reading);
+#endif
 }
 
 static void home_page(void) {

@@ -39,6 +39,7 @@ RESET_COUNTS = ContextVar("reset_counts", default=None)
 
 class Board:
 	executable = "compare.elf"
+	vector_base = FLASH
 	devices = (*PANEL, "spi_read", "nv_read", "nv_write")
 	limits = dict(count=6500000)
 
@@ -209,16 +210,22 @@ class Board:
 		inputs(self.m, Random(0x72bbc), 0, 1, 1)
 		self.u.reg_write(arm.UC_ARM_REG_SP, self.vectors[0])
 		self.run_to_poll(self.vectors[1])
-		require(self.m.read(VTOR) == FLASH)
+		require(self.m.read(VTOR) == self.vector_base)
 		require(self.m.cpu.mem_read(MIRROR, 2048) == self.eeprom)
 		require(command_list([e for e in self.m.events if e[0] == "write"]) == self.card.commands)
 		require(b"start\r\n" in self.uart[0])
 		self.clock = Clock(self.m)
-		self.m.write(pwm.SAMPLES, pack("<4H", ROOM, 13, ROOM, 27))
+		self.adc_samples()
 		require(self.interrupts == {"systick_irq": 500})
 		require(self.m.read(0x2000a622, 1) == self.delta, "Motor geometry")
 		if not self.original and (log := RESET_COUNTS.get()) is not None:
 			log["runs"].append((self.visits, self.interrupts))
+
+	def adc_samples(self):
+		self.m.write(pwm.SAMPLES, pack("<4H", ROOM, 13, ROOM, 27))
+
+	def interrupt_address(self, name):
+		return self.entries["q5_"+name] | 1
 
 	def interrupt(self, name):
 		# Schedule at the foreground stop, using a distinct frame below it.
@@ -228,7 +235,7 @@ class Board:
 		foreground = u.context_save()
 		u.reg_write(arm.UC_ARM_REG_SP, stack-32)
 		u.reg_write(arm.UC_ARM_REG_LR, EXIT | 1)
-		u.emu_start(self.entries["q5_"+name] | 1, EXIT, count=200000)
+		u.emu_start(self.interrupt_address(name), EXIT, count=200000)
 		require(u.reg_read(arm.UC_ARM_REG_PC) == EXIT and u.reg_read(arm.UC_ARM_REG_SP) == stack-32)
 		u.context_restore(foreground)
 		self.interrupts[name] += 1

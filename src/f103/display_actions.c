@@ -73,7 +73,9 @@ static void cancel(void) {
 	type = Q5_U8(Q5_DIALOG);
 	restore_target(type);
 	if (type == 2) {
+#ifndef OPENQ5_PROTECT_RECOVERY_MEDIA
 		q5_fat_unlink((const char *)0x20001ce0);
+#endif
 		Q5_U8(Q5_UI + 0x1d8) = 0;
 		uint8_t marker = 0xa9;
 		q5_nv_write(0x44c, &marker, 1);
@@ -132,6 +134,12 @@ static int confirm_file(unsigned type) {
 		display_start_ready(request.result);
 		if (!openq5_resume(OPENQ5_DIALOG_START, Q5_PRINT_STATE))
 			return type;
+#ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
+		if (!Q5_PRINT_STATE->active) {
+			q5_menu_clear();
+			q5_menu_01();
+		}
+#endif
 #ifdef OPENQ5_PANEL_GUARDS
 	} else {
 		// Selection failed after the confirmation started the timer.
@@ -148,6 +156,14 @@ int q5_dialog_event(Q5Message *message) {
 		return 0;
 	if (message->source != Q5_HANDLE(Q5_CONFIRM)) {
 		if (message->source == Q5_HANDLE(Q5_CANCEL)) {
+#ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
+			// Keep the window and marker available for a remount and
+			// retry when the record could not be removed from the card.
+			if (Q5_U8(Q5_DIALOG) == 2 && !openq5_remove_recovery()) {
+				q5_error_line("SD recovery cleanup failed");
+				return 0;
+			}
+#endif
 			close_dialog();
 			cancel();
 		}

@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+extern const uintptr_t openq5_vectors[76];
+
 void q5_clock_startup(void);
 int q5_runtime_required(void);
 _Noreturn void q5_application_start(const uint8_t *initial_data);

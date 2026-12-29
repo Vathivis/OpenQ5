@@ -21,6 +21,11 @@ enum { HOTEND_PORT = 0x40011000, BED_PORT = 0x40010800, FAN_PORT = 0x40010c00 };
 
 static void begin_pulse(int channel, uintptr_t port, unsigned mask) {
 	uint8_t duty = Q5_U8(Q5_DUTY + channel);
+#ifdef OPENQ5_COLD_START
+	// Continue the ADC and fan cycles. Never latch a heater pulse.
+	if (port == HOTEND_PORT || port == BED_PORT)
+		duty = 0;
+#endif
 	LATCHED(channel) = duty;
 	if (duty)
 		Q5_U32(port + 0x10) = mask;

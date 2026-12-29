@@ -7,6 +7,9 @@
 #include "lcd_bus.h"
 #include "registers.h"
 #include "sd_name_io.h"
+#ifdef OPENQ5_COLD_START
+#include "../independent/home_panel.h"
+#endif
 
 enum {
 	NAME_TABLE = 0x3000, LENGTH_TABLE = 0x7000, ENTRIES = 0x8000,
@@ -23,6 +26,9 @@ int q5_compare_asset_name(const uint8_t *a, const uint8_t *b) {
 }
 
 void q5_load_image(const uint8_t *name, void *dest) {
+#ifdef OPENQ5_COLD_START
+	name = openq5_image_name((uintptr_t)name);
+#endif
 	uint8_t entries;
 	q5_spi_read(&entries, ENTRIES, 1);
 	if (entries == 0xff)

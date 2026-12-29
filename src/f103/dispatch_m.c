@@ -6,6 +6,9 @@
 #ifdef OPENQ5_HOLD_RECOVERY
 #include "display_dialog.h"
 #endif
+#ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
+#include "card_job.h"
+#endif
 #include "display_job.h"
 #include "display_menu.h"
 #include "display_navigation.h"
@@ -78,10 +81,21 @@ static void card_command(Q5Command *command) {
 	// M23 replaces the saved name and M24 resets the clock before the
 	// request. M25 can switch the page. A new job can overwrite the
 	// recovery record while its old path is still in EEPROM.
-	if (Q5_U8(Q5_MENU_ID) == 21 && Q5_U8(Q5_DIALOG) == 2 &&
-			(number == 24 || number == 25 || (text && (number == 23 || number == 32)))) {
-		q5_error_line("SD request failed");
-		return;
+	if (Q5_U8(Q5_MENU_ID) == 21 && Q5_U8(Q5_DIALOG) == 2) {
+		int refuse = number == 24 || number == 25 || (text && (number == 23 || number == 32));
+#ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
+		// A second file name can also refer to the saved file. Do not
+		// open any writer or delete a file until the operator decides.
+		if (text && (number == 28 || number == 30)) {
+			if (number == 28)
+				openq5_decline_upload(Q5_PRINT_STATE);
+			refuse = 1;
+		}
+#endif
+		if (refuse) {
+			q5_error_line("SD request failed");
+			return;
+		}
 	}
 #endif
 	switch (number) {
@@ -135,6 +149,14 @@ static __attribute__((used)) void selected_file(void) {
 static __attribute__((used)) void print_transition(int start) {
 	if (!Q5_PRINT_STATE->mounted)
 		return;
+#ifdef OPENQ5_INSPECT_JOB
+	// Keep Home visible until the print and pause resources exist.
+	if (start)
+		q5_print_time_start();
+	else
+		q5_print_time_stop();
+	return;
+#endif
 	q5_menu_clear();
 	if (start) {
 		q5_print_time_start();

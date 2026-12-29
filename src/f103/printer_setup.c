@@ -114,6 +114,10 @@ static void correction_limits(void) {
 }
 
 static void startup_home(void) {
+#ifdef OPENQ5_COLD_START
+	// No movement during a cold start, even with a retained homing request.
+	return;
+#else
 	unsigned restore = (Q5_MOTION_FLAGS >> 5) & 1;
 	q5_set_autolevel(0);
 	BOOT_FLAGS |= 1;
@@ -126,6 +130,7 @@ static void startup_home(void) {
 	q5_update_current_position(1);
 	q5_report_position("homeAxis ");
 	q5_set_autolevel(restore);
+#endif
 }
 
 static void printer_setup_continue(void);

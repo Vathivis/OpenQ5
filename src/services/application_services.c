@@ -39,6 +39,9 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 #ifdef OPENQ5_CHECK_SENSORS
 		options |= OPENQ5_SENSOR_CHECK;
 #endif
+#ifdef OPENQ5_REJECT_DIAGNOSTICS
+		options |= OPENQ5_NO_AUTO_TEST;
+#endif
 		OpenQ5SettingsStatus status = openq5_read_settings(options);
 		if (status != OPENQ5_SETTINGS_OK)
 			openq5_settings_fault(status);

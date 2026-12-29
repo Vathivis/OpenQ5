@@ -14,6 +14,10 @@
 #include "interrupts.h"
 #include "limits.h"
 #include "numbers.h"
+#include "platform.h"
+#ifdef OPENQ5_COLD_START
+#include "../independent/home_panel.h"
+#endif
 #include "numeric_arithmetic.h"
 #include "numeric_convert.h"
 #include "report.h"
@@ -65,7 +69,11 @@ static void board_setup(void) {
 	q5_gpio_set(0x40011800, 0x20);
 	q5_gpio_set(0x40011800, 0x40);
 	q5_widget_ids_init();
+#ifdef OPENQ5_COLD_START
+	q5_vector_base((uintptr_t)openq5_vectors, 0);
+#else
 	q5_vector_base(0x08000000, 0x7000);
+#endif
 	q5_ahb_clock(0x100, 1);
 	q5_ahb_clock(0x40, 1);
 	q5_spi_init();
@@ -142,6 +150,9 @@ int q5_main(void) {
 		(int16_t)Q5_U16(Q5_UI + 0x90), (int16_t)Q5_U16(Q5_UI + 0x8e));
 	q5_load_resume_file();
 	q5_language_labels();
+#ifdef OPENQ5_COLD_START
+	openq5_home_labels();
+#endif
 	uint8_t marker = Q5_U8(Q5_MIRROR + 0x44c);
 	if (marker == 0xa8 || marker == 0xa7) {
 		q5_gpio_set(0x40011000, 0x20);

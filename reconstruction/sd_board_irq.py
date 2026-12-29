@@ -106,7 +106,7 @@ class InterruptBoard(MountedBoard):
 		self.suspended = u.context_save()
 		u.reg_write(arm.UC_ARM_REG_SP, self.sp-32)
 		u.reg_write(arm.UC_ARM_REG_LR, pc | 1)
-		u.reg_write(arm.UC_ARM_REG_PC, self.entries["q5_sdio_irq"] | 1)
+		u.reg_write(arm.UC_ARM_REG_PC, self.interrupt_address("sdio_irq"))
 
 	def check(self):
 		require(not self.pending and not self.suspended and self.served)

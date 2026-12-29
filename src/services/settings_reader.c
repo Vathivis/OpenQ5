@@ -89,17 +89,32 @@ static int missing_table(unsigned type) {
 	return (type >= 5 && type <= 7) || (type >= 50 && type <= 52);
 }
 
-static OpenQ5SettingsStatus check_sensors(unsigned options) {
-	if (!(options & OPENQ5_SENSOR_CHECK))
-		return OPENQ5_SETTINGS_OK;
+static OpenQ5SettingsStatus check_startup(unsigned options) {
 	// Match the channels initialized by q5_init_heater_channels. The
 	// display override in q5_main can enable the bed after this point.
 	unsigned tools = Q5_U8(Q5_CONFIG + 0x74);
-	int bed = Q5_U8(Q5_CONFIG + 0x75) == 1 || Q5_U8(Q5_UI + 0x1ec) == 1;
-	if (((tools == 1 || tools == 2) && missing_table(Q5_U8(Q5_CONFIG + 5))) ||
+	int diagnostics = Q5_U8(Q5_UI + 0x1ec) == 1;
+	int bed = Q5_U8(Q5_CONFIG + 0x75) == 1 || diagnostics;
+	if ((options & OPENQ5_SENSOR_CHECK) && (
+			((tools == 1 || tools == 2) && missing_table(Q5_U8(Q5_CONFIG + 5))) ||
 			(tools == 2 && missing_table(Q5_U8(Q5_CONFIG + 6))) ||
-			(bed && missing_table(Q5_U8(Q5_CONFIG + 7))))
+			(bed && missing_table(Q5_U8(Q5_CONFIG + 7)))))
 		return OPENQ5_SETTINGS_SENSOR;
+	// Page 30 starts motion and heat without a touch. It can replace
+	// the recovery prompt before the main loop polls for the first time.
+	if ((options & OPENQ5_NO_AUTO_TEST) && diagnostics)
+		return OPENQ5_SETTINGS_DIAGNOSTIC;
+#ifdef OPENQ5_COLD_START
+	// Limit the independent test to the measured Q5 channel layout. Do
+	// not enter the recovery UI or commit a partial configuration.
+	if (Q5_U8(Q5_CONFIG + 4) != 3 || tools != 1 || !bed)
+		return OPENQ5_SETTINGS_PROFILE;
+	if (Q5_U8(Q5_CONFIG + 5) != 1 || Q5_U8(Q5_CONFIG + 7) != 1)
+		return OPENQ5_SETTINGS_SENSOR;
+	uint8_t marker = Q5_U8(Q5_MIRROR + 0x44c);
+	if (marker == 0xa7 || marker == 0xa8)
+		return OPENQ5_SETTINGS_PENDING_JOB;
+#endif
 	return OPENQ5_SETTINGS_OK;
 }
 
@@ -110,8 +125,12 @@ OpenQ5SettingsStatus openq5_read_settings(unsigned options) {
 	if (Q5_FAT_VOLUMES[1] != volume && q5_volume_register(1, volume))
 		return OPENQ5_SETTINGS_REGISTER;
 	unsigned status = q5_file_open(&input.file, "1:/robin_nano_config.txt", Q5_FILE_READ);
+#ifdef OPENQ5_COLD_START
+	if (status == 4)
+		return OPENQ5_SETTINGS_PROFILE;
+#endif
 	if (status)
-		return status == 4 ? check_sensors(options) : OPENQ5_SETTINGS_OPEN;
+		return status == 4 ? check_startup(options) : OPENQ5_SETTINGS_OPEN;
 	Pending changes;
 	changes.used = 0;
 	OpenQ5SettingsStatus result = read_lines(&input, options, &changes);
@@ -119,7 +138,7 @@ OpenQ5SettingsStatus openq5_read_settings(unsigned options) {
 	if (q5_file_close(&input.file) && result == OPENQ5_SETTINGS_OK)
 		return OPENQ5_SETTINGS_CLOSE;
 	if (result == OPENQ5_SETTINGS_OK)
-		result = check_sensors(options);
+		result = check_startup(options);
 	if (result == OPENQ5_SETTINGS_OK)
 		commit(&changes);
 	return result;

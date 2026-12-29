@@ -13,6 +13,9 @@
 #include "services.h"
 #include "thermal_targets.h"
 #include "thermal_targets_io.h"
+#ifdef OPENQ5_PANEL_TEMPERATURES
+#include "panel_temperature.h"
+#endif
 
 enum {
 	TOOL_COUNT = MACHINE + 0x74, HAS_BED = MACHINE + 0x75,
@@ -132,10 +135,14 @@ static void select_tool(int tool) {
 	if (tool < 2) {
 		uintptr_t reading = Q5_U32(TOOL) + 56;
 		float current = Q5_F32(reading);
+#ifdef OPENQ5_PANEL_TEMPERATURES
+		Q5_F32(Q5_UI + 0x34 + 4 * tool) = q5_int_to_float(openq5_panel_degrees(current));
+#else
 		float fraction = q5_float_subtract(current, q5_int_to_float(q5_float_to_int(current)));
 		if (fraction >= 0.5f)
 			Q5_F32(reading) = q5_float_add(current, 1);
 		Q5_U32(Q5_UI + 0x34 + 4 * tool) = Q5_U32(reading);
+#endif
 	}
 }
 

@@ -92,8 +92,12 @@ static int acknowledge_update(uintptr_t base) {
 }
 
 void q5_tim2_irq(void) {
+#ifdef OPENQ5_COLD_START
+	acknowledge_update(0x40000000);
+#else
 	if (acknowledge_update(0x40000000))
 		q5_stepper_timer();
+#endif
 }
 
 void q5_tim3_irq(void) {

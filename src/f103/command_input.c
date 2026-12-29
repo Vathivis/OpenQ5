@@ -19,6 +19,9 @@
 #include "sd_remove.h"
 #include "sd_stream.h"
 #include "state.h"
+#ifdef OPENQ5_INSPECT_JOB
+#include "card_job.h"
+#endif
 
 #define TEXT_IN_USE Q5_COMMAND_QUEUE->text_in_use
 #define FORMAT_ERRORS Q5_COMMAND_QUEUE->errors
@@ -246,6 +249,16 @@ static void serial_line(void) {
 		resend();
 		return;
 	}
+#ifdef OPENQ5_INSPECT_JOB
+	// A parsed stop must take effect even if the host and printer
+	// disagree about the next line number. No SD line may follow it.
+	if ((cmd->fields & HAS_M) && (cmd->m == 112 || cmd->m == 81)) {
+		openq5_finish_inspection(1);
+		if ((cmd->fields & 1) && !accept_number())
+			return;
+		q5_label_uint_line("ok ", INPUT->line_number);
+	} else
+#endif
 	if ((cmd->fields & HAS_M) && cmd->m == 110) {
 		INPUT->last_line = INPUT->line_number;
 		q5_output("ok");
@@ -254,6 +267,14 @@ static void serial_line(void) {
 			q5_m112_notify();
 		if ((cmd->fields & 1) && !accept_number())
 			return;
+#ifdef OPENQ5_INSPECT_JOB
+		if (INPUT->fatal && !((cmd->fields & HAS_M) &&
+				(cmd->m == 105 || cmd->m == 114 || cmd->m == 115))) {
+			q5_error_line("Inspection stopped. Reset required");
+		} else {
+			publish();
+		}
+#else
 		if (INPUT->fatal && !((cmd->fields & HAS_M) && cmd->m == 999)) {
 			q5_print_text("fatal:");
 			q5_print_text(INPUT->fatal);
@@ -261,6 +282,7 @@ static void serial_line(void) {
 		} else {
 			publish();
 		}
+#endif
 		q5_label_uint_line("ok ", INPUT->line_number);
 	}
 	INPUT->resends = -1;
@@ -322,6 +344,11 @@ static int serial_input(uint32_t now) {
 }
 
 static void finish_file(Q5PrintState *job) {
+#ifdef OPENQ5_INSPECT_JOB
+	INPUT->length = INPUT->comment = 0;
+	openq5_finish_inspection(0);
+	return;
+#endif
 	job->active = 0;
 	q5_output("Done printing file");
 	INPUT->length = INPUT->comment = 0;
@@ -346,6 +373,13 @@ static int read_file_byte(Q5PrintState *job, uint8_t *byte) {
 	q5_file_read(&job->file, &data, 1, &count);
 	// A byte of 0xff leaves the sentinel unchanged, just like a short read.
 	if (data == UINT32_MAX) {
+#ifdef OPENQ5_INSPECT_JOB
+		// Stop on a short read or sentinel. Do not retry by name on
+		// replacement media with the position from a different file.
+		INPUT->length = INPUT->comment = 0;
+		openq5_finish_inspection(1);
+		return 0;
+#endif
 		while (job->active) {
 			q5_file_close(&job->file);
 			q5_sd_init();

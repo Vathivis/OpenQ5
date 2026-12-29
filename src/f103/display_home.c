@@ -10,6 +10,9 @@
 #include "runtime.h"
 #include "single.h"
 #include "thermal_channels.h"
+#ifdef OPENQ5_PANEL_TEMPERATURES
+#include "panel_temperature.h"
+#endif
 
 enum {
 	HOME = 0x2000c9c8, LABEL = 0x2000ab24, SENSORS = 0x20001724, ACTIVE = 0x20001748,
@@ -17,6 +20,11 @@ enum {
 	FRAME = 0x2000ce82, IMAGE_DATA = 0x200028b8, SMALL = 0x20002818, LARGE = 0x20002804
 };
 #define TOKEN(offset) ((const uint8_t *)Q5_RESOURCE(offset))
+#ifdef OPENQ5_COLD_START
+#define TEMPERATURE_FORMAT ((const uint8_t *)"%d/%d")
+#else
+#define TEMPERATURE_FORMAT TOKEN(0x25884)
+#endif
 
 static void blank(uint8_t *text, int x, int y) {
 	q5_fill_bytes(text, 30, ' ');
@@ -26,10 +34,16 @@ static void blank(uint8_t *text, int x, int y) {
 static void tool_label(uint8_t *text, uintptr_t reading, int x, int y) {
 	blank(text, x, y);
 	float current = Q5_F32(reading);
+#ifdef OPENQ5_PANEL_TEMPERATURES
+	int shown = openq5_panel_degrees(current);
+	int target = q5_float_to_int(Q5_F32(reading + 4));
+#else
 	if (q5_float_subtract(current, q5_int_to_float(q5_float_to_int(current))) >= 0.5f)
 		Q5_F32(reading) = q5_float_add(1.0f, current);
 	int target = q5_float_to_int(Q5_F32(reading + 4));
-	q5_format(text, TOKEN(0x25884), q5_float_to_int(Q5_F32(reading)), target);
+	int shown = q5_float_to_int(Q5_F32(reading));
+#endif
+	q5_format(text, TEMPERATURE_FORMAT, shown, target);
 	q5_draw_text_at(text, x, y);
 }
 
@@ -59,7 +73,7 @@ void q5_home_bed_label(void) {
 	blank(text, 132, 55);
 	float current = q5_bed_temperature();
 	int target = q5_float_to_int(Q5_F32(0x200016d8));
-	q5_format(text, TOKEN(0x25884), q5_float_to_int(current), target);
+	q5_format(text, TEMPERATURE_FORMAT, q5_float_to_int(current), target);
 	q5_draw_text_at(text, 132, 55);
 }
 
@@ -68,7 +82,12 @@ static void fan_label(unsigned format) {
 	unsigned fan = Q5_U8(FAN);
 	int x = fan < 10 ? 227 : fan < 100 ? 232 : 236;
 	blank(text, x, 55);
+#ifdef OPENQ5_COLD_START
+	(void)format;
+	q5_format(text, (const uint8_t *)"%u", Q5_U8(FAN));
+#else
 	q5_format(text, TOKEN(format), Q5_U8(FAN));
+#endif
 	q5_draw_text_at(text, x, 55);
 }
 
@@ -150,6 +169,10 @@ void q5_menu_01_event(Q5Message *message) {
 	}
 	if (message->data != 2)
 		return;
+#ifdef OPENQ5_COLD_START
+	// The cold link currently provides only the Home resources.
+	return;
+#endif
 	int h = message->source;
 	void (*next)(void);
 	if (h == grid_handle(HOME, 1))

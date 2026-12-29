@@ -9,8 +9,11 @@ Use the [build commands](RECONSTRUCTION.md#what-runs-today) from the project roo
 | `compare.elf` | Reconstructed application. A missing call needs an explicit response from the test. Use this link for comparisons against the mapped 2.5 code. |
 | `application_services.elf` | The [OpenQ5 services](../src/services/application_services.c) supply the missing calls. Tests include automatic recovery, delayed file errors and the original panel code. |
 | `guarded/application_services.elf` | The same services with early sensor validation, confirmed recovery, file checks, refusal of competing job requests and the isolated identifier display. |
+| `protected/application_services.elf` | Add saved-name checks, protect the recovery file, reject automatic hardware tests and keep display rounding local. This build still uses generated panel resources. |
+| `cold/application_services.elf` | [Independent startup](F103-independent.md) with local vectors and Home resources. Only status commands are available. |
+| `inspection/application_services.elf` | [Independent file inspection](F103-independent.md#read-a-job-without-printing) with motion and heat inhibited. |
 
-The build command creates all three files. The [test harness](../reconstruction/application_service_test.py) also builds three controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+The build command creates all six files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
 
 Each link contains 962 named application entries. The service and adapter functions do not contribute to that count. The [28-site report](F103-services.csv) counts OpenQ5 visits in the regular service build. It separates the two drain sites that require a test call frame. It excludes the other service variants.
 
@@ -35,6 +38,16 @@ The [mapped prompt test](../reconstruction/display_confirmed_scan_board.py) supp
 3. Without a hold, [starting a second job](../reconstruction/display_serial_recovery_overlap.py) during the prompt can leave the first job's name in EEPROM and the second job's settings on the card. With `hold_recovery=True`, the dispatcher refuses named `M23` and `M32` requests and refuses `M24` and `M25` while the decision is pending. The [two-job test](../reconstruction/display_serial_recovery_held.py) checks an initial prompt and another prompt after reset. Card removal and remount remain available.
 
 These tests use generated files and simulated inputs. A successful search does not establish that the saved record belongs to this copy of the job or that a physical restart would be safe.
+
+## Protected service tests
+
+The [earlier recovery test](../reconstruction/recovery_media_test.py) demonstrated a saved position applied to a replacement file. The protected link refuses both `M30` and `M28` while waiting for the recovery decision. It consumes refused upload lines through `M29`. If Cancel cannot remove the recovery record, the [retry test](../reconstruction/recovery_cancel_test.py) requires the prompt to stay open until a successful remount and retry. A [fresh start](../reconstruction/sd_provider_saved_name.py) saves and checks the new name before the file becomes active.
+
+The [name length tests](../reconstruction/recovery_name_limits.py) start jobs after Cancel on FAT12, FAT16 and FAT32. The 32-byte slot holds a complete 31-byte path and its terminator. At 32 bytes the program warns the operator, clears the old name and skips recovery writes. On reset the first case offers the correct job and the second opens Home. If a record survives release and remount, the protected link refuses to start a different job. A matching name alone cannot identify the contents of a file.
+
+The [automatic test mode](../reconstruction/display_hardware_mode.py) can start heat and motion without a button press. The [new startup policy](../reconstruction/display_startup_mode_guard.py) refuses it even with a usable sensor. A missing active sensor still stops the reader first.
+
+The [screen comparison](../reconstruction/panel_temperature_test.py) checks ten filtered inputs around the 175 °C extrusion limit. Each program receives 60 temperature queries and 60 relative moves. The previous screen allowed eight moves below the limit. The corrected screen allowed zero. Each permitted move still produced 36 simulated extruder steps. A separate set of calls checks the Home, Print and tool selection labels. These results apply to the service builds. The independent cold test inhibits motion throughout.
 
 ## Identifier display
 

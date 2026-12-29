@@ -6,6 +6,9 @@
 #include "thermal_channels.h"
 #include "runtime.h"
 #include "numbers.h"
+#ifdef OPENQ5_PANEL_TEMPERATURES
+#include "panel_temperature.h"
+#endif
 
 enum {
 	PRINT = 0x2000c828, HOURS = PRINT, MINUTES = PRINT + 2, SECONDS = PRINT + 3,
@@ -66,12 +69,17 @@ void q5_print_time_label(void) {
 
 static void format_tool(uint8_t *text, uintptr_t reading) {
 	float value = Q5_F32(reading);
+#ifdef OPENQ5_PANEL_TEMPERATURES
+	int current = openq5_panel_degrees(value);
+	int target = q5_float_to_int(Q5_F32(reading + 4));
+#else
 	float fraction = value - q5_int_to_float(q5_float_to_int(value));
 	// Stock increments the stored reading, including its fractional part.
 	if (fraction >= 0.5f)
 		Q5_F32(reading) = 1.0f + value;
 	int target = q5_float_to_int(Q5_F32(reading + 4));
 	int current = q5_float_to_int(Q5_F32(reading));
+#endif
 	q5_format(text, FORMAT(0x2eab0), current, target);
 }
 

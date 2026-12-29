@@ -21,6 +21,10 @@
 #include "single_runtime.h"
 #include "thermal_periodic.h"
 #include "transfer_poll.h"
+#ifdef OPENQ5_INSPECT_JOB
+#include "card_job.h"
+#include "command_queue.h"
+#endif
 
 enum {
 	PAUSE_REQUEST = 0x20001cd8, SAVED_Z = 0x20001cdc, PRINT_TIME = 0x2000c828,
@@ -30,12 +34,26 @@ enum {
 static void display_status(void) {
 	if (Q5_U8(Q5_UI + 0xf4) != 1 || Q5_U8(Q5_MENU_ID) != 1)
 		return;
+#ifdef OPENQ5_INSPECT_JOB
+	if (!Q5_COMMAND_QUEUE->fatal)
+		openq5_finish_inspection(1);
+#endif
 	Q5_PRINT_STATE->active = 0;
 	q5_text_background(Q5_U32(Q5_UI + 4));
 	q5_text_foreground(255);
 	for (int i = 0; i < 6; ++i) {
 		if (Q5_U8(Q5_UI + 0xf5 + i) == 1) {
+#ifdef OPENQ5_COLD_START
+			// The cold link has one tool and one bed. Both sensors can
+			// set the common high temperature flag in check_range.
+			static const uint8_t faults[][14] = {
+				"TOOL LOW", "TEMP HIGH", "TOOL NO RISE",
+				"BED LOW", "BED HIGH", "BED NO RISE",
+			};
+			q5_draw_text_at(faults[i], 232, 210);
+#else
 			q5_draw_text_at((const uint8_t *)Q5_RESOURCE(0x71628 + i*12), 232, 210);
+#endif
 			break;
 		}
 	}
@@ -64,6 +82,13 @@ static void before_scan(void) {
 }
 
 static void save_recovery(void) {
+#ifdef OPENQ5_INSPECT_JOB
+	return;
+#endif
+#ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
+	if (!Q5_RESUME_RECORD->path[0])
+		return;
+#endif
 	float z = Q5_CURRENT(2);
 	if (q5_float_equal(Q5_F32(SAVED_Z), z) || Q5_PRINT_STATUS != 1)
 		return;

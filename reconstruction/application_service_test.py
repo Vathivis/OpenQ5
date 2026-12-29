@@ -10,41 +10,55 @@ from elftools.elf.elffile import ELFFile
 import build
 import card_job_test
 import checked_recovery_test
+import cold_job_test
+import cold_start
 import display_action_provider
 import display_busy_selection_provider
 import display_dialog_provider
+import display_hardware_mode
 import display_identifier_model
 import display_identifier_panel
 import display_missing_recovery_provider
+import display_recovery_action_combined
 import display_recovery_choice
 import display_recovery_eof_choice
 import display_recovery_guard_checked
 import display_selection_provider
 import display_serial_recovery_held
 import display_serial_recovery_overlap
+import display_startup_mode_guard
 import fatal_service_test
 import grid_service_test as grid
+import panel_temperature_test
 import profile_provider_test as profile
+import recovery_cancel_test
+import recovery_media_test
+import recovery_name_limits
 import recovery_service_test
 import record_service_test
 import rejected_upload_test
 import sd_provider_drain
 import sd_provider_filter
+import sd_provider_hold_recovery
 import sd_provider_missing
 import sd_provider_open_attempt
 import sd_provider_ordinary_delete
 import sd_provider_paths
 import sd_provider_paused
+import sd_provider_pending_controls
+import sd_provider_prompt_closed
 import sd_provider_record_errors
 import sd_provider_reject_split
 import sd_provider_reject_upload
 import sd_provider_restore_fault
 import sd_provider_retry
 import sd_provider_root_retry
+import sd_provider_saved_name
 import sd_provider_scan_fault
 import sd_provider_short_drain
 import sd_provider_short_folder
 import sd_provider_short_write
+import sd_provider_stale_name
 import sd_provider_stop_fault
 import sd_provider_stop_guard
 import sd_provider_stop_chain
@@ -224,6 +238,7 @@ CONFIRM = {
 	"recovery": partial(recovery_service_test.verify, confirm_recovery=True),
 }
 CHECKED = {
+	"pending_controls": sd_provider_pending_controls.exercise,
 	"serial_overlap": partial(display_serial_recovery_overlap.verify, check_recovery=True),
 	"confirmed_guard": display_recovery_guard_checked.verify,
 	"checked_seeks": checked_recovery_test.verify,
@@ -234,6 +249,12 @@ CHECKED = {
 # The combined link keeps the sensor, recovery and display changes
 # together. Also check the earlier recovery policy on its own above.
 GUARDED = {
+	"prompt_held": sd_provider_hold_recovery.exercise,
+	"prompt_closed": sd_provider_prompt_closed.exercise,
+	"stale_name": sd_provider_stale_name.exercise,
+	"released_prompt": display_recovery_action_combined.verify,
+	"unprotected_media": partial(recovery_media_test.verify, protect=False),
+	"hardware_test": display_hardware_mode.verify,
 	"serial_held": display_serial_recovery_held.verify,
 	"sensor_repair": thermal_sensor_repair.verify,
 	"sensor_override": sensor_override_test.verify,
@@ -248,7 +269,22 @@ GUARDED = {
 	"settings": guarded_grid,
 	"upload_during_job": rejected_upload_test.verify,
 }
-SUITES = {"services": CASES, "baseline": BASELINE, "confirm": CONFIRM, "checked": CHECKED, "guarded": GUARDED}
+# Compare each policy with the preceding behavior. The two programs in
+# the temperature test differ only in how they draw the temperature.
+PROTECTED = {
+	"name_limits": recovery_name_limits.verify,
+	"saved_name": sd_provider_saved_name.exercise,
+	"cancel_retry": recovery_cancel_test.verify,
+	"media": partial(recovery_media_test.verify, protect=True),
+	"diagnostics": display_startup_mode_guard.verify,
+	"temperature": partial(panel_temperature_test.verify, corrected=True),
+}
+SUITES = {
+	"services": CASES, "baseline": BASELINE, "confirm": CONFIRM, "checked": CHECKED, "guarded": GUARDED,
+	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
+	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
+	"inspection": {"file": cold_job_test.verify},
+}
 
 
 def execute(variant, name, output, sections, entries, directory):
@@ -295,6 +331,15 @@ def guarded_link(archive, owners):
 		check_sensors=True, hold_recovery=True, panel_identifier=True)
 
 
+def emulator_links(archive, owners):
+	return {
+		"guarded": guarded_link(archive, owners),
+		"protected": alternate(archive, owners, "protected", **cold_start.GUARDS, panel_temperatures=True),
+		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
+		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
+	}
+
+
 def verify(archive, owners, sections, entries, directory=None, jobs=1):
 	links = {
 		"services": (build.OUT, sections, entries),
@@ -302,7 +347,8 @@ def verify(archive, owners, sections, entries, directory=None, jobs=1):
 			staged_settings=False, display_fields=False, reject_uploads=False),
 		"confirm": alternate(archive, owners, "confirm", confirm_recovery=True),
 		"checked": alternate(archive, owners, "checked", confirm_recovery=True, check_recovery=True),
-		"guarded": guarded_link(archive, owners),
+		"previous_screen": alternate(archive, owners, "previous_screen", **cold_start.GUARDS),
+		**emulator_links(archive, owners),
 	}
 	args = {(variant, name): (*links[variant], directory)
 		for variant, cases in SUITES.items() for name in cases}

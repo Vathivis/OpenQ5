@@ -10,8 +10,12 @@ int openq5_register_card(Q5PrintState *job);
 int openq5_mount_card(Q5PrintState *job);
 int openq5_release_card(Q5PrintState *job);
 int openq5_abort_print(Q5PrintState *job);
+#ifdef OPENQ5_INSPECT_JOB
+void openq5_finish_inspection(int stopped);
+#endif
 int openq5_remove_recovery(void);
 int openq5_job_busy(const Q5PrintState *job);
+void openq5_decline_upload(Q5PrintState *job);
 int openq5_select_job(Q5PrintState *job, const char *path);
 int openq5_start_job(Q5PrintState *job);
 int openq5_job_poll(Q5PrintState *job);

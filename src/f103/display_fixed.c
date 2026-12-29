@@ -22,6 +22,23 @@ typedef struct {
 	const Fixed *glyphs;
 } FixedFont;
 
+#ifdef OPENQ5_COLD_START
+#include "../independent/home_panel.h"
+#include "../independent/home_font.h"
+
+uintptr_t openq5_home_font(void) {
+	static const Fixed map = {
+		.primary = &home_glyphs[0][0], .first = ' ', .last = 'Z',
+		.width = 5, .advance = 6, .stride = 1
+	};
+	static const FixedFont font = {
+		.methods = {(uintptr_t)q5_fixed_glyph, (uintptr_t)q5_fixed_width},
+		.height = 7, .distance = 7, .scale_x = 1, .scale_y = 1, .glyphs = &map
+	};
+	return (uintptr_t)&font;
+}
+#endif
+
 #define FONT (*(const FixedFont *volatile *)(Q5_DRAW + 24))
 #define X Q5_U16(Q5_DRAW + 34)
 #define Y Q5_U16(Q5_DRAW + 36)

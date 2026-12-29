@@ -80,7 +80,19 @@ def compile_sources():
 
 def link_test(archive, owners, *, application=False, provider=None, panel_guards=True,
 		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True,
-		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False):
+		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
+		protect_recovery_media=False, reject_diagnostics=False, cold_start=False, panel_temperatures=False,
+		inspect_job=False):
+	if inspect_job and not cold_start:
+		raise ValueError("File inspection requires the cold build with heat and motion inhibited")
+	if panel_temperatures and provider != SERVICE_MAIN:
+		raise ValueError("Panel rounding is an application replacement")
+	if cold_start and not (protect_recovery_media and reject_diagnostics and panel_identifier and display_fields):
+		raise ValueError("The cold emulator build requires the complete application guards")
+	if reject_diagnostics and not check_sensors:
+		raise ValueError("Check active sensors before rejecting automatic diagnostics")
+	if protect_recovery_media and not (hold_recovery and panel_guards and reject_uploads):
+		raise ValueError("Recovery media checks require a held prompt and upload and panel guards")
 	if hold_recovery and not check_recovery:
 		raise ValueError("A pending recovery decision requires checked recovery")
 	if panel_identifier and provider != SERVICE_MAIN:
@@ -112,6 +124,10 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		if provider == SERVICE_MAIN:
 			if check_sensors:
 				flags.append("-DOPENQ5_CHECK_SENSORS")
+			if cold_start:
+				flags.append("-DOPENQ5_COLD_START")
+			if reject_diagnostics:
+				flags.append("-DOPENQ5_REJECT_DIAGNOSTICS")
 			if reject_uploads:
 				flags.append("-DOPENQ5_REJECT_UPLOADS")
 			if not staged_settings:
@@ -133,14 +149,24 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				(reject_uploads, "OPENQ5_REJECT_UPLOADS", ("sd_main_loop", "sd_drain")),
 				(check_recovery, "OPENQ5_CHECK_RECOVERY", ("display_actions", "sd_position", "sd_scan")),
 				(panel_identifier, "OPENQ5_PANEL_IDENTIFIER", ("display_link",)),
+				(panel_temperatures or cold_start, "OPENQ5_PANEL_TEMPERATURES",
+					("display_home", "display_refresh", "display_print", "display_dispatch")),
 				(hold_recovery, "OPENQ5_HOLD_RECOVERY", ("dispatch_m",)),
+				(protect_recovery_media, "OPENQ5_PROTECT_RECOVERY_MEDIA",
+					("dispatch_m", "display_actions", "sd_main_loop", "card_job")),
+				(cold_start, "OPENQ5_COLD_START", ("platform", "application", "printer_setup",
+					"display_fixed", "display_choices", "display_assets", "display_home",
+					"dispatch", "timers", "thermal_pwm", "settings_reader", "sd_main_loop")),
+				(inspect_job, "OPENQ5_INSPECT_JOB", ("card_job", "command_input", "dispatch",
+					"dispatch_m", "sd_main_loop")),
 			):
 				if enabled:
 					for name in sources:
 						guards.setdefault(name, []).append("-D"+policy)
 			for name, policies in guards.items():
 				guard = OUT/("guarded_" + name + ".o")
-				zig("clang", *FLAGS, *policies, "-I", SRC, "-I", SERVICES, "-c", SRC/(name+".c"), "-o", guard)
+				folder = SERVICES if name in ("card_job", "settings_reader") else SRC
+				zig("clang", *FLAGS, *policies, "-I", SRC, "-I", SERVICES, "-c", folder/(name+".c"), "-o", guard)
 				extra.append(guard)
 	# The bundled compiler runtime can lower its memcpy back to itself.
 	copy = ["--defsym=__aeabi_memcpy=q5_copy_bytes"] if "q5_copy_bytes" in owners else []

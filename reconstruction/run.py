@@ -437,8 +437,8 @@ def main():
 	require(not external and service_entries.keys() == entries.keys())
 	print("Linked", len(service_entries), "functions with experimental C services", flush=True)
 	if args.build_only:
-		output, _, guarded = application_service_test.guarded_link(archive, owners)
-		print("Linked", len(guarded), "functions for the emulator in", output/"application_services.elf", flush=True)
+		for output, _, linked in application_service_test.emulator_links(archive, owners).values():
+			print("Linked", len(linked), "functions for the emulator in", output/"application_services.elf", flush=True)
 		return
 	print("PASS", arm_runtime.verify(sections), "ARM runtime comparisons", flush=True)
 	if args.self_test:

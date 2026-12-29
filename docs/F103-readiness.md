@@ -1,6 +1,6 @@
 # Can OpenQ5 run on its own?
 
-**All 962 known F103 entries compile from source. The program still needs help from the emulator to start and run a job.** There is no board build or release image. The next milestone is a cold start from one ARM executable with only hardware simulated.
+**All 962 known F103 entries compile from source.** The [independent cold test](F103-independent.md) starts at reset, reads the card, draws Home and answers status commands. The inspection build also reads a job with heat and motion off. These are emulator builds. There is no board build or release image.
 
 ## Why the count stopped at 942
 
@@ -8,7 +8,8 @@ The [function list](F103.csv) counts an entry as a complete rewrite when the C v
 
 | Question | Evidence | What remains open |
 | --- | --- | --- |
-| Can we build the code without a vendor file? | Yes. Each of the [three emulator builds](F103-emulator.md) links 962 named entries without undefined symbols. | The linker uses test addresses. A linked service can still be a test adapter. |
+| Can we build the code without a vendor file? | Yes. The [emulator builds](F103-emulator.md) link 962 named entries without undefined symbols. | The linker uses test addresses. A linked service can still be a test adapter. |
+| Can we start without supplied firmware replies? | Yes. The independent program ran from three initial RAM patterns and reached 348 distinct entries. Its card reader, display and reporting paths ran together. | The constructor only acknowledges the call. Home has generated graphics. The physical board and full interface remain untested. |
 | Can it reach the main loop? | Yes. At checkpoint `aa5b818`, 780 simulated starts across 97 scenarios reached 645 distinct entries, including 17 of the 20 partials. The separate run without the vendor file repeated all 2,633 commands. | Some tests supply firmware replies, RAM values or application data. No one run covers all these entries. |
 | What did the 20 partial entries pass? | They have 53,539 direct comparisons. Tests reached 3,593 of 3,622 [mapped block starts](F103-partial-blocks.csv). All 29 remaining starts belong to one encoder. | A visit does not check every path or side effect. Even complete coverage of the caller cannot reveal a missing service. |
 | Which missing calls have replacements? | The [service report](F103-services.csv) has 28 sites. The C services ran at 26 sites from reset. Two recording sites needed a separate call to the command drain loop. | The third constructor has only an acknowledgement. The other services implement OpenQ5 decisions about files, settings and print control. |
@@ -75,13 +76,13 @@ There is no reason to try an invalid hardware access. A schematic, sensor specif
 
 Keep the stock count and record these milestones separately. A replacement passes only its own stated tests. A full application pass requires all necessary operations to work together in one build.
 
-1. **Start without firmware assistance.** Main owns reset, the vector table and the test for this milestone. Use one test ELF. Keep the vendor application unmapped. Permit hardware inputs, including card sectors, clock state, GPIO, ADC, serial bytes and interrupt delivery. Require the C code to supply every firmware return, initialize RAM, read the profile, draw Home and answer M105. Run from different initial RAM patterns. Fail on any extra application data, supplied function result or host repair of RAM.
+1. **Start without firmware assistance.** This passed on the [cold link](F103-independent.md). Keep it as a regression test. The next independent display work covers the Files, Print and Pause pages.
 2. **Make startup and stopping safe in the emulator.** Keep motion and heat inhibited in the initial independent build. Reject an invalid machine profile, automatic hardware tests and unusable active sensors. Test M112, M81 and fatal errors during idle, waits, tuning, file I/O and recovery. Check actual output transitions, queued motion and a subsequent restart. Ensure drawing the screen cannot alter control temperatures or motion state.
 3. **Run one job end to end.** SD owns card and serial behavior. Display owns Home, browser, prompts and generated resources. Thermal owns sensor and output traces. Run selection, pause, resume, stop, completion and cold restart with both serial and touch inputs. Include a full card, failed writes, removal, replacement and cancellation. Do not restore heat on an uncertain file identity.
 4. **Prove the board assumptions.** Check the memory map, stack margin, interrupt routing and priorities, clock and ADC timing, pin map, panel and nonvolatile storage. A separate hardware plan and explicit permission are required for any physical test. The first hardware objective would be a cold test with outputs isolated. Version 2.6 remains reserved.
 
 ### Why these checks matter
 
-The [linker](../reconstruction/build.py) places test code at `0x08100000`. The [test vector table](../src/f103/vectors.c) lives in that link. [Setup](../src/f103/application.c) still requests a vector base of `0x08007000`. The [board model](../reconstruction/board_link.py) calls handlers itself. A passing test therefore cannot prove that the processor would use the linked table. Some display tests provide [generated data](../reconstruction/display_resources_linked.py) at resource addresses. Those resources must have a defined source in the standalone build.
+The [linker](../reconstruction/build.py) places test code at `0x08100000`. The regular comparison still selects the original vector base of `0x08007000` and uses scheduled handlers. The independent links select their [own table](../src/f103/vectors.c). The emulator reads the active vector for each interrupt. Some other display tests still provide [generated data](../reconstruction/display_resources_linked.py) at resource addresses. These pages need their own resources before they can join the independent link.
 
 The [serial stop](RECONSTRUCTION.md#serial-stop-observation), [power-off](RECONSTRUCTION.md#power-and-filament-inputs), [screen update](RECONSTRUCTION.md#home-screen-temperature) and [restart](RECONSTRUCTION.md#recovery-after-an-error) tests are release blockers. For example, a simulated screen update raised a control reading from 174.88 °C to 176.88 °C and led to 36 extruder pulses. A message saying the heaters are disabled is insufficient. Verify the requests, latched outputs and subsequent interrupts. None of these tests used a printer.

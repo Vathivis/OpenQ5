@@ -37,9 +37,9 @@ int openq5_job_busy(const Q5PrintState *job) {
 	return job->active || job->recording || STATUS == PAUSED || STATUS == RECOVERED;
 }
 
-// Only the confirmed Stop action uses this policy. Do not retry an
-// arbitrary delete or switch to another volume on an I/O error.
-int openq5_remove_recovery(void) {
+// Only remove the recovery record from the registered print volume.
+// Do not retry an arbitrary delete or switch volumes on an I/O error.
+static int recovery_record_clear(int remove) {
 	Q5FatVolume *volume = &Q5_PRINT_STATE->volume;
 	if (Q5_FAT_VOLUMES[1] != volume || !volume->type ||
 			volume->drive != 1 || (q5_disk_status(1) & 5))
@@ -51,8 +51,8 @@ int openq5_remove_recovery(void) {
 	if (status == 1 && !volume->dirty)
 		status = q5_fat_walk(&dir, name);
 	if (status == 4)
-		return 1;
-	if (status || !dir.entry || (dir.entry[11] & 0x11) || q5_fat_check_lock(&dir, 2))
+		return !volume->dirty;
+	if (!remove || status || !dir.entry || (dir.entry[11] & 0x11) || q5_fat_check_lock(&dir, 2))
 		return 0;
 	uint32_t cluster = q5_fat_entry_cluster(volume, dir.entry);
 	if (q5_fat_erase_entry(&dir))
@@ -65,6 +65,45 @@ int openq5_remove_recovery(void) {
 		return 0;
 	return !q5_fat_sync(volume);
 }
+
+int openq5_remove_recovery(void) {
+	return recovery_record_clear(1);
+}
+
+#if defined(OPENQ5_PROTECT_RECOVERY_MEDIA) && !defined(OPENQ5_INSPECT_JOB)
+// The card record contains temperatures and offsets, but no name.
+// Only a fresh start can associate the selected file with the next
+// record. Never pair a new name with a surviving older record.
+static int save_job_name(void) {
+	const volatile Q5ResumeRecord *record = Q5_RESUME_RECORD;
+	if (record->marker == 0xa7 || record->marker == Q5_RESUME_SCAN || !recovery_record_clear(0))
+		return 0;
+	uint8_t name[sizeof(record->path)] = {0};
+	unsigned length = q5_string_length(SELECTED);
+	if (!length)
+		return 0;
+	if (length < sizeof(name)) {
+		for (unsigned i = 0; i < length; ++i)
+			name[i] = SELECTED[i];
+	} else {
+		// A partial name could identify a different file on restart.
+		// A blank name disables this job's card record in the main loop.
+		q5_output("SD recovery disabled: path too long");
+	}
+	for (unsigned i = 0; i < sizeof(name); ++i) {
+		if (record->path[i] == name[i])
+			continue;
+		enum { CELL = 0x44c + offsetof(Q5ResumeRecord, path) };
+		q5_nv_write(CELL, name, sizeof(name));
+		q5_nv_read(CELL, (void *)(Q5_MIRROR + CELL), sizeof(name));
+		for (unsigned j = 0; j < sizeof(name); ++j)
+			if (record->path[j] != name[j])
+				return 0;
+		break;
+	}
+	return 1;
+}
+#endif
 
 static int release_idle_file(Q5PrintState *job) {
 	if (openq5_job_busy(job))
@@ -94,6 +133,12 @@ int openq5_start_job(Q5PrintState *job) {
 	if (!job->file.volume || !(job->file.flags & Q5_FILE_READ))
 		return 0;
 	if (!job->active && STATUS != PAUSED && STATUS != RECOVERED) {
+#if defined(OPENQ5_PROTECT_RECOVERY_MEDIA) && !defined(OPENQ5_INSPECT_JOB)
+		if (!save_job_name()) {
+			close_job(job);
+			return 0;
+		}
+#endif
 		// Follow the history layout used by q5_resume_reopen. Reset the
 		// cursor only for a fresh job, never on a pause or an idle poll.
 		job->next_position = (uintptr_t)job->history;
@@ -155,6 +200,23 @@ int openq5_abort_print(Q5PrintState *job) {
 	return close_job(job);
 }
 
+#ifdef OPENQ5_INSPECT_JOB
+// File inspection never creates or removes a recovery record. A stop
+// blocks new jobs until reset. Status reports remain available.
+void openq5_finish_inspection(int stopped) {
+	if (stopped)
+		Q5_COMMAND_QUEUE->fatal = "Inspection stopped";
+	if (!openq5_abort_print(Q5_PRINT_STATE)) {
+		Q5_COMMAND_QUEUE->fatal = "Inspection close failed";
+		q5_error_line(Q5_COMMAND_QUEUE->fatal);
+	} else if (stopped) {
+		q5_error_line(Q5_COMMAND_QUEUE->fatal);
+	} else {
+		q5_output("File inspection complete");
+	}
+}
+#endif
+
 static int list_files(const char *folder) {
 	Q5FatDirectory dir;
 	if (!folder || q5_directory_open(&dir, folder))
@@ -195,6 +257,13 @@ static int run_named(Q5PrintState *job, const char *name) {
 	q5_print_time_reset();
 	q5_print_time_start();
 	return 1;
+}
+
+void openq5_decline_upload(Q5PrintState *job) {
+	// Consume the rejected serial stream through M29. A file command
+	// must never put the other input stream into discard mode.
+	if (!job->recording && Q5_COMMAND_QUEUE->pending && !Q5_COMMAND_QUEUE->slots->from_script)
+		job->recording = OPENQ5_DISCARD_UPLOAD;
 }
 
 int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
@@ -249,9 +318,8 @@ int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
 		ok = card_path(path, request->path) && release_idle_file(job);
 		if (ok)
 			ok = request->command == 28 ? openq5_begin_record(job, path) : !q5_fat_unlink(path);
-		if (!ok && reject_uploads && request->command == 28 && !job->recording &&
-				Q5_COMMAND_QUEUE->pending && !Q5_COMMAND_QUEUE->slots->from_script)
-			job->recording = OPENQ5_DISCARD_UPLOAD;
+		if (!ok && reject_uploads && request->command == 28)
+			openq5_decline_upload(job);
 		break;
 	case 32:
 		ok = run_named(job, request->path);
