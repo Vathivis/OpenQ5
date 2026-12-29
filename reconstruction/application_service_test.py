@@ -12,6 +12,7 @@ import card_job_test
 import checked_recovery_test
 import cold_job_test
 import cold_start
+import inspection_panel_test
 import display_action_provider
 import display_busy_selection_provider
 import display_dialog_provider
@@ -64,6 +65,7 @@ import sd_provider_stop_fault
 import sd_provider_stop_guard
 import sd_provider_stop_chain
 import sd_release_priority
+import sd_folder_selection
 import sensor_override_test
 import settings_fault_test
 import simulated_stop_test
@@ -289,8 +291,16 @@ SUITES = {
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
 	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
 	"inspection": {"file": cold_job_test.verify},
+	"panel": {
+		"routes": inspection_panel_test.routes,
+		"read_failures": inspection_panel_test.failures,
+		"sensors": inspection_panel_test.sensors,
+		"serial": inspection_panel_test.serial,
+		"filenames": inspection_panel_test.filenames,
+	},
 	"selection": {
 		"confirmation": sd_confirmation_test.exercise,
+		"folders": sd_folder_selection.exercise,
 		"reader": sd_confirmation_test.previous_reader,
 		"release": sd_release_priority.exercise,
 		"early_tuning": tuning_samples_test.baseline,
@@ -362,6 +372,8 @@ def emulator_links(archive, owners):
 			panel_temperatures=True, stop_guard=True, guard_selection=True, check_samples=True),
 		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
 		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
+		"panel": alternate(archive, owners, "panel", **cold_start.GUARDS,
+			cold_start=True, inspect_job=True, guard_selection=True, inspection_panel=True),
 	}
 
 

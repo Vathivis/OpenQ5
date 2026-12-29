@@ -103,6 +103,22 @@ static int copy_part(Q5FatDirectory *dir) {
 	return 1;
 }
 
+#ifdef OPENQ5_INSPECTION_PANEL
+// The independent panel has only printable ASCII. Check the original
+// directory data before a conversion can substitute a short alias.
+static int panel_name(const Q5FatDirectory *dir) {
+	if (dir->long_index != UINT16_MAX) {
+		for (const uint16_t *p = dir->long_name; *p; ++p)
+			if (*p < 32 || *p > 126)
+				return 0;
+	}
+	for (unsigned i = 0; i < 11; ++i)
+		if (dir->entry[i] < 32 || dir->entry[i] > 126)
+			return 0;
+	return 1;
+}
+#endif
+
 static unsigned scan_entry(Q5FatDirectory *dir) {
 	uint8_t ordinal = 255, check = 255;
 	unsigned status = 4;
@@ -128,7 +144,13 @@ static unsigned scan_entry(Q5FatDirectory *dir) {
 		} else {
 			if (ordinal || check != q5_fat_name_sum(entry))
 				dir->long_index = UINT16_MAX;
+#ifdef OPENQ5_INSPECTION_PANEL
+			if (panel_name(dir))
+				return 0;
+			ordinal = 255;
+#else
 			return 0;
+#endif
 		}
 		status = q5_fat_dir_next(dir);
 		if (status)

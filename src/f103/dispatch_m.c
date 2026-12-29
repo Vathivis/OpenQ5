@@ -15,6 +15,9 @@
 #ifdef OPENQ5_GUARD_SELECTION
 #include "display_home.h"
 #endif
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "inspection_panel.h"
+#endif
 #include "display_job.h"
 #include "display_menu.h"
 #include "display_navigation.h"
@@ -85,10 +88,25 @@ static void card_command(Q5Command *command) {
 	unsigned number = command->m;
 #ifdef OPENQ5_GUARD_SELECTION
 	unsigned page = Q5_U8(Q5_MENU_ID);
+	char folder[sizeof(CARD_NAME)];
 	int confirming = page == 21 && Q5_U8(Q5_DIALOG) == 1;
-	// With no reader, the M24 failure continuation clears the mounted
-	// flag. An idle M25 also leaves the browser for the pause screen.
-	if (page == 2 && ((number == 24 && !Q5_PRINT_STATE->file.volume) ||
+#ifdef OPENQ5_INSPECTION_PANEL
+	// A new serial reader would bypass the visible file choice or
+	// replace a result before the operator acknowledges it.
+	int pause = number == 25 && Q5_PRINT_STATE->active;
+	int resume = number == 24 && Q5_PRINT_STATUS == 2;
+	if ((page == 1 && ((number == 24 && !Q5_PRINT_STATE->file.volume) || number == 25)) ||
+			(page == 2 && number == 24) || (page == 3 && !pause && !resume &&
+			number != 20 && number != 22 && number != 27)) {
+		q5_error_line("SD request failed");
+		return;
+	}
+	if (number == 22 && openq5_job_busy(Q5_PRINT_STATE))
+		openq5_finish_inspection(1);
+#endif
+	// M32 can start a different file behind the browser. With no reader,
+	// M24 clears the mounted flag. An idle M25 leaves for the pause screen.
+	if (page == 2 && (number == 32 || (number == 24 && !Q5_PRINT_STATE->file.volume) ||
 			(number == 25 && !Q5_PRINT_STATE->active))) {
 		q5_error_line("SD request failed");
 		return;
@@ -146,6 +164,12 @@ static void card_command(Q5Command *command) {
 	case 23:
 		if (!text)
 			return;
+#ifdef OPENQ5_GUARD_SELECTION
+		// The folder and the temporary M23 name use the same buffer.
+		// Keep the directory until the operator leaves the file list.
+		if (page == 2)
+			q5_copy_bytes(folder, CARD_NAME, sizeof(folder));
+#endif
 		q5_clear_bytes(CARD_NAME, sizeof(CARD_NAME));
 		if (!q5_string_find((const uint8_t *)command->text, (const uint8_t *)"1:"))
 			q5_string_copy(CARD_NAME, "1:/");
@@ -172,10 +196,22 @@ static void card_command(Q5Command *command) {
 		break;
 	}
 	card_request(Q5_PRINT_STATE, path, 0, number);
-	if (number == 23)
+	if (number == 23) {
 		selected_file();
-	else if (number == 24 || number == 25)
+#ifdef OPENQ5_GUARD_SELECTION
+		if (page == 2)
+			q5_copy_bytes(CARD_NAME, folder, sizeof(folder));
+#endif
+	} else if (number == 24 || number == 25)
 		print_transition(number == 24);
+#ifdef OPENQ5_INSPECTION_PANEL
+	if (page == 1 && (number == 24 || number == 32) && Q5_PRINT_STATE->active) {
+		q5_menu_clear();
+		q5_menu_03();
+	} else if (page == 3 && (pause || resume)) {
+		openq5_panel_pause(!Q5_PRINT_STATE->active);
+	}
+#endif
 }
 
 // Separate entry points for the application code after the unavailable calls.
@@ -189,7 +225,8 @@ static __attribute__((used)) void print_transition(int start) {
 	if (!Q5_PRINT_STATE->mounted)
 		return;
 #ifdef OPENQ5_INSPECT_JOB
-	// Keep Home visible until the print and pause resources exist.
+	// The cold link has no print controls. The optional inspection
+	// panel handles its own page and pause label after the request.
 	if (start)
 		q5_print_time_start();
 	else

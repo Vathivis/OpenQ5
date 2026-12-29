@@ -1,6 +1,9 @@
 // OpenQ5 service implementation for the emulator. These are choices for
 // absent routines. They have no original function addresses.
 #include "card_job.h"
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "inspection_panel.h"
+#endif
 #ifdef OPENQ5_STOP_GUARD
 #include "simulated_stop.h"
 #endif
@@ -227,7 +230,11 @@ int openq5_abort_print(Q5PrintState *job) {
 void openq5_finish_inspection(int stopped) {
 	if (stopped)
 		Q5_COMMAND_QUEUE->fatal = "Inspection stopped";
-	if (!openq5_abort_print(Q5_PRINT_STATE)) {
+	int closed = openq5_abort_print(Q5_PRINT_STATE);
+#ifdef OPENQ5_INSPECTION_PANEL
+	openq5_panel_finish(closed && !stopped);
+#endif
+	if (!closed) {
 		Q5_COMMAND_QUEUE->fatal = "Inspection close failed";
 		q5_error_line(Q5_COMMAND_QUEUE->fatal);
 	} else if (stopped) {

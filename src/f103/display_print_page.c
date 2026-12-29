@@ -12,6 +12,13 @@
 #include "runtime.h"
 #include "sd_file.h"
 #include "numbers.h"
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "inspection_panel.h"
+#include "../independent/inspection_resources.h"
+#define FORMAT(offset) openq5_inspection_text(offset)
+#else
+#define FORMAT(offset) ((const uint8_t *)Q5_RESOURCE(offset))
+#endif
 
 enum {
 	PRINT = 0x2000c828, WINDOW = PRINT + 10, PROGRESS = PRINT + 12,
@@ -22,13 +29,13 @@ enum {
 static void timer_caption(void) {
 	uint8_t text[32] = {0};
 	int handle = q5_caption_create(10, 73, 230, 21, Q5_HANDLE(WINDOW), 2, 0, 352,
-		(const uint8_t *)Q5_RESOURCE(0x2e5f0));
+		FORMAT(0x2e5f0));
 	Q5_U8(PRINT + 5) = 1;
 	Q5_U16(TIMER) = handle;
 	q5_caption_foreground(handle, Q5_U32(Q5_UI + 16));
 	q5_caption_background(Q5_HANDLE(TIMER), Q5_U32(Q5_UI + 12));
 	int hours = Q5_U16(PRINT), minutes = Q5_U8(PRINT + 2), seconds = (int8_t)Q5_U8(PRINT + 3);
-	q5_format(text, (const uint8_t *)Q5_RESOURCE(0x2ea94), hours / 10, hours % 10, minutes / 10,
+	q5_format(text, FORMAT(0x2ea94), hours / 10, hours % 10, minutes / 10,
 		minutes % 10, seconds / 10, seconds % 10, q5_float_to_double(Q5_F32(0x20001ff8)));
 	q5_caption_text(Q5_HANDLE(TIMER), text);
 	q5_caption_background(Q5_HANDLE(TIMER), Q5_U32(Q5_UI + 4));
@@ -50,6 +57,9 @@ void q5_menu_03(void) {
 	q5_fill_backward((void *)Q5_MENU_STACK, 50, 0);
 	Q5_U8(Q5_MENU_STACK) = 3;
 	Q5_U8(Q5_MENU_ID) = 3;
+#ifdef OPENQ5_INSPECTION_PANEL
+	openq5_panel_begin();
+#endif
 	q5_text_background(Q5_U32(Q5_UI + 4));
 	q5_text_foreground(Q5_U32(Q5_UI + 8));
 	q5_display_clear();
@@ -94,7 +104,7 @@ void q5_menu_03(void) {
 	q5_print_bed_label();
 	uint8_t text[32] = {0};
 	q5_fill_bytes(text, 30, ' ');
-	q5_format(text, (const uint8_t *)Q5_RESOURCE(0x2e86c), Q5_U8(Q5_UI + 0x71));
+	q5_format(text, FORMAT(0x2e86c), Q5_U8(Q5_UI + 0x71));
 	q5_set_label(Q5_HANDLE(FAN), text);
 }
 
@@ -111,13 +121,19 @@ void q5_menu_03_event(Q5Message *message) {
 	case 38:
 		if (message->data != 2 || message->source != Q5_HANDLE(OPTIONS))
 			return;
+#ifdef OPENQ5_INSPECTION_PANEL
+		if (!openq5_panel_done())
+			return;
+#endif
 		Q5_U8(Q5_MENU_FROM) = 3;
 		q5_menu_close_03();
+#ifndef OPENQ5_INSPECTION_PANEL
 		if (Q5_U32(FILE_STATE + 0x460) != Q5_U32(FILE_STATE + 0x45c)) {
 			q5_menu_05();
 			return;
 		}
 		q5_file_close((Q5File *)FILE_STATE);
+#endif
 		if (Q5_U8(Q5_UI + 0xfb) == 1) {
 			Q5_U8(Q5_UI + 0xfb) = 0;
 			Q5_U16(Q5_UI + 0xfc) = 0;

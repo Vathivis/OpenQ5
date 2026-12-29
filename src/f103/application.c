@@ -21,6 +21,9 @@
 #ifdef OPENQ5_COLD_START
 #include "../independent/home_panel.h"
 #endif
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "../independent/inspection_resources.h"
+#endif
 #include "numeric_arithmetic.h"
 #include "numeric_convert.h"
 #include "report.h"
@@ -158,6 +161,9 @@ int q5_main(void) {
 	q5_language_labels();
 #ifdef OPENQ5_COLD_START
 	openq5_home_labels();
+#ifdef OPENQ5_INSPECTION_PANEL
+	openq5_inspection_labels();
+#endif
 #endif
 	uint8_t marker = Q5_U8(Q5_MIRROR + 0x44c);
 	if (marker == 0xa8 || marker == 0xa7) {

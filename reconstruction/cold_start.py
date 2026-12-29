@@ -44,8 +44,8 @@ PROFILE = (b">DRIVE_SYSTEM 3\r\n>NUM_EXTRUDER 1\r\n>HAVE_HEATED_BED 1\r\n>MIN_EX
 
 class Panel:
 	"""The SPI chip contains generated pixel data and an ordinary name directory."""
-	def __init__(self):
-		names = (b"tool", b"bed", b"fan", b"heat", b"tools", b"settings", b"files", b"turn")
+	def __init__(self, extra=()):
+		names = (b"tool", b"bed", b"fan", b"heat", b"tools", b"settings", b"files", b"turn")+extra
 		files = {0: pack("<I", 0xaa558761), 0x600000: bytes(4), 0x104e: bytes(1), 0x8000: bytes([len(names)])}
 		for row in range(10):
 			files[0x9000+row*15360] = pack("<H", 0x5400+row)*(320*24)
@@ -277,14 +277,21 @@ def verify(sections, entries):
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--inspect-job", action="store_true", help="Exercise SD jobs with heat and motion inhibited")
+	mode = parser.add_mutually_exclusive_group()
+	mode.add_argument("--inspect-job", action="store_true", help="Exercise serial file inspection")
+	mode.add_argument("--panel", action="store_true", help="Exercise touch and serial file inspection")
 	args = parser.parse_args()
-	build.OUT = Path("build/reconstruction")/("inspection" if args.inspect_job else "cold")
+	name = "panel" if args.panel else "inspection" if args.inspect_job else "cold"
+	build.OUT = Path("build/reconstruction")/name
 	archive, owners = build.compile_sources()
 	sections, entries, imports = build.link_test(archive, owners, application=True,
-		provider=build.SERVICE_MAIN, **GUARDS, cold_start=True, inspect_job=args.inspect_job)
+		provider=build.SERVICE_MAIN, **GUARDS, cold_start=True, inspect_job=args.inspect_job or args.panel,
+		guard_selection=args.panel, inspection_panel=args.panel)
 	require(len(entries) == 962 and not imports)
-	if args.inspect_job:
+	if args.panel:
+		import inspection_panel_test
+		print("PASS panel", inspection_panel_test.verify(sections, entries))
+	elif args.inspect_job:
 		import cold_job_test
 		print("PASS inspection", cold_job_test.verify(sections, entries))
 	else:

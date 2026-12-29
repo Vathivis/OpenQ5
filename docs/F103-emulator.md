@@ -14,8 +14,9 @@ Use the [build commands](RECONSTRUCTION.md#what-runs-today) from the project roo
 | `simulated/application_services.elf` | Combine the file confirmation checks with a separate stop policy, simulated heater outputs, timer interrupts and active jobs. Use only a one-tool delta profile with a bed and two type 1 sensors. |
 | `cold/application_services.elf` | [Independent startup](F103-independent.md) with local vectors and Home resources. Only status commands are available. |
 | `inspection/application_services.elf` | [Independent file inspection](F103-independent.md#read-a-job-without-printing) with motion and heat inhibited. |
+| `panel/application_services.elf` | [Touch and serial inspection](F103-independent.md#choose-a-file-on-the-touchscreen) with generated panel resources, status labels and the same output restrictions. |
 
-The build command creates all eight files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+The build command creates all nine files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
 
 ## Confirm the displayed file
 
@@ -29,6 +30,8 @@ The [confirmation checks](../reconstruction/sd_confirmation_test.py) use the act
 - An [input timing test](../reconstruction/sd_release_priority.py) places `M22` one scan before, on, and one scan after the release of OK. A release command already in the serial queue takes priority. No file opens and no name is saved. One scan later the file is already open. The release then closes it. An `M27` status request in the same scan still reports the accepted job.
 
 The tests cover explicit card release on three simulated FAT types. They do not establish that the board detects physical removal. An open file confirmation and a pending recovery decision use different checks.
+
+The [folder tests](../reconstruction/sd_folder_selection.py) put two jobs with the same file name in different directories. A serial `M23` uses the browser directory buffer while it builds the selection. The guarded version restores the folder after it saves the selected path, even if the file did not open. Next and Previous continue to scan that folder. The test checks the actual button captions and the first command after a failed sector read and retry. A direct `M32` on the file list is refused because it can start a different job behind the visible list.
 
 ## Check readings before tuning
 

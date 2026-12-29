@@ -23,6 +23,10 @@ uintptr_t q5_font_select(uintptr_t font) {
 #ifdef OPENQ5_COLD_START
 	if (font == MENU_FONT || font == Q5_RESOURCE(0x705d0) || font == Q5_RESOURCE(0x6ed4c))
 		font = openq5_home_font();
+#ifdef OPENQ5_INSPECTION_PANEL
+	if (font == Q5_RESOURCE(0x70bfc) || font == Q5_RESOURCE(0x6d53c))
+		font = openq5_home_font();
+#endif
 #endif
 	if (font)
 		Q5_U32(0x2000cb2c) = font;

@@ -20,6 +20,10 @@ enum {
 	FRAME = 0x2000ce82, IMAGE_DATA = 0x200028b8, SMALL = 0x20002818, LARGE = 0x20002804
 };
 #define TOKEN(offset) ((const uint8_t *)Q5_RESOURCE(offset))
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "card_job.h"
+#include "command_queue.h"
+#endif
 #ifdef OPENQ5_COLD_START
 #define TEMPERATURE_FORMAT ((const uint8_t *)"%d/%d")
 #else
@@ -169,7 +173,12 @@ void q5_menu_01_event(Q5Message *message) {
 	}
 	if (message->data != 2)
 		return;
-#ifdef OPENQ5_COLD_START
+#ifdef OPENQ5_INSPECTION_PANEL
+	// Only the read-only browser has a complete path back to Home.
+	if (!message->source || message->source != grid_handle(HOME, 1) ||
+			Q5_COMMAND_QUEUE->fatal || openq5_job_busy(Q5_PRINT_STATE))
+		return;
+#elif defined(OPENQ5_COLD_START)
 	// The cold link currently provides only the Home resources.
 	return;
 #endif

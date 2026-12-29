@@ -7,7 +7,9 @@
 #include "lcd_bus.h"
 #include "registers.h"
 #include "sd_name_io.h"
-#ifdef OPENQ5_COLD_START
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "../independent/inspection_resources.h"
+#elif defined(OPENQ5_COLD_START)
 #include "../independent/home_panel.h"
 #endif
 
@@ -26,7 +28,9 @@ int q5_compare_asset_name(const uint8_t *a, const uint8_t *b) {
 }
 
 void q5_load_image(const uint8_t *name, void *dest) {
-#ifdef OPENQ5_COLD_START
+#ifdef OPENQ5_INSPECTION_PANEL
+	name = openq5_inspection_image((uintptr_t)name);
+#elif defined(OPENQ5_COLD_START)
 	name = openq5_image_name((uintptr_t)name);
 #endif
 	uint8_t entries;

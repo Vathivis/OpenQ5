@@ -36,11 +36,20 @@ enum {
 };
 
 static void display_status(void) {
-	if (Q5_U8(Q5_UI + 0xf4) != 1 || Q5_U8(Q5_MENU_ID) != 1)
+	if (Q5_U8(Q5_UI + 0xf4) != 1)
 		return;
+#ifndef OPENQ5_INSPECTION_PANEL
+	if (Q5_U8(Q5_MENU_ID) != 1)
+		return;
+#endif
 #ifdef OPENQ5_INSPECT_JOB
 	if (!Q5_COMMAND_QUEUE->fatal)
 		openq5_finish_inspection(1);
+#ifdef OPENQ5_INSPECTION_PANEL
+	// Stop the reader on every page. Only Home owns the warning field.
+	if (Q5_U8(Q5_MENU_ID) != 1)
+		return;
+#endif
 #endif
 	Q5_PRINT_STATE->active = 0;
 	q5_text_background(Q5_U32(Q5_UI + 4));

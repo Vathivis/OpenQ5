@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[Run the independent emulator test](docs/F103-independent.md).** One ARM program starts from its own vectors, reads settings from a simulated card, draws Home and answers serial status commands. A second mode reads a job, pauses, resumes and closes the file. Both keep heat and motion off. These tests use no vendor image or supplied firmware returns.
+**[Run the independent emulator test](docs/F103-independent.md).** The ARM program starts from its own vectors, reads settings from a simulated card and draws Home. The [touchscreen test](docs/F103-independent.md#choose-a-file-on-the-touchscreen) opens Files, checks the name, reads the job and shows the result. It also checks pause and resume from the serial port. These tests keep heat and motion off. They use no vendor image or supplied firmware returns.
 
 **Open verification issues** — In the [serial stop tests](docs/RECONSTRUCTION.md#serial-stop-observation), both the mapped 2.5 program and the C build replied `Unknown command:M112` and retained both simulated heater targets. In the [display tests](docs/RECONSTRUCTION.md#home-screen-temperature), a screen update changed the temperature used for the extrusion check. At a constant sensor input, the reading increased from 174.88 °C to 176.88 °C. Both builds then issued 36 simulated extruder steps. These tests use supplied service replies. No printer was connected.
 

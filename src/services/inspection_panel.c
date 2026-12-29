@@ -1,0 +1,59 @@
+#include "inspection_panel.h"
+#include "command_queue.h"
+#include "display_menu.h"
+#include "display_widgets.h"
+#include "sd_print_state.h"
+
+enum {
+	PROGRESS = 0x2000c828 + 12,
+	BUTTON = 0x2000c828 + 16,
+	CAPTION = 0x2000ae04
+};
+
+static const uint8_t reading[] = "READING";
+static const uint8_t paused[] = "PAUSED";
+static const uint8_t done[] = "DONE";
+static const uint8_t stopped[] = "STOPPED";
+
+void openq5_panel_begin(void) {
+	// This slot belongs to the page 3 button. Reset it each time the
+	// page is constructed, including the next job in the same boot.
+	Q5_U32(CAPTION) = (uintptr_t)reading;
+}
+
+int openq5_panel_done(void) {
+	return Q5_U8(Q5_MENU_ID) == 3 && Q5_U32(CAPTION) == (uintptr_t)done &&
+		!Q5_COMMAND_QUEUE->fatal && !Q5_PRINT_STATE->active && !Q5_PRINT_STATE->file.volume;
+}
+
+void openq5_panel_pause(int pause) {
+	if (Q5_U8(Q5_MENU_ID) != 3 || Q5_COMMAND_QUEUE->fatal)
+		return;
+	const uint8_t *label = pause ? paused : reading;
+	Q5_U32(CAPTION) = (uintptr_t)label;
+	if (Q5_U8(Q5_LABELS))
+		q5_set_label(Q5_HANDLE(BUTTON), label);
+}
+
+void openq5_panel_finish(int success) {
+	// Normal EOF can follow the last byte by a poll. A stop can also
+	// consume the last byte, so only the service reports success.
+	if (Q5_U8(Q5_MENU_ID) != 3)
+		return;
+	success = success && !Q5_COMMAND_QUEUE->fatal;
+	const uint8_t *label = success ? done : stopped;
+	Q5_U32(CAPTION) = (uintptr_t)label;
+	if (success)
+		q5_progress_value(Q5_HANDLE(PROGRESS), 100);
+	int button = Q5_HANDLE(BUTTON);
+	q5_button_image(button, Q5_RESOURCE(success ? 0x2eacc : 0x2ea3c), 0);
+	menu_bitmap(button);
+	if (Q5_U8(Q5_LABELS))
+		q5_set_label(button, label);
+}
+
+const uint8_t *openq5_panel_activity(const uint8_t *normal) {
+	if (Q5_U8(Q5_MENU_ID) == 3 && Q5_U32(CAPTION) == (uintptr_t)stopped)
+		return (const uint8_t *)"RESET REQUIRED";
+	return normal;
+}

@@ -24,11 +24,16 @@ typedef struct {
 
 #ifdef OPENQ5_COLD_START
 #include "../independent/home_panel.h"
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "../independent/inspection_font.h"
+#else
 #include "../independent/home_font.h"
+#endif
 
 uintptr_t openq5_home_font(void) {
 	static const Fixed map = {
-		.primary = &home_glyphs[0][0], .first = ' ', .last = 'Z',
+		.primary = &home_glyphs[0][0], .first = ' ',
+		.last = ' ' + sizeof(home_glyphs) / sizeof(home_glyphs[0]) - 1,
 		.width = 5, .advance = 6, .stride = 1
 	};
 	static const FixedFont font = {

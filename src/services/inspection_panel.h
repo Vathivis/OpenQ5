@@ -1,0 +1,13 @@
+#ifndef OPENQ5_TEST_INSPECTION_PANEL_H
+#define OPENQ5_TEST_INSPECTION_PANEL_H
+
+#include <stdint.h>
+
+// Test-only adapter for the independent, cold inspection build.
+void openq5_panel_begin(void);
+void openq5_panel_pause(int pause);
+void openq5_panel_finish(int success);
+const uint8_t *openq5_panel_activity(const uint8_t *normal);
+int openq5_panel_done(void);
+
+#endif

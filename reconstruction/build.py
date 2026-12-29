@@ -82,7 +82,10 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True,
 		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
 		protect_recovery_media=False, reject_diagnostics=False, cold_start=False, panel_temperatures=False,
-		inspect_job=False, stop_guard=False, guard_selection=False, check_samples=False):
+		inspect_job=False, stop_guard=False, guard_selection=False, check_samples=False,
+		inspection_panel=False):
+	if inspection_panel and not (inspect_job and guard_selection):
+		raise ValueError("The inspection panel requires read-only file inspection and guarded selection")
 	if check_samples and not stop_guard:
 		raise ValueError("Temperature acquisition checks require the simulated stop policy")
 	if guard_selection and not (protect_recovery_media and (panel_temperatures or inspect_job)):
@@ -169,6 +172,10 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 					"dispatch", "timers", "thermal_pwm", "settings_reader", "sd_main_loop")),
 				(inspect_job, "OPENQ5_INSPECT_JOB", ("card_job", "command_input", "dispatch",
 					"dispatch_m", "sd_main_loop")),
+				(inspection_panel, "OPENQ5_INSPECTION_PANEL", ("application", "display_assets",
+					"display_choices", "display_fixed", "display_home", "display_dialog",
+					"display_print_page", "display_print", "display_refresh", "card_job",
+					"sd_main_loop", "dispatch_m", "sd_browser_event", "sd_list", "sd_name")),
 				(stop_guard, "OPENQ5_STOP_GUARD", ("application", "serial", "timers", "thermal_pwm",
 					"thermal_control", "thermal_targets", "thermal_tune", "thermal_periodic", "dispatch",
 					"dispatch_g", "dispatch_m", "stop", "card_job", "sd_main_loop", "settings_reader")),

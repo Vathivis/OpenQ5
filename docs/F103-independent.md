@@ -1,17 +1,18 @@
 # Independent F103 startup in the emulator
 
-**OpenQ5 starts one ARM executable from its own vectors.** It reads a generated SD card, writes the Home screen and answers serial status requests. An optional build reads a job through the command loop. Both builds inhibit heater output and motor steps. They cannot print a part or run on a Q5 board.
+**OpenQ5 starts one ARM executable from its own vectors.** It reads a generated SD card, draws Home and answers serial status requests. The file inspection tests use the serial port or the touchscreen. All three builds inhibit heater output and motor steps. They cannot print a part or run on a Q5 board.
 
 ## Repeat the checks
 
-Run these commands from the repository root with Python 3.15 and the [Windows emulator setup](RECONSTRUCTION.md#what-runs-today). Neither command needs a vendor archive, a printer or a serial port.
+Run these commands from the repository root with Python 3.15 and the [Windows emulator setup](RECONSTRUCTION.md#what-runs-today). No command needs a vendor archive, a printer or a physical serial port.
 
 ```powershell
 uv run --python 3.15t reconstruction/cold_start.py
 uv run --python 3.15t reconstruction/cold_start.py --inspect-job
+uv run --python 3.15t reconstruction/cold_start.py --panel
 ```
 
-The first command builds `build/reconstruction/cold/application_services.elf`. The second builds `build/reconstruction/inspection/application_services.elf`. Each command compiles all 962 entries and links the selected C replacements. The [full test harness](../reconstruction/application_service_test.py) includes both variants. The normal stock comparisons keep the original caller behavior.
+Each command builds `application_services.elf` under `build/reconstruction`, in the `cold`, `inspection` or `panel` folder. Each compiles all 962 entries and links the selected C replacements. The [full test harness](../reconstruction/application_service_test.py) includes all three variants. The normal stock comparisons keep the original caller behavior.
 
 ## What executes
 
@@ -49,3 +50,19 @@ These are deliberate OpenQ5 policies in a separate program.
 - Five sensor inputs exercise the shared fault counter during a job. Each test observes the first ten bad measurements. On the eleventh it checks the warning, the closed file and the disabled outputs. The next two control periods must leave the file offset unchanged.
 
 This is evidence for an inhibited file reader. A stop with existing heat, buffered motion, a blocked wait or a tuning operation needs separate tests. The [readiness assessment](F103-readiness.md) tracks the remaining work.
+
+## Choose a file on the touchscreen
+
+The [panel test](../reconstruction/inspection_panel_test.py) drives the touch controller and checks the LCD data. Files is the only active Home button. The browser and the confirmation use the reconstructed input handlers. The application supplies [new labels](../src/independent/inspection_resources.h), a [printable ASCII font](../src/independent/inspection_font.h) and an [inspection result](../src/services/inspection_panel.c). The SPI chip supplies generated blocks of color. No test draws the answer into the LCD.
+
+| Action | Required result |
+| --- | --- |
+| Select a file and press Cancel | Return to the list without opening the file. The previous choice is cleared. |
+| Press OK | The screen says READING. The reader opens the displayed path. The file cannot start another job. |
+| Send `M25`, then `M24` | PAUSED keeps the reader and offset. READING resumes at the same byte. Touching the button during the pause cannot leave the page. |
+| Read the last byte | A 100 percent indication alone cannot end the job. The next read must report end of file and the close must succeed. Only then can DONE return to Home. |
+| Stop or lose a read | STOPPED stays on the screen. The reader closes and another start requires reset. A sensor alarm after the display update closes the reader immediately. The next display update draws the warning. |
+
+The three touch routes reach 429 different C entries across FAT12, FAT16 and FAT32. They check two jobs per boot, the final character on each line of a long path, the rendered button and the file lock. After Cancel and Back, idle `M24` and `M25` requests leave the card mounted. The counts overlap the serial and status tests. Separate tests check serial starts from Home, refusal of a second file during a pause, release of the card, four failed read interrupts, a final `M81`, a mid-file `M112`, the end marker and two sensor failures.
+
+The test chip has no character conversion table. The panel omits unsupported names before converting a directory entry. Otherwise the program can attempt a read before the table or present two different names with the same missing glyphs. The tests put an unsupported long name and a short name with a high byte before a valid file. Both the serial list and the screen must show the valid job. A path up to 85 bytes uses the existing break at byte 32. Paths from 86 to 98 bytes break at byte 50, leaving room for the rest of the name on the second line.

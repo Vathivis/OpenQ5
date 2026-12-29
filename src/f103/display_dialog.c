@@ -7,7 +7,12 @@ enum {
 	WRAPPED = 0x2000c964, ENCODING = 0x2000cb30
 };
 #define RESOURCE_TEXT(offset) ((const uint8_t *)Q5_RESOURCE(offset))
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "../independent/inspection_resources.h"
+#define EMPTY openq5_inspection_text(0x26114)
+#else
 #define EMPTY RESOURCE_TEXT(0x26114)
+#endif
 
 int q5_widget_id(void) {
 	for (unsigned i = 0; i < 100; ++i) {
@@ -77,13 +82,20 @@ static void file_label(void) {
 	while (path[length])
 		++length;
 	if (length > 32) {
+		unsigned split = 32;
+#ifdef OPENQ5_INSPECTION_PANEL
+		// The cold font fits 53 characters on a line. Keep the end of
+		// each accepted path visible, including the file extension.
+		if (length > 85)
+			split = 50;
+#endif
 		uint8_t *wrap = (uint8_t *)WRAPPED;
 		for (unsigned i = 0; i < 100; ++i)
 			wrap[i] = 0;
-		for (unsigned i = 0; i < 32; ++i)
+		for (unsigned i = 0; i < split; ++i)
 			wrap[i] = path[i];
-		wrap[32] = '\n';
-		for (unsigned i = 32; i <= length; ++i)
+		wrap[split] = '\n';
+		for (unsigned i = split; i <= length; ++i)
 			wrap[i + 1] = path[i];
 		path = wrap;
 	}
