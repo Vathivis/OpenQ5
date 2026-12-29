@@ -57,6 +57,21 @@ def failed(sections, entries, address, clusters, kind, scenario, status, data):
 	return b.eeprom
 
 
+def comments(sections, entries, provider, clusters, kind):
+	# The tail looks for a key at any offset. A disabled line, a trailing
+	# comment or a comment split over two reads must not activate it.
+	plain = b">cfg_insert_det_module 1\n>message_version:ok"
+	data = (b"#>cfg_hardware_test_enable 1\r\n" + b" "*96 +
+		b"# >cfg_insert_det_module 0\n>cfg_insert_det_module 1#>cfg_insert_det_module 0\r\n"
+		b">message_version:ok# >cfg_hardware_test_enable 1")
+	read = profile_provider_test.test_card
+	expected = read(sections, entries, provider, plain, clusters, kind)
+	ui, mirror, _, events = expected
+	require(ui[0x1e1] == mirror[0x778] == 1 and not ui[0x1ec])
+	require(events == [("store", 0x778, 1, b"\x01"), ("spi", 0x111a, b"ok\0")])
+	require(read(sections, entries, provider, data, clusters, kind) == expected)
+
+
 def verify(sections, entries):
 	elf = ELFFile(BytesIO((build.OUT/Profile.executable).read_bytes()))
 	names = build.symbols(elf)
@@ -70,6 +85,7 @@ def verify(sections, entries):
 		("first", READ, VALID), ("second", READ, PART.ljust(512)+b"\n"+VALID),
 		("zero", LINE, PART+b"# bad\0line\n"), ("length", LINE, PART+b"#"*740+b"\n"))
 	for clusters, kind in ((1000, 1), (7000, 2), (70000, 2)):
+		comments(sections, entries, names["openq5_resume"] & ~1, clusters, kind)
 		ui, mirror, changed, events = profile_provider_test.test_card(
 			sections, entries, names["openq5_resume"] & ~1, full, clusters, kind)
 		require(not any(ui) and not any(mirror) and not changed)
@@ -77,9 +93,11 @@ def verify(sections, entries):
 		failed(sections, entries, address, clusters, kind, "capacity", CAPACITY, full+b"H")
 		for scenario, status, data in cases:
 			chip = failed(sections, entries, address, clusters, kind, scenario, status, data)
-		# Reboot with the retained EEPROM after the last failure. Use a
-		# complete profile and a line at the accepted limit of 740 bytes.
-		data = b"#"*739+b"\n"+VALID
+		# Reboot with the retained EEPROM after the last failure.
+		# A UTF-8 signature precedes the first real key. Leave the last
+		# line unterminated and exercise the full 740-byte comment limit.
+		first, rest = VALID.split(b"\n", 1)
+		data = b"\xef\xbb\xbf"+first+b"\n"+b"#"*739+b"\n"+rest.rstrip(b"\n")
 		fs, _ = card(Independent(sections, entries), clusters, kind, data)
 		b = Profile(sections, entries, chip, True)
 		b.attach_card(Volume(clusters, 1, 0), kind, fs.disks[0].blocks, False)

@@ -49,6 +49,7 @@ static OpenQ5SettingsStatus read_lines(ConfigFile *input, unsigned options, Pend
 	// can scan past a delimiter for the second member of a coordinate.
 	uint8_t block[128], line[LINE_BYTES];
 	unsigned used = 0;
+	int first = 1;
 	for (;;) {
 		uint32_t count;
 		if (q5_file_read(&input->file, block, sizeof(block), &count))
@@ -60,12 +61,27 @@ static OpenQ5SettingsStatus read_lines(ConfigFile *input, unsigned options, Pend
 			// Complete the last line even when it has no final LF.
 			block[count++] = '\n';
 		}
-		for (unsigned i = 0; i < count; ++i) {
+		// A text editor can put a UTF-8 signature before the first key.
+		// Recognize it only at the start of the file.
+		unsigned start = first && count >= 3 && block[0] == 0xef &&
+			block[1] == 0xbb && block[2] == 0xbf ? 3 : 0;
+		first = 0;
+		for (unsigned i = start; i < count; ++i) {
 			uint8_t byte = block[i];
 			if (!byte || used == MAX_INPUT)
 				return OPENQ5_SETTINGS_LINE;
 			line[used++] = byte;
 			if (byte == '\n') {
+				// The original tail searches the whole buffer for keys.
+				// Never pass it disabled options or examples in comments.
+				// Validate the full physical line before cutting it here.
+				for (unsigned j = 0; j < used; ++j) {
+					if (line[j] == '#') {
+						line[j] = '\n';
+						used = j + 1;
+						break;
+					}
+				}
 				q5_clear_bytes(line + used, sizeof(line) - used);
 				if (options & OPENQ5_SCALARS)
 					openq5_apply_setting(line);
