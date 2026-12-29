@@ -37,6 +37,7 @@ import recovery_name_limits
 import recovery_service_test
 import record_service_test
 import rejected_upload_test
+import sd_confirmation_test
 import sd_provider_drain
 import sd_provider_filter
 import sd_provider_hold_recovery
@@ -285,6 +286,7 @@ SUITES = {
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
 	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
 	"inspection": {"file": cold_job_test.verify},
+	"selection": {"confirmation": sd_confirmation_test.exercise, "reader": sd_confirmation_test.previous_reader},
 	"simulated": {
 		"waits": simulated_stop_test.blocked,
 		"motion": simulated_stop_test.in_motion,
@@ -342,8 +344,10 @@ def emulator_links(archive, owners):
 	return {
 		"guarded": guarded_link(archive, owners),
 		"protected": alternate(archive, owners, "protected", **cold_start.GUARDS, panel_temperatures=True),
+		"selection": alternate(archive, owners, "selection", **cold_start.GUARDS,
+			panel_temperatures=True, guard_selection=True),
 		"simulated": alternate(archive, owners, "simulated", **cold_start.GUARDS,
-			panel_temperatures=True, stop_guard=True),
+			panel_temperatures=True, stop_guard=True, guard_selection=True),
 		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
 		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
 	}

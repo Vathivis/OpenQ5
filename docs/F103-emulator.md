@@ -10,11 +10,24 @@ Use the [build commands](RECONSTRUCTION.md#what-runs-today) from the project roo
 | `application_services.elf` | The [OpenQ5 services](../src/services/application_services.c) supply the missing calls. Tests include automatic recovery, delayed file errors and the original panel code. |
 | `guarded/application_services.elf` | The same services with early sensor validation, confirmed recovery, file checks, refusal of competing job requests and the isolated identifier display. |
 | `protected/application_services.elf` | Add saved-name checks, protect the recovery file, reject automatic hardware tests and keep display rounding local. This build still uses generated panel resources. |
-| `simulated/application_services.elf` | Test a separate stop policy with simulated heater outputs, timer interrupts and active jobs. Use only a one-tool delta profile with a bed and two type 1 sensors. |
+| `selection/application_services.elf` | Keep a file confirmation tied to one choice and invalidate it on card release. |
+| `simulated/application_services.elf` | Combine the file confirmation checks with a separate stop policy, simulated heater outputs, timer interrupts and active jobs. Use only a one-tool delta profile with a bed and two type 1 sensors. |
 | `cold/application_services.elf` | [Independent startup](F103-independent.md) with local vectors and Home resources. Only status commands are available. |
 | `inspection/application_services.elf` | [Independent file inspection](F103-independent.md#read-a-job-without-printing) with motion and heat inhibited. |
 
-The build command creates all seven files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+The build command creates all eight files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+
+## Confirm the displayed file
+
+The service tests reproduced a choice of `PRINT.GCO` on screen while the reader opened `SECOND.GCO`. A serial selection could change the retry name without updating the caption. In the reverse order, a touch could change that name and leave the old reader open after Cancel. Also, removing and remounting a card with the same names could start different contents from the old confirmation.
+
+The [confirmation checks](../reconstruction/sd_confirmation_test.py) use the actual caption, file locks, EEPROM name, card contents and the first command read from each file. The two jobs have the same size. One returns temperature and the other returns position.
+
+- A touch releases an earlier idle reader before it changes the name. Cancel leaves no reader. On the list, a request to start without a reader or pause without a running job leaves the card mounted.
+- During confirmation, `M20` and `M27` remain available. The program refuses `M21`, `M23`, `M24`, `M25`, `M28`, `M30` and `M32`. It discards a refused upload through `M29`.
+- `M22` clears the list and the old choice before it releases the card. Home appears. After `M21` the operator must make a new selection. An additional touch at the old OK location can now select Tools. It cannot confirm the previous job.
+
+The tests cover explicit card release on three simulated FAT types. They do not establish that the board detects physical removal. An open file confirmation and a pending recovery decision use different checks.
 
 ## Stop with active outputs
 

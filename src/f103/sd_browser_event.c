@@ -44,6 +44,12 @@ static void select_item(int handle) {
 		if (!folder && openq5_job_busy(Q5_PRINT_STATE))
 			return;
 #endif
+#ifdef OPENQ5_GUARD_SELECTION
+		if (!folder && !openq5_clear_selection(Q5_PRINT_STATE)) {
+			q5_error_line("SD request failed");
+			return;
+		}
+#endif
 		char *dest = (char *)(folder ? Q5_BROWSER_PATH : Q5_BROWSER + 0x13c);
 		q5_fill_bytes(dest, folder ? 100 : 150, 0);
 		q5_string_copy(dest, path);

@@ -156,6 +156,12 @@ int q5_dialog_event(Q5Message *message) {
 		return 0;
 	if (message->source != Q5_HANDLE(Q5_CONFIRM)) {
 		if (message->source == Q5_HANDLE(Q5_CANCEL)) {
+#ifdef OPENQ5_GUARD_SELECTION
+			if (Q5_U8(Q5_DIALOG) == 1 && !openq5_clear_selection(Q5_PRINT_STATE)) {
+				q5_error_line("SD request failed");
+				return 0;
+			}
+#endif
 #ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
 			// Keep the window and marker available for a remount and
 			// retry when the record could not be removed from the card.

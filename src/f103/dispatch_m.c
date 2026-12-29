@@ -12,6 +12,9 @@
 #ifdef OPENQ5_PROTECT_RECOVERY_MEDIA
 #include "card_job.h"
 #endif
+#ifdef OPENQ5_GUARD_SELECTION
+#include "display_home.h"
+#endif
 #include "display_job.h"
 #include "display_menu.h"
 #include "display_navigation.h"
@@ -80,6 +83,39 @@ static void card_command(Q5Command *command) {
 	int text = command->fields & TEXT;
 	const char *path = 0;
 	unsigned number = command->m;
+#ifdef OPENQ5_GUARD_SELECTION
+	unsigned page = Q5_U8(Q5_MENU_ID);
+	int confirming = page == 21 && Q5_U8(Q5_DIALOG) == 1;
+	// With no reader, the M24 failure continuation clears the mounted
+	// flag. An idle M25 also leaves the browser for the pause screen.
+	if (page == 2 && ((number == 24 && !Q5_PRINT_STATE->file.volume) ||
+			(number == 25 && !Q5_PRINT_STATE->active))) {
+		q5_error_line("SD request failed");
+		return;
+	}
+	// Reject before the mapped continuation can replace the caption,
+	// switch pages or start a different open handle. A rejected upload
+	// must still consume its data through M29.
+	if (confirming && number != 20 && number != 22 && number != 27) {
+		if (number == 28 && text)
+			openq5_decline_upload(Q5_PRINT_STATE);
+		q5_error_line("SD request failed");
+		return;
+	}
+	if (number == 22 && (confirming || page == 2)) {
+		// Invalidate both the visible controls and the cached directory
+		// before releasing the card. M21 cannot revive the old choice.
+		q5_menu_clear();
+		Q5PrintState *job = Q5_PRINT_STATE;
+		job->rows = 0;
+		job->browser_cursor = job->browser_count = 0;
+		q5_clear_bytes(job->names, sizeof(job->names));
+		q5_clear_bytes(job->types, sizeof(job->types));
+		job->path[0] = 0;
+		Q5_U8(0x20002268) = 0;
+		q5_menu_01();
+	}
+#endif
 #ifdef OPENQ5_HOLD_RECOVERY
 	// M23 replaces the saved name and M24 resets the clock before the
 	// request. M25 can switch the page. A new job can overwrite the

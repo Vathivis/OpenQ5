@@ -82,7 +82,9 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True,
 		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
 		protect_recovery_media=False, reject_diagnostics=False, cold_start=False, panel_temperatures=False,
-		inspect_job=False, stop_guard=False):
+		inspect_job=False, stop_guard=False, guard_selection=False):
+	if guard_selection and not (protect_recovery_media and (panel_temperatures or inspect_job)):
+		raise ValueError("File confirmation needs a protected service link or read-only inspection")
 	if stop_guard and (cold_start or not (protect_recovery_media and reject_diagnostics
 			and panel_temperatures and panel_identifier and display_fields)):
 		raise ValueError("The stop experiment requires the protected service link and cannot modify a cold link")
@@ -157,6 +159,8 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				(hold_recovery, "OPENQ5_HOLD_RECOVERY", ("dispatch_m",)),
 				(protect_recovery_media, "OPENQ5_PROTECT_RECOVERY_MEDIA",
 					("dispatch_m", "display_actions", "sd_main_loop", "card_job")),
+				(guard_selection, "OPENQ5_GUARD_SELECTION",
+					("dispatch_m", "display_actions", "sd_browser_event", "card_job")),
 				(cold_start, "OPENQ5_COLD_START", ("platform", "application", "printer_setup",
 					"display_fixed", "display_choices", "display_assets", "display_home",
 					"dispatch", "timers", "thermal_pwm", "settings_reader", "sd_main_loop")),

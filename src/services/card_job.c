@@ -114,6 +114,18 @@ static int release_idle_file(Q5PrintState *job) {
 	return !job->file.volume || !q5_file_close(&job->file);
 }
 
+#ifdef OPENQ5_GUARD_SELECTION
+int openq5_clear_selection(Q5PrintState *job) {
+	// The panel caption and the retry name share a buffer. An earlier
+	// M23 reader must not survive the next change of that name.
+	if (!release_idle_file(job))
+		return 0;
+	job->position = job->size = 0;
+	SELECTED[0] = 0;
+	return 1;
+}
+#endif
+
 int openq5_select_job(Q5PrintState *job, const char *path) {
 	if (!path || !*path || !release_idle_file(job))
 		return 0;
