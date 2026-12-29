@@ -8,7 +8,7 @@
 #include "runtime.h"
 #include "sd_name_io.h"
 #include "services.h"
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 #include "../independent/home_panel.h"
 #endif
 
@@ -20,7 +20,7 @@ enum {
 
 uintptr_t q5_font_select(uintptr_t font) {
 	uintptr_t previous = Q5_U32(0x2000cb2c);
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	if (font == MENU_FONT || font == Q5_RESOURCE(0x705d0) || font == Q5_RESOURCE(0x6ed4c))
 		font = openq5_home_font();
 #ifdef OPENQ5_INSPECTION_PANEL

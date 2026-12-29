@@ -91,6 +91,17 @@ static void card_command(Q5Command *command) {
 	unsigned page = Q5_U8(Q5_MENU_ID);
 	char folder[sizeof(CARD_NAME)];
 	int confirming = page == 21 && Q5_U8(Q5_DIALOG) == 1;
+#ifdef OPENQ5_SIMULATED_BOARD
+	if ((number == 24 && (!Q5_PRINT_STATE->file.volume || Q5_PRINT_STATE->active)) ||
+			(number == 25 && !Q5_PRINT_STATE->active)) {
+		q5_error_line("SD request failed");
+		return;
+	}
+	if (number == 22 && openq5_job_busy(Q5_PRINT_STATE)) {
+		openq5_request_stop();
+		openq5_finish_stop();
+	}
+#endif
 #ifdef OPENQ5_INSPECTION_PANEL
 	// The panel can stop an inspection after the receiver published
 	// the command but before this dispatch in the same foreground pass.
@@ -211,6 +222,10 @@ static void card_command(Q5Command *command) {
 #endif
 	} else if (number == 24 || number == 25)
 		print_transition(number == 24);
+#ifdef OPENQ5_SIMULATED_BOARD
+	if (page == 1 && (number == 24 || number == 25 || number == 32))
+		q5_home_message();
+#endif
 #ifdef OPENQ5_INSPECTION_PANEL
 	if (page == 1 && (number == 24 || number == 32) && Q5_PRINT_STATE->active) {
 		q5_menu_clear();
@@ -231,9 +246,9 @@ static __attribute__((used)) void selected_file(void) {
 static __attribute__((used)) void print_transition(int start) {
 	if (!Q5_PRINT_STATE->mounted)
 		return;
-#ifdef OPENQ5_INSPECT_JOB
-	// The cold link has no print controls. The optional inspection
-	// panel handles its own page and pause label after the request.
+#if defined(OPENQ5_INSPECT_JOB) || defined(OPENQ5_SIMULATED_BOARD)
+	// The independent displays update their own status after the
+	// request. They do not have the ordinary print or pause pages.
 	if (start)
 		q5_print_time_start();
 	else

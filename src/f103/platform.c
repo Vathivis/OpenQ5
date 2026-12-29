@@ -40,7 +40,7 @@ void q5_clock_startup(void) {
 		RCC_CFGR |= 2;
 		while ((RCC_CFGR & 12) != 8) {}
 	}
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	SCB_VTOR = (uintptr_t)openq5_vectors;
 #else
 	SCB_VTOR = 0x08000000;

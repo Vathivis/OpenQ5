@@ -1,6 +1,6 @@
 # Can OpenQ5 run on its own?
 
-**All 962 known F103 entries compile from source.** The [independent cold test](F103-independent.md) starts at reset, reads the card, draws Home and answers status commands. The inspection build also reads a job with heat and motion off. These are emulator builds. There is no board build or release image.
+**All 962 known F103 entries compile from source.** The [independent cold test](F103-independent.md) starts at reset, reads the card, draws Home and answers status commands. The inspection build also reads a job with heat and motion off. A separate [print simulation](F103-independent.md#run-a-job-with-simulated-outputs) runs the serial controls, SD reader, heater control and one extruder move together without supplied firmware replies. There is no board build or release image.
 
 ## Why the count stopped at 942
 

@@ -72,6 +72,7 @@ import sd_release_priority
 import sd_folder_selection
 import sensor_override_test
 import settings_fault_test
+import simulated_board_test
 import simulated_pin_test
 import simulated_stop_test
 import startup_service_test
@@ -293,6 +294,7 @@ PROTECTED = {
 	"temperature": partial(panel_temperature_test.verify, corrected=True),
 }
 SUITES = {
+	"board_simulation": simulated_board_test.TESTS,
 	"services": CASES, "baseline": BASELINE, "confirm": CONFIRM, "checked": CHECKED, "guarded": GUARDED,
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
 	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
@@ -395,6 +397,7 @@ def emulator_links(archive, owners):
 			panel_temperatures=True, guard_selection=True),
 		"simulated": alternate(archive, owners, "simulated", **cold_start.GUARDS,
 			panel_temperatures=True, stop_guard=True, guard_selection=True, check_samples=True),
+		"board_simulation": alternate(archive, owners, "board_simulation", **simulated_board_test.OPTIONS),
 		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
 		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
 		"panel": alternate(archive, owners, "panel", **cold_start.GUARDS,

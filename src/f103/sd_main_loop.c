@@ -56,8 +56,8 @@ static void display_status(void) {
 	q5_text_foreground(255);
 	for (int i = 0; i < 6; ++i) {
 		if (Q5_U8(Q5_UI + 0xf5 + i) == 1) {
-#ifdef OPENQ5_COLD_START
-			// The cold link has one tool and one bed. Both sensors can
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
+			// These tests have one tool and one bed. Both sensors can
 			// set the common high temperature flag in check_range.
 			// Rewrite all 12 cells when a shorter warning replaces a longer one.
 			static const uint8_t faults[][13] = {

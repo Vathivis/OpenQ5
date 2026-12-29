@@ -15,7 +15,7 @@
 #include "limits.h"
 #include "numbers.h"
 #include "platform.h"
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 #include "../independent/home_panel.h"
 #endif
 #ifdef OPENQ5_INSPECTION_PANEL
@@ -72,7 +72,7 @@ static void board_setup(void) {
 	q5_gpio_set(0x40011800, 0x20);
 	q5_gpio_set(0x40011800, 0x40);
 	q5_widget_ids_init();
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	q5_vector_base((uintptr_t)openq5_vectors, 0);
 #else
 	q5_vector_base(0x08000000, 0x7000);
@@ -153,7 +153,7 @@ int q5_main(void) {
 		(int16_t)Q5_U16(Q5_UI + 0x90), (int16_t)Q5_U16(Q5_UI + 0x8e));
 	q5_load_resume_file();
 	q5_language_labels();
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	openq5_home_labels();
 #ifdef OPENQ5_INSPECTION_PANEL
 	openq5_inspection_labels();

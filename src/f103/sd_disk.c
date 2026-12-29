@@ -4,8 +4,14 @@
 unsigned q5_disk_initialize(unsigned drive) {
 	if (drive != 1 && drive != 2)
 		return *(volatile uint8_t *)0x200028b4;
+#ifdef OPENQ5_SIMULATED_BOARD
+	// Report an uninitialized drive to FAT. A failed identification
+	// must not proceed to the first block request.
+	return q5_sd_init() != 0;
+#else
 	q5_sd_init();
 	return 0;
+#endif
 }
 
 unsigned q5_disk_status(unsigned drive) {

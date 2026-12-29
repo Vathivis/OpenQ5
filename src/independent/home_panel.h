@@ -3,7 +3,7 @@
 
 #include "display_menu.h"
 
-// Only the cold emulator target uses these English labels and image names.
+// The independent emulator builds use these English labels and image names.
 // The application owns the strings. Pixel data comes through the SPI driver.
 static inline void openq5_home_labels(void) {
 	const uintptr_t home = 0x2000ab24;
@@ -12,8 +12,13 @@ static inline void openq5_home_labels(void) {
 	Q5_U32(home + 16) = (uintptr_t)"FILES";
 	Q5_U32(home + 32) = (uintptr_t)"SETTINGS";
 	Q5_U32(home + 36) = (uintptr_t)"TOOLS";
+#ifdef OPENQ5_SIMULATED_BOARD
+	Q5_U32(home + 44) = (uintptr_t)"OPENQ5 - SIMULATOR";
+	Q5_U32(home + 48) = (uintptr_t)"OPENQ5 - SIMULATOR";
+#else
 	Q5_U32(home + 44) = (uintptr_t)"OPENQ5 - COLD TEST";
 	Q5_U32(home + 48) = (uintptr_t)"OPENQ5 - COLD TEST";
+#endif
 }
 
 static inline const uint8_t *openq5_image_name(uintptr_t token) {

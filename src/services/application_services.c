@@ -8,7 +8,7 @@
 #ifdef OPENQ5_STOP_GUARD
 #include "simulated_stop.h"
 #endif
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 #include "command_queue.h"
 #include "sd_browser_page.h"
 #include "sd_fat.h"
@@ -70,16 +70,25 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 		return 1;
 	}
 	case OPENQ5_PRINT_SETUP:
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 		// The profile reader has closed its file. The cached root can
 		// now describe a different card, even with no handles open.
 		if (q5_volume_register(1, &Q5_PRINT_STATE->volume) || !openq5_mount_card(state)) {
+#ifdef OPENQ5_SIMULATED_BOARD
+			openq5_request_stop();
+#endif
 			q5_volume_register(1, 0);
 			Q5_PRINT_STATE->mounted = 0;
 			Q5_PRINT_STATE->scan_status = OPENQ5_DIRECTORY_ERROR;
 			Q5_U8(Q5_BROWSER + 0x13c) = 0;
+#ifdef OPENQ5_SIMULATED_BOARD
+			// The stop latch blocks new work. The original fatal
+			// message would also block reports and recommend M999.
+			q5_error_line("SD startup mount failed");
+#else
 			Q5_COMMAND_QUEUE->fatal = "SD startup mount failed";
 			q5_error_line(Q5_COMMAND_QUEUE->fatal);
+#endif
 		}
 		// Keep the timer and status loop running after a media failure.
 		return 1;

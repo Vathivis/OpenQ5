@@ -83,7 +83,9 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
 		protect_recovery_media=False, reject_diagnostics=False, cold_start=False, panel_temperatures=False,
 		inspect_job=False, stop_guard=False, guard_selection=False, check_samples=False,
-		inspection_panel=False):
+		inspection_panel=False, simulated_board=False):
+	if simulated_board and not (stop_guard and check_samples and guard_selection):
+		raise ValueError("The simulated board needs stop, sample and file selection checks")
 	if inspection_panel and not (inspect_job and guard_selection):
 		raise ValueError("The inspection panel requires read-only file inspection and guarded selection")
 	if check_samples and not stop_guard:
@@ -136,6 +138,8 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				flags.append("-DOPENQ5_CHECK_SENSORS")
 			if cold_start:
 				flags.append("-DOPENQ5_COLD_START")
+			if simulated_board:
+				flags.append("-DOPENQ5_SIMULATED_BOARD")
 			if stop_guard:
 				flags.append("-DOPENQ5_STOP_GUARD")
 			if reject_diagnostics:
@@ -173,6 +177,9 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 				(cold_start, "OPENQ5_COLD_START", ("platform", "application", "printer_setup",
 					"display_fixed", "display_choices", "display_assets", "display_home",
 					"dispatch", "timers", "thermal_pwm", "settings_reader", "sd_main_loop")),
+				(simulated_board, "OPENQ5_SIMULATED_BOARD", ("platform", "application", "printer_setup",
+					"display_fixed", "display_choices", "display_assets", "display_home",
+					"settings_reader", "sd_main_loop", "sd_disk", "command_input", "dispatch_m", "simulated_stop")),
 				(inspect_job, "OPENQ5_INSPECT_JOB", ("card_job", "command_input", "dispatch",
 					"dispatch_m", "sd_main_loop")),
 				(inspection_panel, "OPENQ5_INSPECTION_PANEL", ("application", "display_assets",
@@ -190,7 +197,8 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 						guards.setdefault(name, []).append("-D"+policy)
 			for name, policies in guards.items():
 				guard = OUT/("guarded_" + name + ".o")
-				folder = SERVICES if name in ("card_job", "card_browser", "settings_reader", "settings_fields") else SRC
+				folder = SERVICES if name in ("card_job", "card_browser", "settings_reader",
+					"settings_fields", "simulated_stop") else SRC
 				zig("clang", *FLAGS, *policies, "-I", SRC, "-I", SERVICES, "-c", folder/(name+".c"), "-o", guard)
 				extra.append(guard)
 	# The bundled compiler runtime can lower its memcpy back to itself.

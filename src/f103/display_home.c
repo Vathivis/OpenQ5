@@ -24,8 +24,12 @@ enum {
 #include "card_browser.h"
 #include "card_job.h"
 #include "command_queue.h"
+#elif defined(OPENQ5_SIMULATED_BOARD)
+#include "card_browser.h"
+#include "simulated_stop.h"
+#include "sd_print_state.h"
 #endif
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 #define TEMPERATURE_FORMAT ((const uint8_t *)"%d/%d")
 #else
 #define TEMPERATURE_FORMAT TOKEN(0x25884)
@@ -87,7 +91,7 @@ static void fan_label(unsigned format) {
 	unsigned fan = Q5_U8(FAN);
 	int x = fan < 10 ? 227 : fan < 100 ? 232 : 236;
 	blank(text, x, 55);
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	(void)format;
 	q5_format(text, (const uint8_t *)"%u", Q5_U8(FAN));
 #else
@@ -108,6 +112,17 @@ void q5_home_message(void) {
 	if (Q5_COMMAND_QUEUE->fatal) {
 		const char *message = Q5_PRINT_STATE->scan_status == OPENQ5_DIRECTORY_ERROR ?
 			"SD ERROR - RESET" : "STOPPED - RESET";
+		q5_draw_text_at((const uint8_t *)message, 10, 210);
+		return;
+	}
+#elif defined(OPENQ5_SIMULATED_BOARD)
+	if (openq5_stopped() || Q5_PRINT_STATUS) {
+		const char *message;
+		if (openq5_stopped())
+			message = Q5_PRINT_STATE->scan_status == OPENQ5_DIRECTORY_ERROR ?
+				"SD ERROR - RESET" : "STOPPED - RESET";
+		else
+			message = Q5_PRINT_STATUS == 2 ? "SIMULATOR - PAUSED" : "SIMULATOR - RUNNING";
 		q5_draw_text_at((const uint8_t *)message, 10, 210);
 		return;
 	}
@@ -187,8 +202,8 @@ void q5_menu_01_event(Q5Message *message) {
 	if (!message->source || message->source != grid_handle(HOME, 1) ||
 			Q5_COMMAND_QUEUE->fatal || openq5_job_busy(Q5_PRINT_STATE))
 		return;
-#elif defined(OPENQ5_COLD_START)
-	// The cold link currently provides only the Home resources.
+#elif defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
+	// These tests provide only the Home resources.
 	return;
 #endif
 	int h = message->source;

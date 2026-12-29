@@ -19,8 +19,13 @@
 #include "sd_remove.h"
 #include "sd_stream.h"
 #include "state.h"
-#ifdef OPENQ5_INSPECT_JOB
+#if defined(OPENQ5_INSPECT_JOB) || defined(OPENQ5_SIMULATED_BOARD)
 #include "card_job.h"
+#endif
+#ifdef OPENQ5_SIMULATED_BOARD
+#include "display_home.h"
+#include "simulated_stop.h"
+#include "step_queue.h"
 #endif
 
 #define TEXT_IN_USE Q5_COMMAND_QUEUE->text_in_use
@@ -348,6 +353,19 @@ static void finish_file(Q5PrintState *job) {
 	INPUT->length = INPUT->comment = 0;
 	openq5_finish_inspection(0);
 	return;
+#elif defined(OPENQ5_SIMULATED_BOARD)
+	// A move can still be in the timer queue after the last byte.
+	// Keep polling so a stop can interrupt it. Never report success
+	// while a heater is requested or the reader still owns a lock.
+	if (STEP_COUNT)
+		return;
+	openq5_drop_heater_outputs();
+	if (!openq5_abort_print(job)) {
+		openq5_request_stop();
+		q5_error_line("SD close failed");
+		return;
+	}
+	q5_home_message();
 #endif
 	job->active = 0;
 	q5_output("Done printing file");
@@ -370,6 +388,16 @@ static void finish_file(Q5PrintState *job) {
 static int read_file_byte(Q5PrintState *job, uint8_t *byte) {
 	uint32_t count = 0;
 	uint32_t data = UINT32_MAX;
+#ifdef OPENQ5_SIMULATED_BOARD
+	// Never seek back into a file by name after a failed transfer.
+	// A different card could now have an unrelated file at that path.
+	if (q5_file_read(&job->file, &data, 1, &count) || count != 1 || data == UINT32_MAX) {
+		openq5_request_stop();
+		INPUT->length = INPUT->comment = 0;
+		q5_error_line("SD read failed");
+		return 0;
+	}
+#else
 	q5_file_read(&job->file, &data, 1, &count);
 	// A byte of 0xff leaves the sentinel unchanged, just like a short read.
 	if (data == UINT32_MAX) {
@@ -405,6 +433,7 @@ static int read_file_byte(Q5PrintState *job, uint8_t *byte) {
 			return 0;
 		}
 	}
+#endif
 	*byte = data;
 	return 1;
 }

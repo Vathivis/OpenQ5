@@ -1,6 +1,6 @@
 # Independent F103 startup in the emulator
 
-**OpenQ5 starts one ARM executable from its own vectors.** It reads a generated SD card, draws Home and answers serial status requests. The file inspection tests use the serial port or the touchscreen. All three builds inhibit heater output and motor steps. They cannot print a part or run on a Q5 board.
+**OpenQ5 starts an ARM executable from its own vectors.** It reads a generated SD card, draws Home and answers serial status requests. The three cold builds inhibit heater output and motor steps. A separate [print simulation](#run-a-job-with-simulated-outputs) observes heater and step signals in the emulator. These builds cannot print a part or run on a Q5 board.
 
 ## Repeat the checks
 
@@ -12,7 +12,32 @@ uv run --python 3.15t reconstruction/cold_start.py --inspect-job
 uv run --python 3.15t reconstruction/cold_start.py --panel
 ```
 
-Each command builds `application_services.elf` under `build/reconstruction`, in the `cold`, `inspection` or `panel` folder. Each compiles all 962 entries and links the selected C replacements. The [full test harness](../reconstruction/application_service_test.py) includes all three variants. The normal stock comparisons keep the original caller behavior.
+Each command builds `application_services.elf` under `build/reconstruction`, in the `cold`, `inspection` or `panel` folder. Each compiles all 962 entries and links the selected C replacements. The [full test harness](../reconstruction/application_service_test.py) includes these builds and the separate simulator. The normal stock comparisons keep the original caller behavior.
+
+## Run a job with simulated outputs
+
+```powershell
+uv run --python 3.15t reconstruction/simulated_board_test.py
+```
+
+The [simulator test](../reconstruction/simulated_board_test.py) builds `board_simulation/application_services.elf` under the same directory. It uses no vendor file, preloaded application data or supplied service returns. A separate CPU creates the card. The test starts the program with an empty EEPROM. The configuration, startup, display, serial and file code all run on the simulated processor. The temperature inputs come from the test. The tests do not model heating a real nozzle.
+
+The serial port selects a generated job with `M23` and `M24`, or starts it with `M32`. The Home screen shows the job state. The test checks the actual LCD pixels after start, pause, resume, completion and stop. This build has no touch controls for printing. The touchscreen inspection build above still has both outputs inhibited.
+
+| Test | Result in the simulator |
+| --- | --- |
+| Three fresh starts on FAT12, FAT16 and FAT32 | Six complete files reached 379 different entries. Each start includes a pause at byte 28, a resume and a second job on a new file handle. One move crosses byte 512. Another file ends without a newline. |
+| Extrusion limit of 175 °C | At 175.20 °C each move produces 36 extruder pulses. At 174.88 °C none produces a pulse. The other three motors stay idle. |
+| Completion without a heater shutdown line | The reader waits for the last queued move. Both heater targets, requests, latches and output registers clear before the file closes. The lock is free before the completion report. |
+| Serial stop after 10 pulses | Both outputs clear in the receive interrupt. Another 32 step timer interrupts produce no pulses. The next foreground pass clears the queue and closes the file. |
+| Bad sensor window while paused | The 64th sample gives a filtered count of 127. The timer handler shuts off both outputs while the reader is still open. The foreground reports the fault. |
+| Stop in the file or card release during a job | The program closes the file once and requires reset. A later heat command in the file stays unread. Card release also stops a paused job. |
+| Four SD read faults at a sector boundary and a byte of `0xff` | Each stops the job before the incomplete command can run. The program does not reopen a file by name on an uncertain medium. |
+| Card identification timeout, first block timeout or invalid boot signature after setup reads the profile | The screen shows SD ERROR - RESET. Temperature reports work. A reset is required before a new job. If identification fails, the program does not issue a block command. |
+
+Seven startup checks reject a missing file, missing heater limits, a second tool, an unsupported sensor, automatic diagnostics and two pending recovery markers. Eighteen build checks reject missing safeguards and incompatible cold test options.
+
+These are OpenQ5 decisions for a separate simulator. The original constructor and several print services are unavailable. The earlier service link can report completion with both heater requests and the file lock still set. That link remains available for comparison. The simulator tests cover a short extruder move. They do not prove axis positioning, recovery, a complete print, physical output levels or shutdown time on the printer.
 
 ## What executes
 

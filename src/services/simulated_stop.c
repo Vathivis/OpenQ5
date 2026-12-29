@@ -2,6 +2,10 @@
 // the simulated one-tool Q5 with its bed enabled. No board target.
 #include "simulated_stop.h"
 #include "card_job.h"
+#ifdef OPENQ5_SIMULATED_BOARD
+#include "display_home.h"
+#include "display_menu.h"
+#endif
 #include "limits.h"
 #include "report.h"
 #include "step_queue.h"
@@ -110,4 +114,8 @@ void openq5_finish_stop(void) {
 		q5_error_line(OPENQ5_STOP->sensor_fault == 2 ?
 			"PID Autotune sensor out of range" : "Heater sensor out of range");
 	q5_error_line("Stopped. Reset required");
+#ifdef OPENQ5_SIMULATED_BOARD
+	if (Q5_U8(Q5_MENU_ID) == 1)
+		q5_home_message();
+#endif
 }

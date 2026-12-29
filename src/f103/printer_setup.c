@@ -114,8 +114,8 @@ static void correction_limits(void) {
 }
 
 static void startup_home(void) {
-#ifdef OPENQ5_COLD_START
-	// No movement during a cold start, even with a retained homing request.
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
+	// No motion at startup, even with a retained homing request.
 	return;
 #else
 	unsigned restore = (Q5_MOTION_FLAGS >> 5) & 1;

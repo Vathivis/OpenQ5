@@ -118,7 +118,7 @@ static OpenQ5SettingsStatus check_startup(unsigned options) {
 	if (!openq5_prepare_sample_limits())
 		return OPENQ5_SETTINGS_PROFILE;
 #endif
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	uint8_t marker = Q5_U8(Q5_MIRROR + 0x44c);
 	if (marker == 0xa7 || marker == 0xa8)
 		return OPENQ5_SETTINGS_PENDING_JOB;

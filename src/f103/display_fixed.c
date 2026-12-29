@@ -22,9 +22,9 @@ typedef struct {
 	const Fixed *glyphs;
 } FixedFont;
 
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 #include "../independent/home_panel.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#if defined(OPENQ5_INSPECTION_PANEL) || defined(OPENQ5_SIMULATED_BOARD)
 #include "../independent/inspection_font.h"
 #else
 #include "../independent/home_font.h"
