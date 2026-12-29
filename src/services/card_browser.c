@@ -7,7 +7,9 @@
 #ifdef OPENQ5_INSPECTION_PANEL
 #include "card_job.h"
 #include "command_queue.h"
+#include "display_dialog.h"
 #include "display_home.h"
+#include "display_navigation.h"
 #endif
 
 enum { SKIP = 0, ACCEPT = 1, END = 2, IO_ERROR = 3, ROWS = 5, PATH_BYTES = 200 };
@@ -116,13 +118,8 @@ void openq5_browse(int reverse) {
 }
 
 #ifdef OPENQ5_INSPECTION_PANEL
-void openq5_cancel_browser(void) {
+void openq5_clear_browser(void) {
 	Q5PrintState *job = Q5_PRINT_STATE;
-	// Stop before changing pages. A serial command may already be in
-	// the queue, and an idle M23 may still hold a file on this volume.
-	Q5_COMMAND_QUEUE->fatal = "SD directory read failed";
-	if (!openq5_release_card(job))
-		Q5_COMMAND_QUEUE->fatal = "SD directory close failed";
 	job->position = job->size = 0;
 	job->rows = 0;
 	job->browser_cursor = job->browser_count = 0;
@@ -131,12 +128,29 @@ void openq5_cancel_browser(void) {
 	q5_clear_bytes(job->types, sizeof(job->types));
 	q5_clear_bytes((void *)(Q5_BROWSER + 0x13c), 150);
 	q5_text_encoding_default();
-	browser_clear();
+	if (Q5_U8(Q5_MENU_ID) == 2) {
+		// A directory scan can fail before the list window exists.
+		browser_clear();
+		Q5_U8(Q5_MENU_FROM) = 2;
+	} else {
+		q5_menu_clear();
+	}
+	Q5_U8(Q5_DIALOG) = 0;
+	Q5_U16(Q5_DIALOG_WINDOW) = 0;
+	Q5_U16(Q5_CONFIRM) = Q5_U16(Q5_CANCEL) = 0;
 	Q5_U16(Q5_BROWSER_WINDOW) = 0;
 	Q5_U8(Q5_BROWSER_DEPTH) = Q5_U8(Q5_BROWSER_REVERSE) = 0;
 	q5_clear_bytes((void *)Q5_BROWSER_LEVELS, 120);
-	Q5_U8(Q5_MENU_FROM) = 2;
 	q5_menu_01();
+}
+
+void openq5_cancel_browser(void) {
+	// Stop before changing pages. A serial command may already be in
+	// the queue, and an idle M23 may still hold a file on this volume.
+	Q5_COMMAND_QUEUE->fatal = "SD directory read failed";
+	if (!openq5_release_card(Q5_PRINT_STATE))
+		Q5_COMMAND_QUEUE->fatal = "SD directory close failed";
+	openq5_clear_browser();
 	q5_error_line(Q5_COMMAND_QUEUE->fatal);
 }
 #endif

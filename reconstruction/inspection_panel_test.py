@@ -89,10 +89,10 @@ class PanelBoard(ColdBoard):
 
 
 @contextmanager
-def power(sections, entries, clusters, fill, data, path=JOB, *, volume=None):
+def power(sections, entries, clusters, fill, data, path=JOB, *, volume=None, board=PanelBoard):
 	if volume is None:
 		volume, _ = profile_volume(sections, entries, clusters, PROFILE, job=(path, data))
-	b = PanelBoard(sections, entries, bytes(2048))
+	b = board(sections, entries, bytes(2048))
 	m = b.m
 	with ExitStack() as stack:
 		b.connect(stack, Panel(KEYS), volume, dict(volume.blocks), False)
@@ -209,17 +209,83 @@ def held_touch(sections, entries):
 	return dict(boots=3, held=12, acknowledged=12)
 
 
-def check_directory_stop(b):
+def slides(sections, entries):
+	inside, outside = (248, 70), (230, 70)
+	with power(sections, entries, 7000, 0x5c, b"M114\n") as b:
+		for route in ((outside, inside), (inside, outside), (inside, outside, inside)):
+			prompt(b, JOB)
+			accept(b, JOB)
+			for text in (POSITION_REPORT, DONE):
+				foreground(b, text)
+				b.update()
+			b.button(b"DONE")
+			for point in route:
+				for _ in range(3):
+					b.sample(point)
+			b.sample(None)
+			b.button(b"DONE")
+			b.touch(inside, 1)
+	return dict(boots=1, ignored=3, accepted=3)
+
+
+def stopped_home(b, directory):
 	m = b.m
-	require(m.read(PAGE, 1) == 1 and m.read(STATE, 1) == 3)
-	require(m.string(m.read(FATAL)) == b"SD directory read failed")
+	require(m.read(PAGE, 1) == 1 and (m.read(STATE, 1) == 3) == directory)
+	reason = b"SD directory read failed" if directory else b"Inspection stopped"
+	require(m.read(FATAL) and m.string(m.read(FATAL)) == reason)
 	require(not m.read(FILE) and not m.read(LOCKS) and not m.read(FILE+ACTIVE, 1))
 	require(not m.read(FILE+MOUNTED, 1) and not m.read(VOLUMES+4))
+	require(not m.read(DIALOG, 1) and not m.read(DIALOG+4, 2))
+	require(not m.read(DIALOG+12, 4))
 	require(not m.read(CURSOR) and not m.read(COUNT) and not m.read(WINDOW, 2))
 	require(not m.read(DEPTH, 1) and not m.read(REVERSE, 1) and not m.read(ROWS, 1))
 	for address, length in ((LEVELS, 120), (PATH, 100), (SELECTED, 150), (NAMES, 1000), (TYPES, 5)):
 		require(bytes(b.u.mem_read(address, length)) == bytes(length), hex(address))
-	b.text(10, 210, b"SD ERROR - RESET")
+	b.text(10, 210, b"SD ERROR - RESET" if directory else b"STOPPED - RESET")
+
+
+def idle_stops(sections, entries):
+	# Deliver a serial stop in the foreground pass that releases a button.
+	# Neither an old selection nor the new page may initiate another scan.
+	for (clusters, fill), page, points in zip(CARDS, (1, 2, 21), (
+			(FILES, None), (FIRST, (278, 181)), (CANCEL, OK)), strict=True):
+		for line, point in zip((b"M81\n", b"M112\n"), points, strict=True):
+			with power(sections, entries, clusters, fill, b"M114\n"*8) as b:
+				ThermalBoard.elapsed(b, ROOM, ROOM)
+				b.update()
+				if page != 1:
+					b.touch(FILES, 2)
+				report(b, b"M23 PRINT.GCO\n", b" Size:40\r\nFile selected\r\n")
+				b.update()
+				if page == 21:
+					b.touch(FIRST, 21)
+				require(b.m.read(PAGE, 1) == page and b.m.string(SELECTED) == JOB)
+				require(bool(b.m.read(FILE)) == (page != 21))
+				before = b.visits.copy()
+				reads = len(b.served)
+				if point:
+					for _ in range(3):
+						b.sample(point)
+					b.queue_serial(line)
+					b.sample(None)
+					require(b.uart[-1] == STOPPED+b"ok 0\r\n")
+				else:
+					b.send(line)
+					b.update()
+					require(b.uart[-1] == line+STOPPED+b"ok 0\r\n")
+				stopped_home(b, False)
+				b.touch(CANCEL, 1)
+				b.touch(FILES, 1)
+				b.send(b"M32 PRINT.GCO\n")
+				require(b.uart[-1] == b"M32 PRINT.GCO\n"+LOCKED)
+				report(b, b"M105\n", TEMPERATURE)
+				b.update()
+				stopped_home(b, False)
+				visits = b.visits-before
+				require(visits["q5_file_close"] == (page != 21))
+				require(len(b.served) == reads and not visits["q5_browser_page"])
+				require(not visits["q5_file_open"] and not visits["q5_menu_03"])
+	return dict(boots=6, stopped=6, simultaneous=5, closed=4)
 
 
 def directory_errors(sections, entries):
@@ -253,14 +319,14 @@ def directory_errors(sections, entries):
 				if partial:
 					reply = b"ok 0\r\n"+reply+b"Error:Inspection stopped. Reset required\r\n"
 				require(b.uart[-1] == reply, b.uart[-1])
-				check_directory_stop(b)
+				stopped_home(b, True)
 				b.touch(FIRST, 1)
 				b.touch(FILES, 1)
 				b.send(b"M24\n")
 				require(b.uart[-1] == b"M24\n"+LOCKED)
 				report(b, b"M105\n", TEMPERATURE)
 				b.update()
-				check_directory_stop(b)
+				stopped_home(b, True)
 				require(len(b.served) == b.failure+1 and b.served[-1] == flag)
 				visits = b.visits-before
 				require(visits["q5_file_close"] == 1)
@@ -424,5 +490,8 @@ def filenames(sections, entries):
 
 
 def verify(sections, entries):
-	tests = (routes, failures, sensors, serial, filenames, held_touch, directory_errors)
-	return {test.__name__: test(sections, entries) for test in tests}
+	from inspection_memory_test import measure
+	tests = (routes, failures, sensors, serial, filenames, held_touch, slides, directory_errors, idle_stops)
+	results = {test.__name__: test(sections, entries) for test in tests}
+	results["memory"] = measure(sections, entries)
+	return results

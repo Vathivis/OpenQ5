@@ -9,6 +9,7 @@ void openq5_panel_pause(int pause);
 void openq5_panel_finish(int success);
 const uint8_t *openq5_panel_activity(const uint8_t *normal);
 void openq5_panel_released(void);
+void openq5_panel_position(int x, int y);
 int openq5_panel_dismiss(unsigned event);
 
 #endif

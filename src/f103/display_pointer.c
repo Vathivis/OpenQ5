@@ -1,6 +1,9 @@
 #include "display_pointer.h"
 #include "display_touch.h"
 #include "registers.h"
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "inspection_panel.h"
+#endif
 
 enum {
 	CAL = 0x20002798, RAW_X = CAL + 16, RAW_Y = CAL + 20,
@@ -38,6 +41,9 @@ void q5_touch_map(void) {
 			raw_x >= Q5_I32(MIN_Y) && raw_x <= Q5_I32(MAX_Y)) {
 		x = scale(raw_y, x0, x1, 319);
 		y = 240 - scale(raw_x, y0, y1, 239);
+#ifdef OPENQ5_INSPECTION_PANEL
+		openq5_panel_position(x, y);
+#endif
 	}
 	// The first valid reading after a release seeds the next position.
 	int old_x = Q5_I32(PREV_X), old_y = Q5_I32(PREV_Y);

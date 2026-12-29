@@ -2,6 +2,8 @@
 // absent routines. They have no original function addresses.
 #include "card_job.h"
 #ifdef OPENQ5_INSPECTION_PANEL
+#include "card_browser.h"
+#include "display_menu.h"
 #include "inspection_panel.h"
 #endif
 #ifdef OPENQ5_STOP_GUARD
@@ -208,11 +210,15 @@ int openq5_mount_card(Q5PrintState *job) {
 	return job->mounted;
 }
 
-int openq5_release_card(Q5PrintState *job) {
-	if (job->recording || !close_job(job) || q5_volume_register(1, 0))
+static int unregister_card(Q5PrintState *job) {
+	if (q5_volume_register(1, 0))
 		return 0;
 	job->mounted = 0;
 	return 1;
+}
+
+int openq5_release_card(Q5PrintState *job) {
+	return !job->recording && close_job(job) && unregister_card(job);
 }
 
 int openq5_abort_print(Q5PrintState *job) {
@@ -232,7 +238,14 @@ void openq5_finish_inspection(int stopped) {
 		Q5_COMMAND_QUEUE->fatal = "Inspection stopped";
 	int closed = openq5_abort_print(Q5_PRINT_STATE);
 #ifdef OPENQ5_INSPECTION_PANEL
-	openq5_panel_finish(closed && !stopped);
+	if (stopped && Q5_U8(Q5_MENU_ID) != 3) {
+		// A pending touch must not revive the dialog or scan the
+		// directory on a stopped card. The job page keeps its offset.
+		closed = closed && unregister_card(Q5_PRINT_STATE);
+		openq5_clear_browser();
+	} else {
+		openq5_panel_finish(closed && !stopped);
+	}
 #endif
 	if (!closed) {
 		Q5_COMMAND_QUEUE->fatal = "Inspection close failed";

@@ -28,6 +28,23 @@ The [cold board test](../reconstruction/cold_start.py) rejects mapped vendor fla
 
 These checks do not model interrupt latency, exact hardware stacking, sensor wiring, heat transfer or mechanical loads. The ARM code uses emulator addresses. Board placement, memory limits, bootloader compatibility and the physical safety systems remain open.
 
+### Observed memory use
+
+The [memory test](../reconstruction/inspection_memory_test.py) runs a 98-byte path on FAT12, FAT16 and FAT32. It reads a file, pauses, resumes and returns to Home. It records the stack pointer when the processor enters a named function. At each foreground stop it also checks which bytes below the initial stack pointer differ from the power-on pattern. Added memory access hooks changed execution in the emulator, so this test reads the stopped CPU state without those hooks.
+
+| Measurement at `7bd1d84` | Result |
+| --- | ---: |
+| Bytes in the loaded sections | 223,924 |
+| Span including the linker gaps | 289,640 |
+| First address after global data | `0x2000ce8c` |
+| Initial stack pointer | `0x2000f690` |
+| Lowest sampled stack pointer, at SDIO interrupt entry | `0x2000e730` |
+| Lowest changed byte above global data | `0x2000e720` |
+| Distance from initial stack pointer to that byte | 3,952 bytes |
+| Unchanged space between globals and that byte | 6,292 bytes |
+
+These are observations for the test executable at `0x08100000`. The current run reports its own values. A write of the existing pattern can go undetected. A routine can reserve stack space between samples. These measurements do not establish the maximum stack use, free board RAM or a flash layout.
+
 ## Cold status checks
 
 Three starts use FAT12, FAT16 and FAT32. Together the accepted runs reach 348 different application entries. The reader applies a synthetic 88 mm radius and a minimum extrusion temperature of 175 °C. These values are test inputs. Do not copy them to a printer.
@@ -71,5 +88,9 @@ The test chip has no character conversion table. The panel omits unsupported nam
 ### Touch and directory errors
 
 The touch filter can register the first contact during READING and send the button event before the first DONE frame. A press event alone cannot establish that the user saw the result. The panel waits for a sample with no contact after completion. A new press and release on DONE can then close the page. Twelve tests put the end of file on each of the three contact samples and on release. Each checks the DONE pixels and the next tap.
+
+The panel checks each valid position before the touch filter delays it by one sample. If a contact starts outside DONE or moves off the button, the page stays open until a fresh tap. The [touch tests](../reconstruction/inspection_panel_test.py) check a slide in, a slide out and a slide out and back. They check a new tap after each slide.
+
+An idle `M81` or `M112` closes the reader, removes the card registration and clears the file list and confirmation. Home shows STOPPED - RESET after the next refresh. The tests cover Home, the list and the confirmation. Five of the six stops occur on a button release. The old controls and a later `M32` cannot open a file. A stop on the job page keeps the last file position.
 
 The [scanner](../src/services/card_browser.c) in the independent panel reports an I/O failure separately from the end of a directory. The earlier test link could leave old buttons on screen or show part of a new page. The panel now clears both page cursors, all five names and the outstanding selection. It does not retry the same name on an uncertain card. The tests inject four SDIO errors during Next and Previous, with an open serial reader and a file with the same name in a subfolder. Six of these cases also queue `M32` before the touch release. The command must remain blocked after the page changes, and `M105` must still work. These are OpenQ5 rules. The original scanner is missing.

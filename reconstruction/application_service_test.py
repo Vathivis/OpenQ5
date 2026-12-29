@@ -31,6 +31,7 @@ import display_startup_mode_guard
 import fatal_service_test
 import grid_service_test as grid
 import heater_window_test
+import inspection_memory_test
 import panel_temperature_test
 import profile_provider_test as profile
 import recovery_cancel_test
@@ -300,7 +301,10 @@ SUITES = {
 		"serial": inspection_panel_test.serial,
 		"filenames": inspection_panel_test.filenames,
 		"held_touch": inspection_panel_test.held_touch,
+		"slides": inspection_panel_test.slides,
+		"idle_stops": inspection_panel_test.idle_stops,
 		"directory_errors": inspection_panel_test.directory_errors,
+		"memory": inspection_memory_test.measure,
 	},
 	"selection": {
 		"confirmation": sd_confirmation_test.exercise,
