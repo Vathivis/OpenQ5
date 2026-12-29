@@ -1,0 +1,83 @@
+# OpenQ5 F103 DIAG-01
+
+**Offline review only. Do not install this image.** The build contains our own application, startup code and display font. It has no bootloader or vendor update wrapper. The first release name, 2.6, remains reserved.
+
+This is a small program for the assumed Robin Nano V1.2 with an STM32F103VE. It tests a separate boot path. It cannot print, move, heat, home, calibrate, upload a file or save settings. It does not link the printer application. The [stock reconstruction count](F103-readiness.md) is unchanged.
+
+## Build and test offline
+
+Run the following command at the repository root with the dependencies in the local uv cache.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/diagnostic_package.py
+```
+
+The [package script](../reconstruction/diagnostic_package.py) builds twice, compares the results and runs the [Cortex-M3 tests](../reconstruction/diagnostic_test.py). It then verifies the archive contents, checksums and load addresses. It takes no device or firmware path. The Python script header lists the dependency versions. The local run used free-threaded Python 3.15.3 and Zig 0.14.1.
+
+The output directory is `build/diagnostic-f103/`. The file `OpenQ5-F103-DIAG-UNVERIFIED-OFFLINE.zip` contains the following files. The adjacent `.zip.sha256` file identifies the complete archive.
+
+| File | Purpose |
+| --- | --- |
+| `OFFLINE-ONLY.txt` | Limits and open hardware checks |
+| `OpenQ5-F103-DIAG-UNVERIFIED.bin` | Plain application bytes for the emulator |
+| `.elf` and `.map` with the same name | Linked program, sections, symbols and memory locations |
+| `.json` with the same name | File hashes, source hashes and memory layout |
+| `OpenQ5-F103-DIAG-UNVERIFIED-screen.png` | Pixels written by the ARM program to the simulated display |
+| `OFFLINE-TESTS.json` | Test counts and the SHA-256 of the tested application |
+| `SHA256SUMS` | SHA-256 of each of the seven other files |
+
+The reviewed application is 38,720 bytes. Its SHA-256 is `ce10847080764fd107584b28a4f2be652505e4f01dab435d83b99be5d91b106b`. The same tools and 17 input files in a clean directory produced the same bytes and archive. The build needs no vendor file. A later source change requires a new review.
+
+## What the program reports
+
+The [console](../diagnostic/f103/board.c) reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-01 UNVERIFIED` and the lock status at startup. The emulator tests these six exact requests. End a line with CR or LF. The diagnostic has no other command handler.
+
+| Request | Result |
+| --- | --- |
+| `M115` | Build identity |
+| `STATUS` | Heater and motion lock policy, persistent writes off |
+| `M105` | Tool and bed estimates for sensor type 1, plus filtered ADC counts, range warnings or timeouts |
+| `LCD?` | Panel ID and resolution, or unsupported ID |
+| `TOUCH?` | Raw X and Y, released state or SPI timeout. A touch cannot issue a command. |
+| `SD?` | One read of sector zero on an SD version 2 card. It reports capacity class and whether bytes 510 and 511 are 55 AA. It does not mount a volume or read a file. |
+
+The serial test uses USART3 at a nominal 115200 baud, 8N1. Input is polled. A long display or card operation can delay the next request. Unsupported commands, including `M112`, return a diagnostic error. There is no printer emergency-stop interface. An `ok` terminates a recognized report even when its text reports a device error.
+
+The [display](../diagnostic/f103/panel.c) recognizes IDs `9341` and `8552`. It shows output requests, estimates, touch coordinates and SD status. The screen cannot measure heater power or motor current. It updates changed cells at a nominal four polls per second when idle. An unknown ID leaves the backlight off and the console available.
+
+The [sensor code](../diagnostic/f103/sensors.c) samples PC1 and PC0 in 64 pairs. The tests compare the type 1 curve with the 28 endpoints in the [reconstructed table](../src/f103/thermal_sensor.c). The count discards two low bits per conversion before accumulation. No saved calibration or sensor selection is loaded. These values cannot support heater control.
+
+The [SD check](../diagnostic/f103/card.c) uses a one-bit bus on demand. Only CMD17 at address zero transfers sector data. The [card model](../reconstruction/diagnostic_card.py) checks command numbers, arguments, inbound direction and transfer length. A 55 AA signature alone cannot establish that the filesystem is valid.
+
+## Startup and output checks
+
+The [linker script](../diagnostic/f103/diagnostic.ld) uses the [project memory layout](MEMORY.md). The [inspection code](../reconstruction/diagnostic_f103.py) compares the four load segments with the sections and the raw bytes. It rejects undefined symbols, an unexpected load below the application and a wrong vector.
+
+| Region | Location in this build |
+| --- | --- |
+| Application vectors | `0x08007000`, 76 words. Five reserved words are zero. The other 69 exception and interrupt slots select the common fault handler. |
+| Unused space after vectors | 32,464 bytes of `FF` in the local binary. No instructions, constants or stock data. |
+| Instructions | `0x0800F000`, 4,636 bytes. Reset vector `0x0800F001`, fault vector `0x0800F043`. |
+| Constants | `0x0801021C`, 1,316 bytes. The exclusive end is `0x08010740`. |
+| Zeroed globals | `0x20000000`, 256 bytes. No initialized RAM payload. |
+| Stack | 8 KiB reserved below `0x2000F690`. This reservation is not a measured worst case. |
+
+The [reset handler](../diagnostic/f103/entry.S) masks configurable interrupts and selects the application vector table. It calls the output shutdown code before clearing globals. The code uses the internal oscillator and no motor or heater timer. The target clock is the nominal 8 MHz HSI described in the [ST datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1).
+
+| Assumed function | Pins | Requested state |
+| --- | --- | --- |
+| Tool and bed heat | PC3, PA0 | Low |
+| X, Y, Z and extruder enable | PE4, PE1, PB8, PB3 | High |
+| X, Y, Z and extruder step | PE3, PE0, PB5, PD6 | Low after the enable checks |
+
+The program checks each data latch before selecting output mode. It checks modes and latches again before the greeting and on each pass through the main loop. A failed check transfers control to a loop that repeatedly requests the inactive levels. PB3 has a debug function at reset. The code requests release of PB3 after the high latch and output mode checks. It keeps SWD on PA13 and PA14. See [ST RM0008, GPIO and debug pins](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=177).
+
+The [output tests](../reconstruction/diagnostic_gpio.py) observe register writes during every normal test. They also force ten locked modes, ten failed preloads, ten changes at idle and two clock timeouts. They require a silent fault loop with repeated shutdown attempts. The other tests cover 72 rejected command lines, 12 serial error cases, ADC and SPI timeouts, two panel IDs, one unsupported ID, five successful sector reads and 19 SD failure cases. All device replies are simulated. No firmware routine is replaced in these runs.
+
+## What blocks a first board test
+
+1. Confirm the fitted board revision, MCU, heater and driver polarity, and pin mapping. Record the physical off levels across power-up, reset, the bootloader handoff and faults with the loads isolated. Firmware cannot control the interval before its first instruction. A register check cannot measure connector voltage.
+2. Establish the installed bootloader's accepted application format, memory limits, entry conditions and recovery method. The application assumes privileged Cortex-M3 execution and usable SRAM. The emulator does not establish watchdog, debug pin, interrupt stacking or inherited peripheral behavior.
+3. Validate the actual clock, display controller, touch wiring, sensor types, SD timing and serial interface under a separately authorized bench test. Keep the printer out of service until the results support the next step.
+
+**USB update support is unconfirmed.** The [archived GRID10 log](GRID10.md#hardware-checks) shows a previous application answered commands over USB. The [console setup](../src/f103/application.c) and [USART3 pin table](F103-emulator.md) explain the serial path. Earlier Q5 builds use the SD update name `Robin_nano.bin`. None of that establishes that this board's installed bootloader accepts an update over USB or accepts this raw image by any method. No connection or installation was attempted.

@@ -4,9 +4,11 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[F103 DIAG-01](docs/F103-diagnostic.md) is for offline review only. Do not install it.** This separate application starts in the emulator, reports its identity, shows temperature estimates and raw touch readings, and checks one SD sector on request. It has no printing, heating, motion or persistent write commands. Bootloader compatibility, recovery and electrical output states remain unverified.
+
 **[Run the independent emulator test](docs/F103-independent.md).** The ARM program starts from its own vectors, reads settings from a simulated card and draws Home. The [touchscreen test](docs/F103-independent.md#choose-a-file-on-the-touchscreen) opens Files, checks the name, reads the job and shows the result. It also checks pause and resume from the serial port. These tests keep heat and motion off. They use no vendor image or supplied firmware returns.
 
-The [independent print simulation](docs/F103-independent.md#run-a-job-with-simulated-outputs) runs a short SD job from reset with two simulated heaters and an extruder. It checks pause, resume, the temperature limit, end of file and emergency stops in one executable. The program supplies all firmware replies. The test supplies peripheral signals and observes register writes. There is no board image.
+The [independent print simulation](docs/F103-independent.md#run-a-job-with-simulated-outputs) runs a short SD job from reset with two simulated heaters and an extruder. It checks pause, resume, the temperature limit, end of file and emergency stops in one executable. The program supplies all firmware replies. The test supplies peripheral signals and observes register writes. The print application runs only in the emulator.
 
 **Open verification issues** — In the [serial stop tests](docs/RECONSTRUCTION.md#serial-stop-observation), both the mapped 2.5 program and the C build replied `Unknown command:M112` and retained both simulated heater targets. In the [display tests](docs/RECONSTRUCTION.md#home-screen-temperature), a screen update changed the temperature used for the extrusion check. At a constant sensor input, the reading increased from 174.88 °C to 176.88 °C. Both builds then issued 36 simulated extruder steps. These tests use supplied service replies. No printer was connected.
 
