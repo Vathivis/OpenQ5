@@ -12,7 +12,10 @@ enum {
 
 static const uint8_t reading[] = "READING";
 static const uint8_t paused[] = "PAUSED";
-static const uint8_t done[] = "DONE";
+// The caption slot records which part of the gesture we have seen.
+// Each address shows the same text without adding a writable global.
+enum { WAIT_RELEASE, READY, PRESSED };
+static const uint8_t done[3][5] = {"DONE", "DONE", "DONE"};
 static const uint8_t stopped[] = "STOPPED";
 
 void openq5_panel_begin(void) {
@@ -21,9 +24,22 @@ void openq5_panel_begin(void) {
 	Q5_U32(CAPTION) = (uintptr_t)reading;
 }
 
-int openq5_panel_done(void) {
-	return Q5_U8(Q5_MENU_ID) == 3 && Q5_U32(CAPTION) == (uintptr_t)done &&
-		!Q5_COMMAND_QUEUE->fatal && !Q5_PRINT_STATE->active && !Q5_PRINT_STATE->file.volume;
+void openq5_panel_released(void) {
+	// Contact can precede the button notification by two samples.
+	// Require a sample with no contact after we announce completion.
+	if (Q5_U8(Q5_MENU_ID) == 3 && Q5_U32(CAPTION) == (uintptr_t)done[WAIT_RELEASE])
+		Q5_U32(CAPTION) = (uintptr_t)done[READY];
+}
+
+int openq5_panel_dismiss(unsigned event) {
+	if (Q5_U8(Q5_MENU_ID) != 3 || Q5_COMMAND_QUEUE->fatal ||
+			Q5_PRINT_STATE->active || Q5_PRINT_STATE->file.volume)
+		return 0;
+	if (event == 1 && Q5_U32(CAPTION) == (uintptr_t)done[READY])
+		Q5_U32(CAPTION) = (uintptr_t)done[PRESSED];
+	if (event == 3 && Q5_U32(CAPTION) == (uintptr_t)done[PRESSED])
+		Q5_U32(CAPTION) = (uintptr_t)done[WAIT_RELEASE];
+	return event == 2 && Q5_U32(CAPTION) == (uintptr_t)done[PRESSED];
 }
 
 void openq5_panel_pause(int pause) {
@@ -41,7 +57,7 @@ void openq5_panel_finish(int success) {
 	if (Q5_U8(Q5_MENU_ID) != 3)
 		return;
 	success = success && !Q5_COMMAND_QUEUE->fatal;
-	const uint8_t *label = success ? done : stopped;
+	const uint8_t *label = success ? done[WAIT_RELEASE] : stopped;
 	Q5_U32(CAPTION) = (uintptr_t)label;
 	if (success)
 		q5_progress_value(Q5_HANDLE(PROGRESS), 100);

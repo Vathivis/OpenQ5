@@ -7,6 +7,7 @@
 #include "display_grid.h"
 #include "report.h"
 #ifdef OPENQ5_INSPECTION_PANEL
+#include "card_browser.h"
 #include "command_queue.h"
 #endif
 #ifdef OPENQ5_PANEL_GUARDS
@@ -116,6 +117,12 @@ void q5_browser_event(Q5Message *message) {
 // A nonzero result requests another scan with the updated cursor.
 static int finish_page(unsigned reverse) {
 	unsigned status = Q5_U8(Q5_BROWSER_STATUS);
+#ifdef OPENQ5_INSPECTION_PANEL
+	if (status == OPENQ5_DIRECTORY_ERROR) {
+		openq5_cancel_browser();
+		return 0;
+	}
+#endif
 	unsigned rows = Q5_U8(Q5_BROWSER_ROWS);
 	uintptr_t level = browser_level();
 	uint32_t cursor = Q5_U32(Q5_BROWSER_CURSOR);

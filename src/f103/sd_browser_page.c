@@ -3,6 +3,9 @@
 #include "sd_print_state.h"
 #include "sd_reopen_io.h"
 #include "interrupts.h"
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "card_browser.h"
+#endif
 
 // 0x592c0. A search for zero returns the terminator itself.
 uint8_t *q5_string_last(const uint8_t *text, int ch) {
@@ -77,6 +80,12 @@ static void empty_directory(void) {
 // separate comparison with a supplied page. No external scan is performed.
 __attribute__((used)) static int browser_page_continue(void) {
 	unsigned status = Q5_U8(Q5_BROWSER_STATUS);
+#ifdef OPENQ5_INSPECTION_PANEL
+	if (status == OPENQ5_DIRECTORY_ERROR) {
+		openq5_cancel_browser();
+		return 0;
+	}
+#endif
 	unsigned rows = Q5_U8(Q5_BROWSER_ROWS);
 	if (rows < 5) {
 		if (status == 1 && rows == 1)

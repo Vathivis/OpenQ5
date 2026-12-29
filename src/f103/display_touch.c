@@ -3,6 +3,9 @@
 #include "interrupts.h"
 #include "registers.h"
 #include "spi.h"
+#ifdef OPENQ5_INSPECTION_PANEL
+#include "inspection_panel.h"
+#endif
 
 enum {
 	SPI2 = 0x40003800, GPIO_A = 0x40010800, SELECT = 0x80,
@@ -80,6 +83,9 @@ void q5_touch_poll(volatile Q5Touch *touch) {
 	int x = Q5_U16(LAST_X), y = Q5_U16(LAST_Y);
 	if (x < 11 || y < 11 || x > 4084 || y > 4084) {
 		touch->status = 2;
+#ifdef OPENQ5_INSPECTION_PANEL
+		openq5_panel_released();
+#endif
 		return;
 	}
 	Q5_U32(0x2000cbd4) = 0;

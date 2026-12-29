@@ -21,6 +21,7 @@ enum {
 };
 #define TOKEN(offset) ((const uint8_t *)Q5_RESOURCE(offset))
 #ifdef OPENQ5_INSPECTION_PANEL
+#include "card_browser.h"
 #include "card_job.h"
 #include "command_queue.h"
 #endif
@@ -103,6 +104,14 @@ void q5_home_message(void) {
 	uint8_t text[32] = {0};
 	blank(text, 5, 210);
 	q5_font_select(Q5_RESOURCE(0x691b4));
+#ifdef OPENQ5_INSPECTION_PANEL
+	if (Q5_COMMAND_QUEUE->fatal) {
+		const char *message = Q5_PRINT_STATE->scan_status == OPENQ5_DIRECTORY_ERROR ?
+			"SD ERROR - RESET" : "STOPPED - RESET";
+		q5_draw_text_at((const uint8_t *)message, 10, 210);
+		return;
+	}
+#endif
 	q5_draw_text_at(Q5_STRING(LABEL + (Q5_U8(Q5_UI + 0xf4) == 1 ? 48 : 44)), 10, 210);
 }
 

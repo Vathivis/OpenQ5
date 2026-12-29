@@ -60,9 +60,16 @@ The [panel test](../reconstruction/inspection_panel_test.py) drives the touch co
 | Select a file and press Cancel | Return to the list without opening the file. The previous choice is cleared. |
 | Press OK | The screen says READING. The reader opens the displayed path. The file cannot start another job. |
 | Send `M25`, then `M24` | PAUSED keeps the reader and offset. READING resumes at the same byte. Touching the button during the pause cannot leave the page. |
-| Read the last byte | A 100 percent indication alone cannot end the job. The next read must report end of file and the close must succeed. Only then can DONE return to Home. |
+| Read the last byte | A 100 percent indication alone cannot end the job. The next read must report end of file and the close must succeed. Release the screen and tap DONE to return to Home. |
+| Lose a directory read | Close the idle reader, clear the list, unmount the card and return to Home. The message SD ERROR - RESET stays visible. A new job requires reset. |
 | Stop or lose a read | STOPPED stays on the screen. The reader closes and another start requires reset. A sensor alarm after the display update closes the reader immediately. The next display update draws the warning. |
 
 The three touch routes reach 429 different C entries across FAT12, FAT16 and FAT32. They check two jobs per boot, the final character on each line of a long path, the rendered button and the file lock. After Cancel and Back, idle `M24` and `M25` requests leave the card mounted. The counts overlap the serial and status tests. Separate tests check serial starts from Home, refusal of a second file during a pause, release of the card, four failed read interrupts, a final `M81`, a mid-file `M112`, the end marker and two sensor failures.
 
 The test chip has no character conversion table. The panel omits unsupported names before converting a directory entry. Otherwise the program can attempt a read before the table or present two different names with the same missing glyphs. The tests put an unsupported long name and a short name with a high byte before a valid file. Both the serial list and the screen must show the valid job. A path up to 85 bytes uses the existing break at byte 32. Paths from 86 to 98 bytes break at byte 50, leaving room for the rest of the name on the second line.
+
+### Touch and directory errors
+
+The touch filter can register the first contact during READING and send the button event before the first DONE frame. A press event alone cannot establish that the user saw the result. The panel waits for a sample with no contact after completion. A new press and release on DONE can then close the page. Twelve tests put the end of file on each of the three contact samples and on release. Each checks the DONE pixels and the next tap.
+
+The [scanner](../src/services/card_browser.c) in the independent panel reports an I/O failure separately from the end of a directory. The earlier test link could leave old buttons on screen or show part of a new page. The panel now clears both page cursors, all five names and the outstanding selection. It does not retry the same name on an uncertain card. The tests inject four SDIO errors during Next and Previous, with an open serial reader and a file with the same name in a subfolder. Six of these cases also queue `M32` before the touch release. The command must remain blocked after the page changes, and `M105` must still work. These are OpenQ5 rules. The original scanner is missing.

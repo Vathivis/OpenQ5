@@ -298,6 +298,8 @@ SUITES = {
 		"sensors": inspection_panel_test.sensors,
 		"serial": inspection_panel_test.serial,
 		"filenames": inspection_panel_test.filenames,
+		"held_touch": inspection_panel_test.held_touch,
+		"directory_errors": inspection_panel_test.directory_errors,
 	},
 	"selection": {
 		"confirmation": sd_confirmation_test.exercise,

@@ -16,6 +16,7 @@
 #include "display_home.h"
 #endif
 #ifdef OPENQ5_INSPECTION_PANEL
+#include "command_queue.h"
 #include "inspection_panel.h"
 #endif
 #include "display_job.h"
@@ -91,6 +92,12 @@ static void card_command(Q5Command *command) {
 	char folder[sizeof(CARD_NAME)];
 	int confirming = page == 21 && Q5_U8(Q5_DIALOG) == 1;
 #ifdef OPENQ5_INSPECTION_PANEL
+	// The panel can stop an inspection after the receiver published
+	// the command but before this dispatch in the same foreground pass.
+	if (Q5_COMMAND_QUEUE->fatal) {
+		q5_error_line("Inspection stopped. Reset required");
+		return;
+	}
 	// A new serial reader would bypass the visible file choice or
 	// replace a result before the operator acknowledges it.
 	int pause = number == 25 && Q5_PRINT_STATE->active;

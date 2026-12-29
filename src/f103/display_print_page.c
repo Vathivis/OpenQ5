@@ -119,10 +119,11 @@ void q5_menu_03_event(Q5Message *message) {
 		q5_gui_fill(0, 0, 238, 104);
 		break;
 	case 38:
-		if (message->data != 2 || message->source != Q5_HANDLE(OPTIONS))
-			return;
 #ifdef OPENQ5_INSPECTION_PANEL
-		if (!openq5_panel_done())
+		if (message->source != Q5_HANDLE(OPTIONS) || !openq5_panel_dismiss(message->data))
+			return;
+#else
+		if (message->data != 2 || message->source != Q5_HANDLE(OPTIONS))
 			return;
 #endif
 		Q5_U8(Q5_MENU_FROM) = 3;

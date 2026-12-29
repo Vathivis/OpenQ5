@@ -8,6 +8,7 @@ void openq5_panel_begin(void);
 void openq5_panel_pause(int pause);
 void openq5_panel_finish(int success);
 const uint8_t *openq5_panel_activity(const uint8_t *normal);
-int openq5_panel_done(void);
+void openq5_panel_released(void);
+int openq5_panel_dismiss(unsigned event);
 
 #endif

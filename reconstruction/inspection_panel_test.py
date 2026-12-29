@@ -18,10 +18,11 @@ from sd_board_complete import foreground as refresh
 from sd_board_irq import END
 from sd_board_mount import Volume
 from sd_board_select import CANCEL, OK
-from sd_browser_page import NAMES, ROWS
-from sd_browser_start import PATH
+from sd_browser_page import NAMES, REVERSE, ROWS, STATE, TYPES
+from sd_browser_start import COUNT, CURSOR, DEPTH, LEVELS, PATH, WINDOW
 from sd_command_service import SELECTED
 from sd_files import FILE
+import sd_folder_selection as folders
 from sd_independent import Independent, opened
 from sd_position import ACTIVE, MOUNTED
 from thermal_board_test import IRQS, ROOM, SYSTICK, ThermalBoard, h
@@ -49,23 +50,26 @@ class PanelBoard(ColdBoard):
 		require(self.routed == self.interrupts+Counter(sdio_irq=len(self.served)))
 		self.screen.apply(self.m.events)
 
+	def sample(self, point):
+		self.m.events.clear()
+		if point is None:
+			self.bus.release()
+		else:
+			self.bus.point(*point)
+		stop = self.m.read(h.TICK)+23
+		while self.m.read(h.TICK) < stop:
+			base = self.clock.first()
+			if base != SYSTICK:
+				self.m.write(base+16, 1, 2)
+			self.interrupt(IRQS[base])
+			self.clock.advance(self.m, base)
+		self.respond()
+		self.run_to_poll(self.resume)
+		self.update()
+
 	def touch(self, point, page):
 		for aim in (point, point, point, None):
-			self.m.events.clear()
-			if aim is None:
-				self.bus.release()
-			else:
-				self.bus.point(*aim)
-			stop = self.m.read(h.TICK)+23
-			while self.m.read(h.TICK) < stop:
-				base = self.clock.first()
-				if base != SYSTICK:
-					self.m.write(base+16, 1, 2)
-				self.interrupt(IRQS[base])
-				self.clock.advance(self.m, base)
-			self.respond()
-			self.run_to_poll(self.resume)
-			self.update()
+			self.sample(aim)
 		require(self.m.read(PAGE, 1) == page, point, page, self.m.read(PAGE, 1))
 
 	def text(self, x, y, label):
@@ -179,6 +183,89 @@ def routes(sections, entries):
 			require(b.opens.count((path, 1)) == 2)
 			reached.update(b.visits)
 	return dict(boots=3, completed=6, canceled=3, disabled=9, idle_refusals=6, reached=len(reached))
+
+
+def held_touch(sections, entries):
+	# Place EOF on each of the three contact samples and on release.
+	# A held press must never acknowledge a page that is still being drawn.
+	for clusters, fill in CARDS:
+		with power(sections, entries, clusters, fill, b"M114\n"*3) as b:
+			for remaining in range(4):
+				prompt(b, JOB)
+				accept(b, JOB)
+				closes = b.visits["q5_file_close"]
+				for _ in range(3-remaining):
+					foreground(b, POSITION_REPORT)
+					b.update()
+				for i, point in enumerate((BUTTON, BUTTON, BUTTON, None)):
+					b.sample(point)
+					expected = POSITION_REPORT if i < remaining else DONE if i == remaining else b""
+					require(b.uart[-1] == expected, remaining, i, b.uart[-1])
+					require(b.m.read(PAGE, 1) == 3)
+				progress(b, 15, 0, opened=False)
+				b.button(b"DONE")
+				b.touch(BUTTON, 1)
+				require(b.visits["q5_file_close"] == closes+1 and not b.m.read(FATAL))
+	return dict(boots=3, held=12, acknowledged=12)
+
+
+def check_directory_stop(b):
+	m = b.m
+	require(m.read(PAGE, 1) == 1 and m.read(STATE, 1) == 3)
+	require(m.string(m.read(FATAL)) == b"SD directory read failed")
+	require(not m.read(FILE) and not m.read(LOCKS) and not m.read(FILE+ACTIVE, 1))
+	require(not m.read(FILE+MOUNTED, 1) and not m.read(VOLUMES+4))
+	require(not m.read(CURSOR) and not m.read(COUNT) and not m.read(WINDOW, 2))
+	require(not m.read(DEPTH, 1) and not m.read(REVERSE, 1) and not m.read(ROWS, 1))
+	for address, length in ((LEVELS, 120), (PATH, 100), (SELECTED, 150), (NAMES, 1000), (TYPES, 5)):
+		require(bytes(b.u.mem_read(address, length)) == bytes(length), hex(address))
+	b.text(10, 210, b"SD ERROR - RESET")
+
+
+def directory_errors(sections, entries):
+	# All four SDIO read errors, both directions, before the first row
+	# and after a valid record. The idle reader has a namesake in MODELS.
+	for clusters, fill in CARDS:
+		vol, _ = folders.media(sections, entries, clusters, folders.MODELS)
+		for i, flag in enumerate(READ_ERRORS):
+			previous, partial = divmod(i, 2)
+			with power(sections, entries, clusters, fill, None, volume=vol) as b:
+				ThermalBoard.elapsed(b, ROOM, ROOM)
+				b.update()
+				b.touch(FILES, 2)
+				b.touch(FIRST, 2)
+				if previous:
+					b.touch(folders.NEXT, 2)
+				folders.page(b, folders.MODELS, folders.SHORT if previous else folders.FULL)
+				report(b, b"M23 SECOND.GCO\n", folders.SELECT)
+				b.update()
+				require(b.m.read(FILE) == b.m.read(LOCKS) == VOLUME)
+				for _ in range(3):
+					b.sample(folders.PREV if previous else folders.NEXT)
+				before = b.visits.copy()
+				b.failure, b.fault = len(b.served)+partial, flag
+				# The command reaches the input queue before the release
+				# is processed. Returning Home must not start this file.
+				if partial:
+					b.queue_serial(b"M32 SECOND.GCO\n")
+				b.sample(None)
+				reply = b"Error:SD directory read failed\r\n"
+				if partial:
+					reply = b"ok 0\r\n"+reply+b"Error:Inspection stopped. Reset required\r\n"
+				require(b.uart[-1] == reply, b.uart[-1])
+				check_directory_stop(b)
+				b.touch(FIRST, 1)
+				b.touch(FILES, 1)
+				b.send(b"M24\n")
+				require(b.uart[-1] == b"M24\n"+LOCKED)
+				report(b, b"M105\n", TEMPERATURE)
+				b.update()
+				check_directory_stop(b)
+				require(len(b.served) == b.failure+1 and b.served[-1] == flag)
+				visits = b.visits-before
+				require(visits["q5_file_close"] == 1)
+				require(not any(visits[k] for k in ("q5_file_open", "q5_menu_03", "q5_print_time_start")))
+	return dict(boots=12, cleared=12, pending=6, followups=12)
 
 
 def stopped(b, at, consumed=0):
@@ -337,4 +424,5 @@ def filenames(sections, entries):
 
 
 def verify(sections, entries):
-	return {test.__name__: test(sections, entries) for test in (routes, failures, sensors, serial, filenames)}
+	tests = (routes, failures, sensors, serial, filenames, held_touch, directory_errors)
+	return {test.__name__: test(sections, entries) for test in tests}
