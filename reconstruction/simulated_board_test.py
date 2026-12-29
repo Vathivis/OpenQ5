@@ -87,9 +87,10 @@ class Simulator(StartupTrace, ColdBoard):
 
 
 @contextmanager
-def power(sections, entries, data, card=CARDS[0]):
+def power(sections, entries, data, card=CARDS[0], *, volume=None):
 	clusters, fill = card
-	volume, _ = profile_volume(sections, entries, clusters, PROFILE_DATA, job=(JOB, data))
+	if volume is None:
+		volume, _ = profile_volume(sections, entries, clusters, PROFILE_DATA, job=(JOB, data))
 	b = Simulator(sections, entries, bytes(2048))
 	m = b.m
 	with ExitStack() as stack:
@@ -275,6 +276,36 @@ def read_errors(sections, entries):
 	return dict(boots=5, read_errors=len(READ_ERRORS), sentinel=1, retried=0)
 
 
+def short_chain(sections, entries):
+	# A directory size is larger than the storage chain, even though
+	# every physical read succeeds. No transfer or return is injected.
+	for card in CARDS:
+		for newline in (False, True):
+			tail = b"M105"+b"\n"*newline
+			data = PREFIX+b";"+b"."*(510-len(PREFIX)-len(tail))+b"\n"+tail
+			require(len(data) == 512)
+			volume, profile = profile_volume(sections, entries, card[0], PROFILE_DATA, job=(JOB, data))
+			require(volume.blocks[volume.data+profile-1] == data)
+			require(volume.blocks[volume.first] == volume.blocks[volume.first+volume.width])
+			root = bytearray(volume.blocks[volume.root])
+			offset = root.index(b"PRINT   GCO")
+			require(offset % 32 == 0 and int.from_bytes(root[offset+28:offset+32], "little") == 512)
+			root[offset+28:offset+32] = (516).to_bytes(4, "little")
+			volume.blocks[volume.root] = bytes(root)
+			with power(sections, entries, data, card, volume=volume) as b:
+				start(b)
+				opens, before = list(b.opens), b.visits.copy()
+				if newline:
+					require(b.cycle() == b"T:175.20 /200 B:25.00 /60 B@:255 @:255\r\n", b.uart[-1])
+					progress(b, 512, 1)
+				require(b.cycle() == b"Error:SD read failed\r\n"+STOPPED, b.uart[-1])
+				require(b.opens == opens and b.visits["q5_file_seek"] == before["q5_file_seek"])
+				require(b.visits["q5_dispatch_m"]-before["q5_dispatch_m"] == int(newline))
+				require(all(flag == END for flag in b.served))
+				stopped(b, 512)
+	return dict(boots=6, dispatched=3, partial_dropped=3, retried=0)
+
+
 class MountFailure(Simulator, ChangeCard):
 	def identify(self, u, pc, width, data):
 		if self.boundary is not None and self.removed:
@@ -354,7 +385,8 @@ def refusals(sections, entries):
 	return dict(guards=len(cases), rejected=len(invalid))
 
 
-TESTS = dict(jobs=jobs, stops=stops, read_errors=read_errors, mount_errors=mount_errors, refusals=refusals)
+TESTS = dict(jobs=jobs, stops=stops, read_errors=read_errors, short_chain=short_chain,
+	mount_errors=mount_errors, refusals=refusals)
 
 
 def main():

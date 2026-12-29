@@ -33,6 +33,7 @@ The serial port selects a generated job with `M23` and `M24`, or starts it with 
 | Bad sensor window while paused | The 64th sample gives a filtered count of 127. The timer handler shuts off both outputs while the reader is still open. The foreground reports the fault. |
 | Stop in the file or card release during a job | The program closes the file once and requires reset. A later heat command in the file stays unread. Card release also stops a paused job. |
 | Four SD read faults at a sector boundary and a byte of `0xff` | Each stops the job before the incomplete command can run. The program does not reopen a file by name on an uncertain medium. |
+| The directory promises 516 bytes but the chain holds only 512 | All physical transfers succeed. On each FAT format a complete last line runs once. Without a newline the last line stays incomplete and never runs. Both cases stop at byte 512 without a retry. |
 | Card identification timeout, first block timeout or invalid boot signature after setup reads the profile | The screen shows SD ERROR - RESET. Temperature reports work. A reset is required before a new job. If identification fails, the program does not issue a block command. |
 
 Seven startup checks reject a missing file, missing heater limits, a second tool, an unsupported sensor, automatic diagnostics and two pending recovery markers. Eighteen build checks reject missing safeguards and incompatible cold test options.
