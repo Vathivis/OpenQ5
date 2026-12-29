@@ -29,6 +29,14 @@ The [confirmation checks](../reconstruction/sd_confirmation_test.py) use the act
 
 The tests cover explicit card release on three simulated FAT types. They do not establish that the board detects physical removal. An open file confirmation and a pending recovery decision use different checks.
 
+## Check readings before tuning
+
+The [tuning tests](../reconstruction/tuning_samples_test.py) use the two type 1 sensor channels in the generated Q5 profile. In the selection build, `M303` requests full power before the first temperature read. A timer interrupt at that point can turn on a heater. An empty filter then gives 500 °C. The error path clears the request. In this schedule the output register first receives a reset at timer event 257. A serial report of zero requested power does not establish that the pulse has ended.
+
+The simulated build adds `check_samples=True` to the stop policy. Before tuning it ends any existing pulse and requires one full 64-sample filter window. The operator must repeat an early command. Both sensors must read at least −10 °C and stay within the corresponding maximum from the profile. The target must be positive, above the current reading and within the limit. The tuning loop checks both channels. A sensor failure clears the outputs before the first error byte and requires reset.
+
+The tests cover zero and 63 samples, the 64th sample, invalid targets, a hot first reading, an earlier full pulse and a fault in the other channel while the selected output is on. Both complete tuning runs match the earlier sequence of twelve power requests. The success tests supply elapsed times and temperature samples and execute each 256-interrupt cycle. They do not predict heater response or select calibration values for a printer.
+
 ## Stop with active outputs
 
 The [stop code](../src/services/simulated_stop.c) is an OpenQ5 replacement for the emulator. The [earlier comparison](RECONSTRUCTION.md#serial-stop-observation) remains a separate test. The original handler for the active file is unavailable. This test does not change the stock comparison count.

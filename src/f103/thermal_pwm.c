@@ -76,6 +76,11 @@ static void sample_inputs(void) {
 				FILTERED(i) = SUM(i) >> 4;
 				SUM(i) = 0;
 			}
+#ifdef OPENQ5_CHECK_SAMPLES
+			// A zero filter value alone cannot distinguish startup
+			// from a completed conversion at the high end of the curve.
+			OPENQ5_STOP->samples_ready = CHANNELS == 2 && BED_ENABLED;
+#endif
 			n = 0;
 		}
 	}

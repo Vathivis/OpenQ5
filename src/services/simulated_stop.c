@@ -11,9 +11,10 @@ void openq5_stop_init(void) {
 	OPENQ5_STOP->handled = 0;
 	OPENQ5_STOP->length = 0;
 	OPENQ5_STOP->comment = 0;
+	OPENQ5_STOP->samples_ready = 0;
 }
 
-static void outputs_off(void) {
+void openq5_drop_heater_outputs(void) {
 	// Zero duty alone cannot end a pulse that TIM4 already latched.
 	// Keep the fan and ADC running while forcing PC3 and PA0 low.
 	Q5_U32(0x40011014) = 8;
@@ -30,7 +31,7 @@ void openq5_request_stop(void) {
 	// This part may run inside USART3. No serial output, storage,
 	// waiting for motion or use of the current command slot here.
 	OPENQ5_STOP->stopped = 1;
-	outputs_off();
+	openq5_drop_heater_outputs();
 }
 
 static unsigned spaces(const uint8_t *s, unsigned i, unsigned n) {
@@ -82,7 +83,7 @@ void openq5_stop_input(uint8_t value) {
 void openq5_finish_stop(void) {
 	// The foreground owns the motion queue and open file. It cannot
 	// resume an interrupted move. Require a reset to leave this state.
-	outputs_off();
+	openq5_drop_heater_outputs();
 	if (OPENQ5_STOP->handled)
 		return;
 	OPENQ5_STOP->handled = 1;

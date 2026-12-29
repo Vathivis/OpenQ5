@@ -110,9 +110,53 @@ static void regulate(Tune *t, uintptr_t heater, float target, float current, int
 	}
 }
 
+#ifdef OPENQ5_CHECK_SAMPLES
+// Only the one-tool service simulation uses this path. Tune with the
+// most recent complete ADC window. Check both channels, even when only
+// one output is selected. Normal heater control does not run in this loop.
+static int read_for_tuning(void) {
+	for (unsigned i = 0; i < 2; ++i) {
+		uintptr_t heater = Q5_U32(Q5_HEATERS + 4*i);
+		q5_read_temperature(heater);
+		if (openq5_stopped())
+			return 0;
+		float reading = Q5_F32(heater + 8);
+		float limit = Q5_F32(Q5_CONFIG + 0x64 + 4*i);
+		if (!(reading >= -10 && reading <= limit)) {
+			openq5_request_stop();
+			q5_error_line("PID Autotune sensor out of range");
+			return 0;
+		}
+	}
+	return 1;
+}
+
+static int ready_to_tune(uintptr_t heater, float target, unsigned channel) {
+	// Release any earlier PWM pulse before the first read or reply.
+	openq5_drop_heater_outputs();
+	q5_clear_heater_targets();
+	if (!OPENQ5_STOP->samples_ready) {
+		q5_error_line("PID Autotune waiting for temperature samples");
+		return 0;
+	}
+	if (!read_for_tuning())
+		return 0;
+	float limit = Q5_F32(Q5_CONFIG + 0x64 + 4*channel);
+	if (!(target > 0 && target <= limit && Q5_F32(heater + 8) < target)) {
+		q5_error_line("PID Autotune target out of range");
+		return 0;
+	}
+	return 1;
+}
+#endif
+
 // 0x30734. The initial reading precedes the UI calls. Stock finishes
 // when the number of completed heating cycles exceeds the request.
 void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles, int save) {
+#ifdef OPENQ5_CHECK_SAMPLES
+	if (!ready_to_tune(heater, target, channel))
+		return;
+#endif
 	uint32_t report = q5_millis();
 	int half = LIMIT(heater) / 2;
 	Tune t = {
@@ -130,11 +174,19 @@ void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles
 			break;
 #endif
 		q5_watchdog_reload();
+#ifdef OPENQ5_CHECK_SAMPLES
+		if (!read_for_tuning())
+			break;
+#else
 		q5_read_temperature(heater);
+#endif
 		float current = Q5_F32(heater + 8);
 		uint32_t now = q5_millis();
 		regulate(&t, heater, target, current, channel < TOOLS, now);
 		if (q5_float_add(target, 40) < current) {
+#ifdef OPENQ5_CHECK_SAMPLES
+			openq5_request_stop();
+#endif
 			q5_error_line("PID Autotune failed! Temperature too high");
 			break;
 		}
@@ -143,10 +195,16 @@ void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles
 			q5_report_temperature(0);
 		}
 		if ((now - t.start_heat) + (now - t.start_cool) > 1200000) {
+#ifdef OPENQ5_CHECK_SAMPLES
+			openq5_request_stop();
+#endif
 			q5_error_line("PID Autotune failed! timeout");
 			break;
 		}
 		if (t.completed > cycles) {
+#ifdef OPENQ5_CHECK_SAMPLES
+			openq5_drop_heater_outputs();
+#endif
 			q5_info_line("PID Autotune finished ! Place the Kp, Ki and Kd constants in the Configuration.h or EEPROM");
 			q5_clear_heater_targets();
 			if (save) {

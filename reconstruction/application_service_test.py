@@ -66,6 +66,7 @@ import sd_provider_stop_chain
 import sensor_override_test
 import settings_fault_test
 import simulated_stop_test
+import tuning_samples_test
 import thermal_confirm_no_move
 import thermal_confirm_restart
 import thermal_display_settings
@@ -286,8 +287,15 @@ SUITES = {
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
 	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
 	"inspection": {"file": cold_job_test.verify},
-	"selection": {"confirmation": sd_confirmation_test.exercise, "reader": sd_confirmation_test.previous_reader},
+	"selection": {
+		"confirmation": sd_confirmation_test.exercise,
+		"reader": sd_confirmation_test.previous_reader,
+		"early_tuning": tuning_samples_test.baseline,
+	},
 	"simulated": {
+		"sample_checks": tuning_samples_test.readiness,
+		"tuning_faults": tuning_samples_test.faults,
+		"tuning_runs": tuning_samples_test.completed,
 		"waits": simulated_stop_test.blocked,
 		"motion": simulated_stop_test.in_motion,
 		"serial": simulated_stop_test.serial_input,
@@ -347,7 +355,7 @@ def emulator_links(archive, owners):
 		"selection": alternate(archive, owners, "selection", **cold_start.GUARDS,
 			panel_temperatures=True, guard_selection=True),
 		"simulated": alternate(archive, owners, "simulated", **cold_start.GUARDS,
-			panel_temperatures=True, stop_guard=True, guard_selection=True),
+			panel_temperatures=True, stop_guard=True, guard_selection=True, check_samples=True),
 		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
 		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
 	}

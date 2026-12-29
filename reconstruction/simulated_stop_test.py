@@ -25,14 +25,23 @@ PROFILE_DATA = PROFILE+b">EXT0_STEPS_PER_MM 367\n"
 
 
 @contextmanager
-def powered(sections, entries, tool=ROOM, job=b"M105\nM104 S130\nM114\n"):
+def configured(sections, entries, job=b"M105\nM104 S130\nM114\n", *, stop_guard=True):
 	volume, _ = profile_volume(sections, entries, 1024, PROFILE_DATA, job=(b"1:/PRINT.GCO", job))
 	b = Services(sections, entries, bytes(2048), True)
 	m = b.m
 	with ExitStack() as stack:
 		b.connect(stack, ControlPanel(sections, entries), volume, dict(volume.blocks), False)
 		b.start(0x5c)
-		require(not m.read(STOP, 4))
+		if stop_guard:
+			require(not m.read(STOP, 4) and not m.read(STOP+100, 1))
+		yield b
+		b.check()
+
+
+@contextmanager
+def powered(sections, entries, tool=ROOM, job=b"M105\nM104 S130\nM114\n"):
+	with configured(sections, entries, job) as b:
+		m = b.m
 		b.send(b"M104 S200\n")
 		b.send(b"M140 S60\n")
 		for _ in range(2):
@@ -41,7 +50,6 @@ def powered(sections, entries, tool=ROOM, job=b"M105\nM104 S130\nM114\n"):
 		require(m.read(h.DUTY, 2) == m.read(pwm.LATCH, 2) == 0xffff)
 		require(sets(m)[-2:] == [("write", port, 4, bit) for port, bit in pwm.PORTS[:2]])
 		yield b
-		b.check()
 
 
 def poll(b):
@@ -84,9 +92,14 @@ def blocked(sections, entries):
 			def receive(cpu, pc, width, data):
 				if interrupts or not m.read(PENDING, 1) or m.read(field, 2) != command:
 					return
-				require(not queued(m) and m.read(pwm.LATCH, 2) == 0xffff)
+				if command == 303 and m.read(h.TUNE, 1) == 255:
+					# The preflight reads must precede the first duty request.
+					require(not m.read(h.DUTY, 2) and not m.read(pwm.LATCH, 2))
+					return
+				require(not queued(m) and m.read(pwm.LATCH, 2) == (0 if command == 303 else 0xffff))
 				require(m.read(h.TUNE, 1) == (0 if command == 303 else 255))
 				interrupts.append(pc)
+				m.events.clear()
 				enqueue(b, pending)
 				immediate(m)
 				require(queued(m) == len(pending))
