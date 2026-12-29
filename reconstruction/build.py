@@ -83,7 +83,9 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
 		protect_recovery_media=False, reject_diagnostics=False, cold_start=False, panel_temperatures=False,
 		inspect_job=False, stop_guard=False, guard_selection=False, check_samples=False,
-		inspection_panel=False, simulated_board=False):
+		inspection_panel=False, simulated_board=False, simulated_panel=False):
+	if simulated_panel and not simulated_board:
+		raise ValueError("The simulated print panel requires the independent simulator")
 	if simulated_board and not (stop_guard and check_samples and guard_selection):
 		raise ValueError("The simulated board needs stop, sample and file selection checks")
 	if inspection_panel and not (inspect_job and guard_selection):
@@ -182,12 +184,17 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 					"settings_reader", "sd_main_loop", "sd_disk", "command_input", "dispatch_m", "simulated_stop")),
 				(inspect_job, "OPENQ5_INSPECT_JOB", ("card_job", "command_input", "dispatch",
 					"dispatch_m", "sd_main_loop")),
-				(inspection_panel, "OPENQ5_INSPECTION_PANEL", ("application", "display_assets",
+				(inspection_panel, "OPENQ5_INSPECTION_PANEL", ("display_fixed", "display_home",
+					"card_job", "sd_main_loop", "dispatch_m")),
+				(inspection_panel or simulated_panel, "OPENQ5_FILE_PANEL", ("application", "display_assets",
 					"display_choices", "display_fixed", "display_home", "display_dialog",
 					"display_print_page", "display_print", "display_refresh", "display_touch",
 					"display_pointer", "display_actions", "card_job",
-					"sd_main_loop", "dispatch_m", "sd_browser_event", "sd_browser_page",
+					"dispatch_m", "sd_browser_event", "sd_browser_page",
 					"card_browser", "sd_list", "sd_name")),
+				(simulated_panel, "OPENQ5_SIMULATED_PANEL", ("application", "display_home", "display_actions", "card_job",
+					"display_print_page", "display_refresh", "command_input", "dispatch_m", "card_browser",
+					"simulated_stop", "inspection_panel")),
 				(stop_guard, "OPENQ5_STOP_GUARD", ("serial", "timers", "thermal_pwm",
 					"thermal_control", "thermal_targets", "thermal_tune", "thermal_periodic", "dispatch",
 					"dispatch_g", "dispatch_m", "stop", "card_job", "sd_main_loop", "settings_reader")),
@@ -198,7 +205,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 			for name, policies in guards.items():
 				guard = OUT/("guarded_" + name + ".o")
 				folder = SERVICES if name in ("card_job", "card_browser", "settings_reader",
-					"settings_fields", "simulated_stop") else SRC
+					"settings_fields", "simulated_stop", "inspection_panel") else SRC
 				zig("clang", *FLAGS, *policies, "-I", SRC, "-I", SERVICES, "-c", folder/(name+".c"), "-o", guard)
 				extra.append(guard)
 	# The bundled compiler runtime can lower its memcpy back to itself.

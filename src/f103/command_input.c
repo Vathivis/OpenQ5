@@ -27,6 +27,9 @@
 #include "simulated_stop.h"
 #include "step_queue.h"
 #endif
+#ifdef OPENQ5_SIMULATED_PANEL
+#include "inspection_panel.h"
+#endif
 
 #define TEXT_IN_USE Q5_COMMAND_QUEUE->text_in_use
 #define FORMAT_ERRORS Q5_COMMAND_QUEUE->errors
@@ -365,7 +368,18 @@ static void finish_file(Q5PrintState *job) {
 		q5_error_line("SD close failed");
 		return;
 	}
+	// A sensor or serial interrupt can stop the job during the close
+	// or the redraw. Keep its recovery record until the final check.
+	INPUT->length = INPUT->comment = 0;
+	if (openq5_stopped())
+		return;
+#ifdef OPENQ5_SIMULATED_PANEL
+	openq5_panel_finish(!openq5_stopped());
+#else
 	q5_home_message();
+#endif
+	if (openq5_stopped())
+		return;
 #endif
 	job->active = 0;
 	q5_output("Done printing file");

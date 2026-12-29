@@ -34,6 +34,46 @@ GROUPS = {
 }
 
 
+# Names of the OpenQ5 operations that implement these requests offline.
+# The separate constructor is indirect. It has no recovered service body.
+OPERATIONS = {
+	"Poll print controls": "openq5_job_poll",
+	"Record command": "openq5_write_record",
+	"End recording": "openq5_end_record",
+	"List files": "openq5_list_files",
+	"Mount": "openq5_mount_card",
+	"Release": "openq5_release_card",
+	"Select": "openq5_select_job",
+	"Start": "openq5_start_job",
+	"Pause": "openq5_pause_job",
+	"Report progress": "openq5_report_progress",
+	"Start recording": "openq5_begin_record",
+	"Remove file": "openq5_remove_file",
+	"Start by name": "openq5_start_named",
+	"Fatal stop": "openq5_abort_print",
+	"Read configuration": "openq5_read_settings",
+	"Scan directory": "openq5_browse",
+}
+
+
+def check_replacements(symbols, provider, drain):
+	"""Check the service link and both calling paths without a firmware archive."""
+	require(GROUPS.keys() == OPERATIONS.keys())
+	require(len(OPERATIONS) == len(set(OPERATIONS.values())) == 16)
+	missing = [name for name in OPERATIONS.values() if not symbols.get(name)]
+	require(not missing, "Unlinked service operations", missing)
+	direct = {pc for sites in GROUPS.values() for pc in sites}
+	separate = set(sd_record_service.SITES[sd_record_service.DRAIN_RECORD])
+	indirect, = (pc for pc, stage, _, _ in cases() if stage == board_link.CONSTRUCTOR)
+	require(len(direct) == 27 and indirect not in direct and len(separate) == 2)
+	expected = (direct - separate) | {indirect}
+	require(set(drain) == separate, "Unexpected drain sites", set(drain) ^ separate)
+	require(set(provider) == expected, "Unexpected reset sites", set(provider) ^ expected)
+	require(all(n > 0 for n in (*provider.values(), *drain.values())))
+	return dict(operations=len(OPERATIONS), direct_from_reset=len(direct - separate),
+		separate_drain=len(separate), constructor_visits=provider[indirect])
+
+
 def target_groups(index):
 	targets = {pc: target for f in index["functions"] for pc, target, kind in f["calls"]
 		if kind == "call" and target is not None and 0 <= target < 0x8000}

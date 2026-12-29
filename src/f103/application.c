@@ -18,7 +18,7 @@
 #if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 #include "../independent/home_panel.h"
 #endif
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "../independent/inspection_resources.h"
 #endif
 #include "numeric_arithmetic.h"
@@ -155,7 +155,7 @@ int q5_main(void) {
 	q5_language_labels();
 #if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	openq5_home_labels();
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	openq5_inspection_labels();
 #endif
 #endif

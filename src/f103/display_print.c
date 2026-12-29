@@ -16,7 +16,7 @@ enum {
 	TOOL_COUNT = 0x2000a4bc, HAS_BED = 0x2000a4bd, THERMISTORS = 0x20001724,
 	ACTIVE_TOOL = 0x20001748, BED_TARGET = 0x200016d8
 };
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "../independent/inspection_resources.h"
 #define FORMAT(offset) openq5_inspection_text(offset)
 #else
@@ -144,7 +144,7 @@ void q5_print_progress(void) {
 	if (percent < 1 || Q5_U8(Q5_MENU_ID) != 3)
 		return;
 	q5_progress_value(WIDGET(12), percent);
-#ifndef OPENQ5_INSPECTION_PANEL
+#ifndef OPENQ5_FILE_PANEL
 	if (percent == 100 && Q5_U8(RUNNING)) {
 		q5_print_time_stop();
 		q5_button_image(WIDGET(16), Q5_RESOURCE(0x2eacc), 0);

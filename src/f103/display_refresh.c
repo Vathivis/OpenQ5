@@ -7,7 +7,7 @@
 #include "numbers.h"
 #include "single.h"
 #include "travel.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "inspection_panel.h"
 #include "../independent/inspection_resources.h"
 #endif
@@ -34,7 +34,7 @@ void q5_text_at_clear(const uint8_t *text, int x, int y) {
 }
 
 static void activity_label(unsigned offset) {
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	q5_text_at_clear(openq5_panel_activity(openq5_inspection_text(offset)), 220, 0);
 #else
 	q5_text_at_clear((const uint8_t *)Q5_RESOURCE(offset), 220, 0);

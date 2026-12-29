@@ -10,8 +10,11 @@
 #include "serial.h"
 #include "services.h"
 #include "travel.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "inspection_panel.h"
+#endif
+#ifdef OPENQ5_SIMULATED_PANEL
+#include "simulated_stop.h"
 #endif
 #ifdef OPENQ5_GUARD_SELECTION
 #include "command_queue.h"
@@ -158,7 +161,11 @@ static int confirm_file(unsigned type) {
 }
 
 int q5_dialog_event(Q5Message *message) {
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_SIMULATED_PANEL
+	if (openq5_stopped())
+		return 0;
+#endif
+#ifdef OPENQ5_FILE_PANEL
 	if (message->id == 0x26 && Q5_U8(Q5_DIALOG) == 1 &&
 			message->source == Q5_HANDLE(Q5_CONFIRM) && !openq5_panel_confirm(message->data))
 		return 0;

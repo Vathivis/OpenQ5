@@ -1,10 +1,15 @@
-// Separate emulator experiment. The register choices apply only to
-// the simulated one-tool Q5 with its bed enabled. No board target.
+// Emulator only. The emergency guard still uses a one-tool Q5 with
+// its bed enabled. File abort also handles the other mapped layouts.
 #include "simulated_stop.h"
 #include "card_job.h"
 #ifdef OPENQ5_SIMULATED_BOARD
 #include "display_home.h"
 #include "display_menu.h"
+#endif
+#ifdef OPENQ5_SIMULATED_PANEL
+#include "card_browser.h"
+#include "display_navigation.h"
+#include "inspection_panel.h"
 #endif
 #include "limits.h"
 #include "report.h"
@@ -20,15 +25,24 @@ void openq5_stop_init(void) {
 	OPENQ5_STOP->sensor_fault = 0;
 }
 
-void openq5_drop_heater_outputs(void) {
-	// TIM4 may start a new cycle between any two stores. Remove both
-	// requests before clearing the latched values and the actual pins.
+void openq5_reset_heater_pwm(unsigned bed_channel) {
+	// q5_pwm_and_adc drives PC3 from slot zero. PA0 uses the tool
+	// count as its slot when the bed is enabled. No second tool pin.
+	// Remove all requests before the next TIM4 cycle can latch them.
+	int bed = bed_channel == 1 || bed_channel == 2;
 	Q5_U8(Q5_DUTY) = 0;
-	Q5_U8(Q5_DUTY + 1) = 0;
+	if (bed)
+		Q5_U8(Q5_DUTY + bed_channel) = 0;
 	Q5_U8(0x2000cc50) = 0;
-	Q5_U8(0x2000cc51) = 0;
+	if (bed)
+		Q5_U8(0x2000cc50 + bed_channel) = 0;
 	Q5_U32(0x40011014) = 8;
-	Q5_U32(0x40010814) = 1;
+	if (bed)
+		Q5_U32(0x40010814) = 1;
+}
+
+void openq5_drop_heater_outputs(void) {
+	openq5_reset_heater_pwm(1);
 	Q5_U32(Q5_EXTRUDERS + 0x30 + 12) = 0;
 	Q5_U32(Q5_BED + 12) = 0;
 }
@@ -114,6 +128,16 @@ void openq5_finish_stop(void) {
 		q5_error_line(OPENQ5_STOP->sensor_fault == 2 ?
 			"PID Autotune sensor out of range" : "Heater sensor out of range");
 	q5_error_line("Stopped. Reset required");
+#ifdef OPENQ5_SIMULATED_PANEL
+	if (Q5_U8(Q5_MENU_ID) == 3) {
+		openq5_panel_finish(0);
+		q5_gui_pump();
+	} else if (Q5_U8(Q5_MENU_ID) == 2 || Q5_U8(Q5_MENU_ID) == 21) {
+		if (!openq5_release_card(Q5_PRINT_STATE))
+			q5_error_line("SD directory close failed");
+		openq5_clear_browser();
+	}
+#endif
 #ifdef OPENQ5_SIMULATED_BOARD
 	if (Q5_U8(Q5_MENU_ID) == 1)
 		q5_home_message();

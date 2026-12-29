@@ -3,11 +3,15 @@
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
 """Run generated jobs from reset on the independent Cortex-M3 simulator only."""
+from argparse import ArgumentParser
 from collections import Counter
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from struct import unpack
 import sys
+
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_PRIMASK
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
@@ -24,11 +28,12 @@ from sd_blocks import LOCKS, VOLUME, VOLUMES
 from sd_board_irq import END
 from sd_files import FILE
 from sd_init import Card, command_list
-from sd_position import ACTIVE, MOUNTED, OFFSET
+from sd_position import ACTIVE, MOUNTED, OFFSET, RECORD
 from sd_power import TIMEOUT
 from simulated_stop_test import PROFILE_DATA, RESET_OUTPUTS, STOP, STOPPED, immediate, off, poll
 from startup_service_test import StartupTrace
 from thermal_board_display_interrupt import run_timers
+from thermal_board_incoming import enqueue, queued
 from thermal_board_test import IRQS, ROOM, SYSTICK, ThermalBoard, bits, h, link, pwm
 
 OPTIONS = dict(**GUARDS, panel_temperatures=True, stop_guard=True,
@@ -212,6 +217,70 @@ def stopped(b, at, consumed=0):
 	require(len(b.served) == reads and b.opens == opens and b.closes == [at])
 
 
+def interrupt_finish(b, name, source):
+	"""Interrupt a real call during the last poll, then continue at the saved PC."""
+	m = b.m
+	samples = (0, ROOM) if source == "tool" else (680, 0)
+	if source != "serial":
+		# Schedule the out-of-range reading on the last sample of this window.
+		run_timers(b, 63-m.read(pwm.COUNT), samples)
+		require(not m.read(STOP, 1))
+	target = b.names[name] & ~1
+
+	def pause(cpu, pc, width, user):
+		# Let the first instruction run once. Resuming at the entry would
+		# make the close observer see two calls instead of one.
+		if pc != target:
+			cpu.emu_stop()
+
+	m.events.clear()
+	b.respond()
+	b.paused = False
+	hook = b.u.hook_add(UC_HOOK_CODE, pause, None, target, target+4)
+	b.u.ctl_flush_tb()
+	try:
+		b.u.emu_start(b.resume, 0, **b.limits)
+	finally:
+		b.u.hook_del(hook)
+		b.u.ctl_flush_tb()
+	pc = b.u.reg_read(UC_ARM_REG_PC)
+	require(target < pc <= target+4 and not b.u.reg_read(UC_ARM_REG_PRIMASK), name, pc)
+	expected = 0xffff if name == "openq5_drop_heater_outputs" else 0
+	require(m.read(h.DUTY, 2) == m.read(pwm.LATCH, 2) == expected)
+	require(bool(m.read(FILE)) == (name not in ("q5_home_message", "openq5_panel_finish")))
+	if source == "serial":
+		enqueue(b, b"M112\n")
+	else:
+		run_timers(b, 1, samples)
+	off(m, False)
+	b.run_to_poll(pc | 1)
+
+
+def finish_stops(sections, entries):
+	release = "openq5_drop_heater_outputs"
+	cases = ((release, "tool"), (release, "bed"), (release, "serial"),
+		("q5_file_close", "serial"), ("q5_home_message", "serial"))
+	for name, source in cases:
+		with power(sections, entries, PREFIX) as b:
+			start(b)
+			m = b.m
+			before = m.read(RECORD, 1), b.eeprom[0x44c]
+			require(before == (0, 0) and not b.visits["q5_fat_unlink"])
+			interrupt_finish(b, name, source)
+			prefix = b"M112\n" if source == "serial" else b"Error:Heater sensor out of range\r\n"
+			require(b.uart[-1] == prefix+STOPPED, name, source, b.uart[-1])
+			off(m)
+			b.message(HALT)
+			progress(b, len(PREFIX), 0, opened=False)
+			if source == "serial":
+				require(queued(m) == 5 and b.cycle() == b"ok 0\r\n" and not queued(m))
+			b.send_line(b"M32 PRINT.GCO", STOPPED)
+			off(m)
+			require(b.closes == [len(PREFIX)] and not b.visits["q5_fat_unlink"])
+			require((m.read(RECORD, 1), b.eeprom[0x44c]) == before)
+	return dict(boots=len(cases), sensor=2, serial=3, completed=0, unlinked=0)
+
+
 def stops(sections, entries):
 	for source in ("serial", "sensor", "file", "release", "paused_release"):
 		suffix = b"M112\n" if source == "file" else MOVE
@@ -385,18 +454,26 @@ def refusals(sections, entries):
 	return dict(guards=len(cases), rejected=len(invalid))
 
 
-TESTS = dict(jobs=jobs, stops=stops, read_errors=read_errors, short_chain=short_chain,
+TESTS = dict(jobs=jobs, stops=stops, finish_stops=finish_stops, read_errors=read_errors, short_chain=short_chain,
 	mount_errors=mount_errors, refusals=refusals)
 
 
 def main():
-	build.OUT = Path("build/reconstruction/board_simulation")
+	parser = ArgumentParser(description=__doc__)
+	parser.add_argument("--panel", action="store_true", help="Run the independent touchscreen and serial workflow")
+	panel = parser.parse_args().panel
+	if panel:
+		from simulated_panel_test import PANEL_OPTIONS as options, TESTS as tests
+	else:
+		from simulated_eof_test import verify as completion_boundary
+		options, tests = OPTIONS, dict(TESTS, completion_boundary=completion_boundary)
+	build.OUT = Path("build/reconstruction") / ("print_panel" if panel else "board_simulation")
 	archive, owners = build.compile_sources()
 	sections, entries, imports = build.link_test(archive, owners, application=True,
-		provider=build.SERVICE_MAIN, **OPTIONS)
+		provider=build.SERVICE_MAIN, **options)
 	require(len(entries) == 962 and not imports)
-	for name, test in TESTS.items():
-		print("PASS board simulation", name, test(sections, entries), flush=True)
+	for name, test in tests.items():
+		print("PASS", build.OUT.name, name, test(sections, entries), flush=True)
 
 
 if __name__ == "__main__":

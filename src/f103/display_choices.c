@@ -23,7 +23,7 @@ uintptr_t q5_font_select(uintptr_t font) {
 #if defined(OPENQ5_COLD_START) || defined(OPENQ5_SIMULATED_BOARD)
 	if (font == MENU_FONT || font == Q5_RESOURCE(0x705d0) || font == Q5_RESOURCE(0x6ed4c))
 		font = openq5_home_font();
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	if (font == Q5_RESOURCE(0x70bfc) || font == Q5_RESOURCE(0x6d53c))
 		font = openq5_home_font();
 #endif

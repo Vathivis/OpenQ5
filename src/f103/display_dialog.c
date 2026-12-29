@@ -7,7 +7,7 @@ enum {
 	WRAPPED = 0x2000c964, ENCODING = 0x2000cb30
 };
 #define RESOURCE_TEXT(offset) ((const uint8_t *)Q5_RESOURCE(offset))
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "../independent/inspection_resources.h"
 #include "inspection_panel.h"
 #define EMPTY openq5_inspection_text(0x26114)
@@ -84,7 +84,7 @@ static void file_label(void) {
 		++length;
 	if (length > 32) {
 		unsigned split = 32;
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 		// The cold font fits 53 characters on a line. Keep the end of
 		// each accepted path visible, including the file extension.
 		if (length > 85)
@@ -159,7 +159,7 @@ static void labels(unsigned type) {
 void q5_dialog_screen(unsigned type) {
 	menu_push(21);
 	Q5_U8(Q5_DIALOG) = type;
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	if (type == 1)
 		openq5_panel_prompt();
 #endif

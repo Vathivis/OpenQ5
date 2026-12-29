@@ -24,6 +24,7 @@ int openq5_clear_selection(Q5PrintState *job);
 void openq5_decline_upload(Q5PrintState *job);
 int openq5_select_job(Q5PrintState *job, const char *path);
 int openq5_start_job(Q5PrintState *job);
+int openq5_start_named(Q5PrintState *job, const char *name);
 int openq5_pause_job(Q5PrintState *job);
 int openq5_report_progress(Q5PrintState *job);
 int openq5_job_poll(Q5PrintState *job);

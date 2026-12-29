@@ -6,7 +6,7 @@
 #include "sd_reopen_io.h"
 #include "display_grid.h"
 #include "report.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "card_browser.h"
 #include "command_queue.h"
 #endif
@@ -73,7 +73,7 @@ static int finish_page(unsigned reverse);
 // 0x46b9c. The two scan requests share a provider. Their cursor changes
 // and the order in which the caller draws the five slots differ.
 void q5_browser_event(Q5Message *message) {
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	if (Q5_COMMAND_QUEUE->fatal)
 		return;
 #endif
@@ -117,7 +117,7 @@ void q5_browser_event(Q5Message *message) {
 // A nonzero result requests another scan with the updated cursor.
 static int finish_page(unsigned reverse) {
 	unsigned status = Q5_U8(Q5_BROWSER_STATUS);
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	if (status == OPENQ5_DIRECTORY_ERROR) {
 		openq5_cancel_browser();
 		return 0;

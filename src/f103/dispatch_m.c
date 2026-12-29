@@ -15,7 +15,7 @@
 #ifdef OPENQ5_GUARD_SELECTION
 #include "display_home.h"
 #endif
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "command_queue.h"
 #include "inspection_panel.h"
 #endif
@@ -109,6 +109,8 @@ static void card_command(Q5Command *command) {
 		q5_error_line("Inspection stopped. Reset required");
 		return;
 	}
+#endif
+#ifdef OPENQ5_FILE_PANEL
 	// A new serial reader would bypass the visible file choice or
 	// replace a result before the operator acknowledges it.
 	int pause = number == 25 && Q5_PRINT_STATE->active;
@@ -116,11 +118,17 @@ static void card_command(Q5Command *command) {
 	if ((page == 1 && ((number == 24 && !Q5_PRINT_STATE->file.volume) || number == 25)) ||
 			(page == 2 && number == 24) || (page == 3 && !pause && !resume &&
 			number != 20 && number != 22 && number != 27)) {
+		// A refused upload can still send heat and motion commands.
+		// Discard its serial lines through M29, keeping the open reader.
+		if (number == 28 && text)
+			openq5_decline_upload(Q5_PRINT_STATE);
 		q5_error_line("SD request failed");
 		return;
 	}
+#ifdef OPENQ5_INSPECTION_PANEL
 	if (number == 22 && openq5_job_busy(Q5_PRINT_STATE))
 		openq5_finish_inspection(1);
+#endif
 #endif
 	// M32 can start a different file behind the browser. With no reader,
 	// M24 clears the mounted flag. An idle M25 leaves for the pause screen.
@@ -222,11 +230,11 @@ static void card_command(Q5Command *command) {
 #endif
 	} else if (number == 24 || number == 25)
 		print_transition(number == 24);
-#ifdef OPENQ5_SIMULATED_BOARD
+#if defined(OPENQ5_SIMULATED_BOARD) && !defined(OPENQ5_SIMULATED_PANEL)
 	if (page == 1 && (number == 24 || number == 25 || number == 32))
 		q5_home_message();
 #endif
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	if (page == 1 && (number == 24 || number == 32) && Q5_PRINT_STATE->active) {
 		q5_menu_clear();
 		q5_menu_03();

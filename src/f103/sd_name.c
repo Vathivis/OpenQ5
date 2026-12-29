@@ -4,7 +4,7 @@
 uint16_t q5_fat_convert(uint16_t code, unsigned to_unicode) {
 	if (code < 128)
 		return code;
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	// No character conversion table is provided by the independent
 	// test chip. Reject unsupported path input before computing an index.
 	return 0;

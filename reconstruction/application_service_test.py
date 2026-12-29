@@ -11,12 +11,15 @@ import build
 import card_controls_test
 import card_job_test
 import card_media_test
+import card_workflow_test
 import checked_recovery_test
 import cold_job_test
 import cold_start
 import inspection_panel_test
 import display_action_provider
+import display_failed_selection
 import display_file_list
+import display_scan_service
 import display_select_service
 import display_busy_selection_provider
 import display_dialog_provider
@@ -78,6 +81,8 @@ import sensor_override_test
 import settings_fault_test
 import stop_upload_test
 import simulated_board_test
+import simulated_eof_test
+import simulated_panel_test
 import simulated_pin_test
 import simulated_stop_test
 import startup_service_test
@@ -106,7 +111,7 @@ import thermal_board_power as power
 from board_link import RESET_COUNTS
 from machine import require
 from provider_test import REPLACEMENT
-from service_coverage import provider_site
+from service_coverage import check_replacements, provider_site
 from sd_profile import read_config
 from sd_record_service import DRAIN_RECORD
 from thermal_board_serial import WIFI
@@ -199,6 +204,7 @@ CASES = {
 	"ordinary_delete": sd_provider_ordinary_delete.verify,
 	"card_media": card_media_test.verify,
 	"card_controls": card_controls_test.verify,
+	"card_workflow": card_workflow_test.verify,
 	"file_list": display_file_list.verify,
 	"stop_upload": stop_upload_test.verify,
 	"rejected_upload": sd_provider_reject_upload.verify,
@@ -303,7 +309,8 @@ PROTECTED = {
 	"temperature": partial(panel_temperature_test.verify, corrected=True),
 }
 SUITES = {
-	"board_simulation": simulated_board_test.TESTS,
+	"board_simulation": {**simulated_board_test.TESTS, "completion_boundary": simulated_eof_test.verify},
+	"print_panel": simulated_panel_test.TESTS,
 	"services": CASES, "baseline": BASELINE, "confirm": CONFIRM, "checked": CHECKED, "guarded": GUARDED,
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
 	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
@@ -326,6 +333,8 @@ SUITES = {
 	},
 	"selection": {
 		"select_service": display_select_service.verify,
+		"failed_selection": display_failed_selection.verify,
+		"scan_service": display_scan_service.verify,
 		"confirmation": sd_confirmation_test.exercise,
 		"folders": sd_folder_selection.exercise,
 		"reader": sd_confirmation_test.previous_reader,
@@ -408,6 +417,7 @@ def emulator_links(archive, owners):
 		"simulated": alternate(archive, owners, "simulated", **cold_start.GUARDS,
 			panel_temperatures=True, stop_guard=True, guard_selection=True, check_samples=True),
 		"board_simulation": alternate(archive, owners, "board_simulation", **simulated_board_test.OPTIONS),
+		"print_panel": alternate(archive, owners, "print_panel", **simulated_panel_test.PANEL_OPTIONS),
 		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
 		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
 		"panel": alternate(archive, owners, "panel", **cold_start.GUARDS,
@@ -434,6 +444,10 @@ def verify(archive, owners, sections, entries, directory=None, jobs=1):
 	else:
 		with ProcessPoolExecutor(max_workers=min(jobs, len(args))) as pool:
 			work = {key: pool.submit(execute, *key, *spec) for key, spec in args.items()}
+			# The pool waits for every test. Report all failures from this run.
+			failures = [error for task in work.values() if (error := task.exception()) is not None]
+			if failures:
+				raise BaseExceptionGroup("OpenQ5 service checks failed", failures)
 			checks = {key: future.result() for key, future in work.items()}
 	hits, drain = Counter(), Counter()
 	results = {variant: {} for variant in SUITES if variant != "services"}
@@ -449,4 +463,7 @@ def verify(archive, owners, sections, entries, directory=None, jobs=1):
 			results.update(info)
 		else:
 			results[name] = info
+	with (links["services"][0]/"application_services.elf").open("rb") as program:
+		symbols = build.symbols(ELFFile(program))
+	results["replacements"] = check_replacements(symbols, hits, drain)
 	return dict(**results, visits=hits, drain_visits=drain)

@@ -12,7 +12,11 @@
 #include "runtime.h"
 #include "sd_file.h"
 #include "numbers.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_SIMULATED_PANEL
+#include "simulated_stop.h"
+#include "sd_print_state.h"
+#endif
+#ifdef OPENQ5_FILE_PANEL
 #include "inspection_panel.h"
 #include "../independent/inspection_resources.h"
 #define FORMAT(offset) openq5_inspection_text(offset)
@@ -57,7 +61,7 @@ void q5_menu_03(void) {
 	q5_fill_backward((void *)Q5_MENU_STACK, 50, 0);
 	Q5_U8(Q5_MENU_STACK) = 3;
 	Q5_U8(Q5_MENU_ID) = 3;
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	openq5_panel_begin();
 #endif
 	q5_text_background(Q5_U32(Q5_UI + 4));
@@ -89,6 +93,17 @@ void q5_menu_03(void) {
 	timer_caption();
 
 	Q5_U16(TOOL) = status_button(0);
+#ifdef OPENQ5_SIMULATED_PANEL
+	// This simulator has a single tool. Use the empty column
+	// between its temperature and the bed for a separate stop.
+	int stop = status_button(80);
+	OPENQ5_STOP->stop_button = stop;
+	for (int state = 0; state < 2; ++state) {
+		q5_button_background(stop, state, 0x0000c0);
+		q5_button_foreground(stop, state, 0xffffff);
+	}
+	q5_set_label(stop, (const uint8_t *)"STOP");
+#endif
 	Q5_U16(BED) = status_button(160);
 	Q5_U16(FAN) = status_button(240);
 	menu_bitmap(Q5_HANDLE(TOOL));
@@ -119,7 +134,16 @@ void q5_menu_03_event(Q5Message *message) {
 		q5_gui_fill(0, 0, 238, 104);
 		break;
 	case 38:
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_SIMULATED_PANEL
+		// A stop takes effect on button down. File cleanup still
+		// belongs to the foreground after this handler returns.
+		if (message->source && message->source == OPENQ5_STOP->stop_button &&
+				message->data == 1 && Q5_PRINT_STATE->file.volume)
+			openq5_request_stop();
+		if (message->source == Q5_HANDLE(OPTIONS))
+			openq5_panel_control(message->data);
+#endif
+#ifdef OPENQ5_FILE_PANEL
 		if (message->source != Q5_HANDLE(OPTIONS) || !openq5_panel_dismiss(message->data))
 			return;
 #else
@@ -128,7 +152,7 @@ void q5_menu_03_event(Q5Message *message) {
 #endif
 		Q5_U8(Q5_MENU_FROM) = 3;
 		q5_menu_close_03();
-#ifndef OPENQ5_INSPECTION_PANEL
+#ifndef OPENQ5_FILE_PANEL
 		if (Q5_U32(FILE_STATE + 0x460) != Q5_U32(FILE_STATE + 0x45c)) {
 			q5_menu_05();
 			return;

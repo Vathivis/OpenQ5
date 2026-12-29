@@ -2,7 +2,7 @@
 
 This review covers the 20 remaining entries in [the F103 function index](F103.csv). The [service table](F103-services.csv) separates original call sites, simulated responses and execution of C replacements. All offsets are file offsets in the 2.5 F103 application. The [block report](F103-partial-blocks.csv) records the code reached in each function. All tests are offline.
 
-A caller can match the original instructions on both sides of a service call while the behavior of the service is unknown. A replacement can make the application usable in the emulator. Neither result qualifies the whole function as a verified stock rewrite. An intentional difference also stays visible here.
+All [16 missing operations](F103-replacements.md) have C replacements. Eleven partial functions call them directly. A caller can match the original instructions on both sides of a service call while the behavior of the service is unknown. A replacement can make the application usable in the emulator. Neither result qualifies the whole function as a verified stock rewrite. An intentional difference also stays visible here.
 
 ## Startup and print control
 

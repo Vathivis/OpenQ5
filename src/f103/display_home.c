@@ -20,12 +20,14 @@ enum {
 	FRAME = 0x2000ce82, IMAGE_DATA = 0x200028b8, SMALL = 0x20002818, LARGE = 0x20002804
 };
 #define TOKEN(offset) ((const uint8_t *)Q5_RESOURCE(offset))
-#ifdef OPENQ5_INSPECTION_PANEL
-#include "card_browser.h"
+#ifdef OPENQ5_FILE_PANEL
 #include "card_job.h"
 #include "command_queue.h"
-#elif defined(OPENQ5_SIMULATED_BOARD)
+#endif
+#if defined(OPENQ5_FILE_PANEL) || defined(OPENQ5_SIMULATED_BOARD)
 #include "card_browser.h"
+#endif
+#ifdef OPENQ5_SIMULATED_BOARD
 #include "simulated_stop.h"
 #include "sd_print_state.h"
 #endif
@@ -197,8 +199,12 @@ void q5_menu_01_event(Q5Message *message) {
 	}
 	if (message->data != 2)
 		return;
-#ifdef OPENQ5_INSPECTION_PANEL
-	// Only the read-only browser has a complete path back to Home.
+#ifdef OPENQ5_FILE_PANEL
+	// Only Files has a complete path back to Home.
+#ifdef OPENQ5_SIMULATED_PANEL
+	if (openq5_stopped())
+		return;
+#endif
 	if (!message->source || message->source != grid_handle(HOME, 1) ||
 			Q5_COMMAND_QUEUE->fatal || openq5_job_busy(Q5_PRINT_STATE))
 		return;

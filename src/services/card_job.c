@@ -7,6 +7,9 @@
 #include "inspection_panel.h"
 #endif
 #include "simulated_stop.h"
+#ifdef OPENQ5_SIMULATED_PANEL
+#include "inspection_panel.h"
+#endif
 #include "card_record.h"
 #include "command_queue.h"
 #include "display_print.h"
@@ -144,8 +147,13 @@ int openq5_select_job(Q5PrintState *job, const char *path) {
 	if (!path || !*path || !release_idle_file(job))
 		return 0;
 	job->position = job->size = 0;
-	if (q5_file_open(&job->file, path, Q5_FILE_READ))
+	if (q5_file_open(&job->file, path, Q5_FILE_READ)) {
+		// Dialog 2 reuses its path for a retry. A serial selection
+		// has a separate path and no longer owns the previous reader.
+		if (path != SELECTED)
+			SELECTED[0] = 0;
 		return 0;
+	}
 	job->size = job->file.size;
 	job->mounted = 1;
 	// M23 copies the path in its continuation. The file dialog already
@@ -239,9 +247,20 @@ int openq5_job_poll(Q5PrintState *job) {
 		if (job->active) {
 			job->active = 0;
 			STATUS = PAUSED;
+#ifdef OPENQ5_SIMULATED_PANEL
+			q5_print_time_stop();
+			openq5_panel_pause(1);
+#endif
 		}
 	} else if (STATUS == PAUSED || STATUS == RECOVERED) {
+#ifdef OPENQ5_SIMULATED_PANEL
+		if (!openq5_start_job(job))
+			return 0;
+		q5_print_time_start();
+		openq5_panel_pause(0);
+#else
 		return openq5_start_job(job);
+#endif
 	}
 	return 1;
 }
@@ -318,12 +337,16 @@ int openq5_release_card(Q5PrintState *job) {
 int openq5_abort_print(Q5PrintState *job) {
 	if (job != Q5_PRINT_STATE)
 		return 0;
-	// Targets and duty requests alone do not end a latched pulse.
-	// Use the simulator pin map only for its one-tool Q5 with bed.
-	// This also runs at inspection EOF, so never post a stop here.
+	// End any latched pulse before file I/O. Use the effective bed
+	// setting here, after the optional startup override. Inspection
+	// EOF also comes through here, so never post a stop.
 	q5_clear_heater_targets();
-	if (Q5_U8(Q5_CONFIG + 0x74) == 1 && Q5_U8(Q5_CONFIG + 0x75) == 1)
+	unsigned tools = Q5_U8(Q5_CONFIG + 0x74);
+	int bed = Q5_U8(Q5_CONFIG + 0x75) == 1;
+	if (tools == 1 && bed)
 		openq5_drop_heater_outputs();
+	else if (tools == 1 || tools == 2)
+		openq5_reset_heater_pwm(bed ? tools : 0);
 	REQUESTS &= ~(PAUSE | RESUME | STOP);
 	return close_job(job);
 }
@@ -425,10 +448,19 @@ int openq5_remove_file(Q5PrintState *job, const char *name) {
 	return 0;
 }
 
-static int run_named(Q5PrintState *job, const char *name) {
+int openq5_start_named(Q5PrintState *job, const char *name) {
 	char path[100];
-	if (!card_path(path, name) || !openq5_select_job(job, path) || !openq5_start_job(job))
+	if (!card_path(path, name) || !openq5_select_job(job, path))
 		return 0;
+	if (!openq5_start_job(job)) {
+		// A surviving recovery record can make Start close the new
+		// file. Keep a reader that is still open available for retry.
+		if (!job->file.volume) {
+			job->size = 0;
+			SELECTED[0] = 0;
+		}
+		return 0;
+	}
 	q5_print_time_reset();
 	q5_print_time_start();
 	return 1;
@@ -464,9 +496,9 @@ int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
 		if (ok) {
 			q5_label_uint_line(" Size:", job->size);
 			q5_output("File selected");
-		} else if (job->file.volume || job->active || STATUS == PAUSED || STATUS == RECOVERED) {
-			// The mapped continuation copies CARD_NAME unconditionally.
-			// Keep the current retry path when we refuse a new selection.
+		} else {
+			// The mapped caller always copies CARD_NAME. A failed open
+			// cleared SELECTED. An earlier refusal kept its old value.
 			q5_string_copy(CARD_NAME, SELECTED);
 		}
 		break;
@@ -491,7 +523,7 @@ int openq5_card_command(const OpenQ5CardCommand *request, int reject_uploads) {
 		ok = openq5_remove_file(job, request->path);
 		break;
 	case 32:
-		ok = run_named(job, request->path);
+		ok = openq5_start_named(job, request->path);
 		break;
 	default:
 		return 0;

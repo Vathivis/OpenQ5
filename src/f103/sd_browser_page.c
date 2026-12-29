@@ -3,7 +3,7 @@
 #include "sd_print_state.h"
 #include "sd_reopen_io.h"
 #include "interrupts.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "card_browser.h"
 #endif
 
@@ -80,7 +80,7 @@ static void empty_directory(void) {
 // separate comparison with a supplied page. No external scan is performed.
 __attribute__((used)) static int browser_page_continue(void) {
 	unsigned status = Q5_U8(Q5_BROWSER_STATUS);
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	if (status == OPENQ5_DIRECTORY_ERROR) {
 		openq5_cancel_browser();
 		return 0;

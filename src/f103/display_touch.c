@@ -3,7 +3,7 @@
 #include "interrupts.h"
 #include "registers.h"
 #include "spi.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "inspection_panel.h"
 #endif
 
@@ -66,14 +66,14 @@ void q5_touch_filter(volatile uint16_t *x, volatile uint16_t *y) {
 		int my = middle(ys);
 		if (my >= 0) {
 			*y = my;
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 			if (released(mx, my))
 				openq5_panel_released();
 #endif
 			return;
 		}
 	}
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	// Rejected groups also produce two zeros. Cancel the gesture
 	// before the pointer dispatcher treats those zeros as a release.
 	openq5_panel_position(-1, -1);

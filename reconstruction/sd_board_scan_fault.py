@@ -74,7 +74,7 @@ def read_error(boards, index, rows):
 			require(b.disk.transfers[-1] == (False, sector, 1, True))
 
 
-def failed_page(boards, site, index, rows):
+def failed_page(boards, site, index, rows, linked):
 	reverse = site == service.PREVIOUS
 	point = BACK if reverse else FORWARD
 	count = 4-index if reverse else index-5
@@ -104,6 +104,11 @@ def failed_page(boards, site, index, rows):
 				require(m.read(TYPES+slot, 1) == (data is None))
 			if reverse:
 				require(b.u.mem_read(NAMES, 600) == bytes(600))
+			elif linked:
+				# The OpenQ5 scanner retires stale paths and folder bits on a short redraw.
+				unused = 5-count
+				require(b.u.mem_read(NAMES+200*count, 200*unused) == bytes(200*unused))
+				require(b.u.mem_read(TYPES+count, unused) == bytes(unused))
 			else:
 				require(m.string(NAMES+400) == rows[2][0])
 		else:
@@ -138,7 +143,7 @@ def navigate(boards, site, index, linked):
 		boards[0].target = (site, index)
 	else:
 		read_error(boards, index, rows)
-	item = failed_page(boards, site, index, rows)
+	item = failed_page(boards, site, index, rows, linked)
 	choose(boards, SECOND, item[0])
 	selected(boards, item)
 	start(boards, CANCEL)

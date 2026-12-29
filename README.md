@@ -22,6 +22,8 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 ## Reconstruction progress
 
+**All 16 missing service operations now have C implementations in OpenQ5.** The [combined simulator](docs/F103-independent.md#run-all-16-replacements-together) ran all 16 from reset on each of three FAT formats. It ran nine jobs through serial and touchscreen controls. The original service bodies remain unavailable. The verified stock count stays at **942 of 962**.
+
 The [F103 readiness assessment](docs/F103-readiness.md) explains why 20 functions remain partial. It compares two 2.5 builds, identifies the missing services and sets out the tests for a standalone program.
 
 The [OpenQ5 startup replacement](docs/F103-independent.md#third-constructor) registers the empty card volume and sets the file history cursor before serial setup. The independent panel checks that the file name and data still agree after a card change at startup. The separate heated simulator checks both limits again after reset. These are tested replacements. They do not increase the count of verified stock rewrites.

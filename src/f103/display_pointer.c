@@ -1,7 +1,7 @@
 #include "display_pointer.h"
 #include "display_touch.h"
 #include "registers.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 #include "inspection_panel.h"
 #endif
 
@@ -42,7 +42,7 @@ void q5_touch_map(void) {
 		x = scale(raw_y, x0, x1, 319);
 		y = 240 - scale(raw_x, y0, y1, 239);
 	}
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	// A contact outside calibration maps to (-1, -1), just like
 	// a release. Only the converter can tell those cases apart.
 	if (q5_touch_status() == 1)

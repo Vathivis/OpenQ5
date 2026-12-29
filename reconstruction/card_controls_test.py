@@ -1,6 +1,6 @@
 """Regression tests for the linked Start, Pause, Progress and Fatal services."""
 from contextlib import ExitStack
-from struct import pack
+from itertools import product
 
 import unicorn as uc
 
@@ -76,7 +76,7 @@ def refused(sections, entries):
 		require(m.read(CURSOR) == HISTORY+12 and m.read(FLAGS, 1) == (4 if address == FLAGS else 0))
 
 
-def fatal(sections, entries, stale):
+def fatal(sections, entries, tools, bed, stale):
 	m = reader(sections)
 	m.write(FILE+ACTIVE, 1, 1)
 	m.write(STATUS, 1, 1)
@@ -89,20 +89,29 @@ def fatal(sections, entries, stale):
 	m.write(stop.MOTION+0x1a4, h.f(15))
 	m.write(stop.FLAGS, 1, 1)
 	m.write(stop.MESSAGE, b"reader\0")
-	m.write(h.CONFIG+0x74, b"\x01\x01")
-	m.write(h.TABLE, pack("<II", h.FIRST, h.BED))
-	for channel, heater in enumerate((h.FIRST, h.BED)):
-		m.write(heater, channel, 1)
+	m.write(h.CONFIG+0x74, bytes([tools, bed]))
+	for name in ("q5_derive_config", "q5_assign_adc_channels", "q5_init_heater_channels"):
+		m.run(entries[name], (), REGISTERS, 0, 200000, 0)
+	require(m.read(h.DERIVED+0x31, 1) == tools+2)
+	heaters = [m.read(h.TABLE+4*i) for i in range(tools+bed)]
+	for heater in heaters:
 		m.write(heater+12, h.f(60))
-	m.write(h.DUTY, b"\xff\xff\x3c")
-	m.write(pwm.LATCH, b"\xff\xff\x3c")
+	# Both arrays include the inactive slots and actual fan channel.
+	initial = b"\xff\x37\x80\x3c\x69"
+	m.write(h.DUTY, initial)
+	m.write(pwm.LATCH, initial)
+	latched = bytearray(initial)
+	latched[0] = 0
+	if bed:
+		latched[tools] = 0
 	closed = []
 
 	def before_close(cpu, pc, width, data):
-		require(not m.read(h.FIRST+12) and not m.read(h.BED+12))
-		require(m.read(h.DUTY, 3) == m.read(pwm.LATCH, 3) == 0x3c0000)
+		require(not any(m.read(heater+12) for heater in heaters))
+		require(m.cpu.mem_read(h.DUTY, 5) == bytes(tools+bed)+initial[tools+bed:])
+		require(m.cpu.mem_read(pwm.LATCH, 5) == latched)
 		require([e for e in m.events if e[0] == "write"] ==
-			[("write", port+4, 4, bit) for port, bit in pwm.PORTS[:2]])
+			[("write", port+4, 4, bit) for port, bit in pwm.PORTS[:1+bed]])
 		closed.append(pc)
 
 	close = entries["q5_file_close"]
@@ -117,6 +126,6 @@ def fatal(sections, entries, stale):
 def verify(sections, entries):
 	controls(sections, entries)
 	refused(sections, entries)
-	for stale in (False, True):
-		fatal(sections, entries, stale)
-	return 6
+	for tools, bed, stale in product((1, 2), (0, 1), (False, True)):
+		fatal(sections, entries, tools, bed, stale)
+	return 12

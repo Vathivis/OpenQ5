@@ -4,7 +4,10 @@
 #include "report.h"
 #include "sd_browser_page.h"
 #include "sd_list.h"
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_SIMULATED_PANEL
+#include "simulated_stop.h"
+#endif
+#ifdef OPENQ5_FILE_PANEL
 #include "card_job.h"
 #include "command_queue.h"
 #include "display_dialog.h"
@@ -90,15 +93,25 @@ static unsigned scan_page(int reverse) {
 	int finished = reverse && Q5_U32(Q5_BROWSER_COUNT);
 	Q5_U32(Q5_BROWSER_COUNT) = 0;
 	unsigned result = finished ? END : scan(cursor);
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 	// A partial page is unreliable in either direction. Do not align
 	// it as a valid last page or enter the empty directory delay.
 	if (result == IO_ERROR)
 		return OPENQ5_DIRECTORY_ERROR;
 #endif
-	if (!reverse)
-		return result == IO_ERROR ? END : result;
 	unsigned rows = Q5_U8(Q5_BROWSER_ROWS);
+	if (!reverse) {
+		if (result == IO_ERROR)
+			result = END;
+		// A short redraw creates fewer buttons than the preceding page.
+		// Retire the other paths. With no redraw the old rows stay live.
+		if (result == END && rows && rows < ROWS) {
+			Q5PrintState *job = Q5_PRINT_STATE;
+			q5_clear_bytes(job->names + rows, (ROWS - rows) * PATH_BYTES);
+			q5_clear_bytes(job->types + rows, ROWS - rows);
+		}
+		return result;
+	}
 	if (result != IO_ERROR) {
 		// If records vanished on page two, the old indices may be past EOF.
 		if (cursor)
@@ -117,7 +130,7 @@ void openq5_browse(int reverse) {
 	Q5_U8(Q5_BROWSER_STATUS) = scan_page(reverse);
 }
 
-#ifdef OPENQ5_INSPECTION_PANEL
+#ifdef OPENQ5_FILE_PANEL
 void openq5_clear_browser(void) {
 	Q5PrintState *job = Q5_PRINT_STATE;
 	job->position = job->size = 0;
@@ -147,10 +160,16 @@ void openq5_clear_browser(void) {
 void openq5_cancel_browser(void) {
 	// Stop before changing pages. A serial command may already be in
 	// the queue, and an idle M23 may still hold a file on this volume.
+#ifdef OPENQ5_SIMULATED_PANEL
+	openq5_request_stop();
+	openq5_finish_stop();
+	q5_error_line("SD directory read failed");
+#else
 	Q5_COMMAND_QUEUE->fatal = "SD directory read failed";
 	if (!openq5_release_card(Q5_PRINT_STATE))
 		Q5_COMMAND_QUEUE->fatal = "SD directory close failed";
 	openq5_clear_browser();
 	q5_error_line(Q5_COMMAND_QUEUE->fatal);
+#endif
 }
 #endif

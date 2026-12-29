@@ -1,6 +1,6 @@
 # Independent F103 startup in the emulator
 
-**OpenQ5 starts an ARM executable from its own vectors.** It reads a generated SD card, draws Home and answers serial status requests. The three cold builds inhibit heater output and motor steps. A separate [print simulation](#run-a-job-with-simulated-outputs) observes heater and step signals in the emulator. These builds cannot print a part or run on a Q5 board.
+**OpenQ5 starts an ARM executable from its own vectors.** It reads a generated SD card, draws Home and answers serial status requests. The three cold builds inhibit heater output and motor steps. A [serial print simulation](#run-a-job-with-simulated-outputs) and a [touchscreen simulation](#run-all-16-replacements-together) observe heater and step signals in the emulator. These builds cannot print a part or run on a Q5 board.
 
 ## Repeat the checks
 
@@ -29,6 +29,7 @@ The serial port selects a generated job with `M23` and `M24`, or starts it with 
 | Three fresh starts on FAT12, FAT16 and FAT32 | Six complete files reached 379 different entries. Each start includes a pause at byte 28, a resume and a second job on a new file handle. One move crosses byte 512. Another file ends without a newline. |
 | Extrusion limit of 175 °C | At 175.20 °C each move produces 36 extruder pulses. At 174.88 °C none produces a pulse. The other three motors stay idle. |
 | Completion without a heater shutdown line | The reader waits for the last queued move. Both heater targets, requests, latches and output registers clear before the file closes. The lock is free before the completion report. |
+| Stop at the end of the file | The earlier simulator reported both Done and Stopped and wrote the completion marker. Five tests now interrupt output release, file closure or the Home update. A tool fault, bed fault or M112 leaves the marker unchanged in RAM and EEPROM. The file closes once. No Done message or recovery deletion occurs. The last check is immediately before the first success report. |
 | Serial stop after 10 pulses | Both outputs clear in the receive interrupt. Another 32 step timer interrupts produce no pulses. The next foreground pass clears the queue and closes the file. |
 | Bad sensor window while paused | The 64th sample gives a filtered count of 127. The timer handler shuts off both outputs while the reader is still open. The foreground reports the fault. |
 | Stop in the file or card release during a job | The program closes the file once and requires reset. A later heat command in the file stays unread. Card release also stops a paused job. |
@@ -38,7 +39,33 @@ The serial port selects a generated job with `M23` and `M24`, or starts it with 
 
 Seven startup checks reject a missing file, missing heater limits, a second tool, an unsupported sensor, automatic diagnostics and two pending recovery markers. Eighteen build checks reject missing safeguards and incompatible cold test options.
 
+The [completion timing test](../reconstruction/simulated_eof_test.py) interrupts the compiled code on each side of the final stop check. A serial stop just before the check prevents both completion messages and keeps the recovery data. A stop just after it can still produce both Done and Stopped. The test also checks the last heater target store with a tool fault and a bed fault. The simulator keeps interrupts enabled during storage, display and serial operations.
+
 These are OpenQ5 decisions for a separate simulator. The original constructor and several print services are unavailable. The earlier service link can report completion with both heater requests and the file lock still set. That link remains available for comparison. The simulator tests cover a short extruder move. They do not prove axis positioning, recovery, a complete print, physical output levels or shutdown time on the printer.
+
+## Run all 16 replacements together
+
+```powershell
+uv run --python 3.15t reconstruction/simulated_board_test.py --panel
+```
+
+The [combined panel test](../reconstruction/simulated_panel_test.py) starts a separate ARM program with the same stop and temperature checks as the serial simulator. It adds the file list, confirmation dialog and print screen. It uses generated graphics, an empty EEPROM and generated sensor samples. The test only observes the service entry points.
+
+Each start on FAT12, FAT16 and FAT32 reached all [16 OpenQ5 operations](F103-replacements.md). The test ran three jobs per card.
+
+1. Record two M105 lines through the serial port. Close the file. Release and mount the card. List the directory and select the new file. Pause after five bytes. Check M27, resume and finish.
+2. Start the file by name. Check that the first read starts at zero and both lines run. Delete it and check the directory after another mount.
+3. Choose PRINT.GCO on the touchscreen. Check the name and confirmation, tool and bed commands, simulated output requests and 36 extruder pulses. Check that the file closes, the outputs clear and Done returns to Home.
+
+These three runs reached 474 distinct C entries. The program entered the abort operation during shutdown at file completion. The original fatal caller and two separate recording calls in the drain loop have separate tests. The 16 entries count operations. They do not count original firmware bodies or all 27 call sites.
+
+### Interrupted jobs
+
+The touch test pauses the reader at byte 48. Resume advances it to byte 53. Pressing Stop shuts down both outputs and closes the file before button release. The control stays on STOPPED and a serial restart fails.
+
+In an earlier panel test, a refused upload left its next lines active as commands. The tool target became 177 °C and the bed target became 60 °C during a pause. The panel now discards the refused upload through M29. Three runs check nine heat and motion lines. The open job keeps its file position. An M112 before M29 still stops the job.
+
+The tests cover the simulated touchscreen during ordinary foreground polling. They do not establish the response time of a physical stop control or the response of the panel during a blocked command.
 
 ## What executes
 
