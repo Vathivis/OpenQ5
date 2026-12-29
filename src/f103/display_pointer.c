@@ -41,10 +41,13 @@ void q5_touch_map(void) {
 			raw_x >= Q5_I32(MIN_Y) && raw_x <= Q5_I32(MAX_Y)) {
 		x = scale(raw_y, x0, x1, 319);
 		y = 240 - scale(raw_x, y0, y1, 239);
+	}
 #ifdef OPENQ5_INSPECTION_PANEL
+	// A contact outside calibration maps to (-1, -1), just like
+	// a release. Only the converter can tell those cases apart.
+	if (q5_touch_status() == 1)
 		openq5_panel_position(x, y);
 #endif
-	}
 	// The first valid reading after a release seeds the next position.
 	int old_x = Q5_I32(PREV_X), old_y = Q5_I32(PREV_Y);
 	Q5_I32(PREV_X) = x;

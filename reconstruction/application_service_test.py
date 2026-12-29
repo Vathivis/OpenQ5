@@ -306,6 +306,7 @@ SUITES = {
 		"held_touch": inspection_panel_test.held_touch,
 		"slides": inspection_panel_test.slides,
 		"confirmation_slides": inspection_panel_test.confirmation_slides,
+		"calibration_edges": inspection_panel_test.calibration_edges,
 		"mount": inspection_mount_test.verify,
 		"idle_stops": inspection_panel_test.idle_stops,
 		"directory_errors": inspection_panel_test.directory_errors,

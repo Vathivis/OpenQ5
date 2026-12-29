@@ -50,10 +50,12 @@ class PanelBoard(ColdBoard):
 		require(self.routed == self.interrupts+Counter(sdio_irq=len(self.served)))
 		self.screen.apply(self.m.events)
 
-	def sample(self, point):
+	def sample(self, point, *, converter=False):
 		self.m.events.clear()
 		if point is None:
 			self.bus.release()
+		elif converter:
+			self.bus.raw = point
 		else:
 			self.bus.point(*point)
 		stop = self.m.read(h.TICK)+23
@@ -208,6 +210,42 @@ def held_touch(sections, entries):
 				b.touch(BUTTON, 1)
 				require(b.visits["q5_file_close"] == closes+1 and not b.m.read(FATAL))
 	return dict(boots=3, held=12, acknowledged=12)
+
+
+def calibration_edges(sections, entries):
+	from display_samples import CURRENT
+	# These are valid SPI converter values, one count outside each
+	# calibrated edge. The touch driver still reports contact.
+	with power(sections, entries, 7000, 0x5c, b"M114\n") as b:
+		m = b.m
+		prompt(b, JOB)
+		for page, point in ((21, OK), (3, BUTTON)):
+			opens, starts = list(b.opens), b.visits["q5_print_time_start"]
+			for axis, raw in ((0, 399), (0, 3837), (1, 211), (1, 3806)):
+				for _ in range(3):
+					b.sample(point)
+				contact = list(b.bus.raw)
+				contact[axis] = raw
+				b.sample(tuple(contact), converter=True)
+				require(m.read(CURRENT+4, 1) == 1 and m.read(PAGE, 1) == page)
+				require(("touch", axis, raw) in m.events)
+				# Coming back over the button must not rearm the tap.
+				for _ in range(3):
+					b.sample(point)
+				b.sample(None)
+				require(m.read(CURRENT+4, 1) == 2 and m.read(PAGE, 1) == page)
+				require(b.opens == opens and b.visits["q5_print_time_start"] == starts)
+				require(not m.read(FILE) and not m.read(LOCKS))
+			if page == 21:
+				accept(b, JOB)
+				for text in (POSITION_REPORT, DONE):
+					foreground(b, text)
+					b.update()
+				b.button(b"DONE")
+			else:
+				b.button(b"DONE")
+				b.touch(BUTTON, 1)
+	return dict(boots=1, outside=8, reentered=8, accepted=2)
 
 
 def confirmation_slides(sections, entries):
@@ -525,7 +563,7 @@ def verify(sections, entries):
 	from inspection_memory_test import measure
 	from inspection_mount_test import verify as check_mount
 	tests = (routes, failures, sensors, serial, filenames, held_touch, slides,
-		confirmation_slides, directory_errors, idle_stops)
+		confirmation_slides, calibration_edges, directory_errors, idle_stops)
 	results = {test.__name__: test(sections, entries) for test in tests}
 	results["memory"] = measure(sections, entries)
 	results["mount"] = check_mount(sections, entries)

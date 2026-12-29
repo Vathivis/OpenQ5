@@ -48,13 +48,13 @@ void openq5_panel_released(void) {
 void openq5_panel_position(int x, int y) {
 	// A slide into the button generates the same down event as a tap.
 	// Check the mapped contact before the dispatcher delays it by a sample.
-	if (file_prompt() && q5_window_at(x, y) != Q5_HANDLE(Q5_CONFIRM))
+	if (file_prompt() && (x < 0 || q5_window_at(x, y) != Q5_HANDLE(Q5_CONFIRM)))
 		Q5_U32(CONFIRM_LABEL) = (uintptr_t)ok[WAIT_RELEASE];
 	if (Q5_U8(Q5_MENU_ID) != 3)
 		return;
 	uintptr_t caption = Q5_U32(CAPTION);
 	if ((caption == (uintptr_t)done[READY] || caption == (uintptr_t)done[PRESSED]) &&
-			q5_window_at(x, y) != Q5_HANDLE(BUTTON))
+			(x < 0 || q5_window_at(x, y) != Q5_HANDLE(BUTTON)))
 		Q5_U32(CAPTION) = (uintptr_t)done[WAIT_RELEASE];
 }
 
