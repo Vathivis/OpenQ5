@@ -25,7 +25,8 @@ with STM32F103VE. It contains no bootloader or vendor update wrapper. The
 writes. OFFLINE-TESTS.json records software checks on this exact binary.
 No application image in this package has passed a physical safety check.
 
-The code requests heater outputs low and motor enables high. The pin mapping,
+The code requests three heater outputs low and five driver enables high,
+including the spare connectors in the V1.2_003 and _004 drawings. The pin mapping,
 actual voltages through reset and handoff, watchdog state, display, sensor
 types, serial link, SD hardware and installed bootloader remain unverified.
 On a failed output latch the program requests a floating input. A locked pin

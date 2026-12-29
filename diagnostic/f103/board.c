@@ -10,10 +10,12 @@
 #define DR REG16(USART3 + 4)
 
 static void inactive_levels(void) {
+	// Include HEATER2 and the spare E1 socket on the V1.2 drawings.
+	// Never apply the Q5 file-completion action that can drive PA3 low.
 	BSRR(GPIOC) = BIT(3 + 16);  // tool heater low
-	BSRR(GPIOA) = BIT(0 + 16);  // bed heater low
+	BSRR(GPIOA) = BIT(0 + 16) | BIT(3);  // bed low, E1 disable
 	BSRR(GPIOE) = BIT(4) | BIT(1);  // X and Y enables high
-	BSRR(GPIOB) = BIT(8) | BIT(3);  // Z and tool enables high
+	BSRR(GPIOB) = BIT(8) | BIT(3) | BIT(0 + 16);  // Z and E0 disable, HEATER2 low
 }
 
 static void safe_output(uint32_t port, unsigned pin, unsigned high) {
@@ -33,14 +35,16 @@ static int held(uint32_t port, unsigned pin, unsigned high) {
 }
 
 static int disabled(void) {
-	return held(GPIOE, 4, 1) && held(GPIOE, 1, 1) && held(GPIOB, 8, 1) && held(GPIOB, 3, 1);
+	return held(GPIOE, 4, 1) && held(GPIOE, 1, 1) && held(GPIOB, 8, 1) &&
+		held(GPIOB, 3, 1) && held(GPIOA, 3, 1);
 }
 
 static int inhibited(void) {
 	// Check the selected mode and data latch. These registers cannot
 	// establish the voltage at a connector or the state of a driver.
-	return held(GPIOC, 3, 0) && held(GPIOA, 0, 0) && disabled() &&
-		held(GPIOE, 3, 0) && held(GPIOE, 0, 0) && held(GPIOB, 5, 0) && held(GPIOD, 6, 0);
+	return held(GPIOC, 3, 0) && held(GPIOA, 0, 0) && held(GPIOB, 0, 0) && disabled() &&
+		held(GPIOE, 3, 0) && held(GPIOE, 0, 0) && held(GPIOB, 5, 0) &&
+		held(GPIOD, 6, 0) && held(GPIOA, 6, 0);
 }
 
 int diag_inhibit(void) {
@@ -60,27 +64,32 @@ int diag_inhibit(void) {
 	safe_output(GPIOB, 8, 1);
 	safe_output(GPIOB, 3, 1);
 	// PB3 is JTDO / SWO at reset. Keep SWD on PA13 and PA14.
-	if (!held(GPIOB, 3, 1))
-		return 0;
-	DBGMCU_CR &= ~BIT(5);
-	AFIO_MAPR = 2u << 24;
-	__asm volatile ("dsb" ::: "memory");
-	if (!disabled())
+	int release_debug = held(GPIOB, 3, 1);
+	if (release_debug) {
+		DBGMCU_CR &= ~BIT(5);
+		AFIO_MAPR = 2u << 24;
+		__asm volatile ("dsb" ::: "memory");
+	}
+	safe_output(GPIOB, 0, 0);
+	safe_output(GPIOA, 3, 1);
+	if (!release_debug || !disabled())
 		return 0;
 	// Only after disabling every driver may a step output change.
 	BSRR(GPIOE) = BIT(3 + 16) | BIT(0 + 16);
 	BSRR(GPIOB) = BIT(5 + 16);
 	BSRR(GPIOD) = BIT(6 + 16);
+	BSRR(GPIOA) = BIT(6 + 16);
 	safe_output(GPIOE, 3, 0);
 	safe_output(GPIOE, 0, 0);
 	safe_output(GPIOB, 5, 0);
 	safe_output(GPIOD, 6, 0);
+	safe_output(GPIOA, 6, 0);
 	__asm volatile ("dsb" ::: "memory");
 	return inhibited();
 }
 
 void diag_release_io(void) {
-	// Only after checking all ten outputs. An interrupted read can leave
+	// Only after checking all outputs. An interrupted read can leave
 	// touch selected or the SD clock and data pins in alternate mode.
 	// Do not restart or access a failed controller in the fault loop.
 	if (held(GPIOA, 7, 0))

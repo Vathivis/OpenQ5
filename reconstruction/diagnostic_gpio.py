@@ -6,9 +6,10 @@ from diagnostic_f103 import ORIGIN, check
 
 A, B, C, D, E = 0x40010800, 0x40010c00, 0x40011000, 0x40011400, 0x40011800
 MAPR, RCC = 0x40010004, 0x40021000
-HEATERS = ((C, 3, 0), (A, 0, 0))
-ENABLES = ((E, 4, 1), (E, 1, 1), (B, 8, 1), (B, 3, 1))
-STEPS = ((E, 3, 0), (E, 0, 0), (B, 5, 0), (D, 6, 0))
+HEATERS = ((C, 3, 0), (A, 0, 0), (B, 0, 0))
+ENABLES = ((E, 4, 1), (E, 1, 1), (B, 8, 1), (B, 3, 1), (A, 3, 1))
+STEPS = ((E, 3, 0), (E, 0, 0), (B, 5, 0), (D, 6, 0), (A, 6, 0))
+DIRECTIONS = ((E, 2), (B, 9), (B, 4), (D, 3), (A, 1))
 OUTPUTS = HEATERS+ENABLES+STEPS
 # Permit SRAM, FLITF, FSMC and SDIO on AHB. No DMA or timers.
 CLOCKS = {RCC+0x14: 0x514, RCC+0x18: 0x27d, RCC+0x1c: 0x44000}
@@ -41,7 +42,15 @@ class Guard:
 		elif addr == MAPR:
 			check(value == 2 << 24 and self.held((B, 3, 1)), "PB3 released too soon")
 			self.remapped = True
+		elif addr == 0x40004804 and not self.board.tx:
+			self.check_idle()
 		elif A <= addr <= E+16:
+			for port, pin in DIRECTIONS:
+				control, shift = field(port, pin)
+				if addr == control:
+					check(not (value ^ self.board.get(control)) & (15 << shift), "Direction mode changed")
+				if addr == port+16:
+					check(not value & (0x10001 << pin), "Direction latch changed")
 			for output in OUTPUTS:
 				port, pin, high = output
 				control, shift = field(port, pin)
@@ -141,6 +150,17 @@ def tests(board, raw, names):
 			self.u.reg_write(arm.UC_ARM_REG_XPSR, 1 << 24)
 			check(self.exchange().startswith(b"FIRMWARE_NAME:OpenQ5 F103 "))
 
+	# All socket pins can arrive as outputs even on a single-tool machine.
+	# Check that a status report cannot hide an inherited heater or enable.
+	for display in (0xffff, 0x9341):
+		b = board(raw, names, display=display)
+		for port, pin, off in OUTPUTS:
+			addr, shift = field(port, pin)
+			b.put(addr, (b.get(addr) & ~(15 << shift)) | (2 << shift), 4)
+			b.put(port+12, (b.get(port+12) & ~(1 << pin)) | ((1-off) << pin), 4)
+		check(b.exchange().startswith(b"FIRMWARE_NAME:OpenQ5 F103 "))
+		b.card.scenario = "hc"
+		check(b.exchange(b"M105\nTOUCH?\nSD?\n").endswith(b"SDHC LBA0 OK 55AA\r\nok\r\n"))
 	for output in OUTPUTS:
 		port, pin, high = output
 		b = Failure()
@@ -157,7 +177,7 @@ def tests(board, raw, names):
 		addr, shift = field(port, pin)
 		check(b.get(addr) >> shift & 15 == 4, "Bad preload became an output")
 		for mode in (2, 11):
-			# Handoff with both heaters and all enables and steps active.
+			# Handoff with all heaters, enables and steps active.
 			# A stuck latch must not leave the MCU driving the affected pin.
 			b = Failure()
 			for base, bit, off in OUTPUTS:
@@ -195,7 +215,8 @@ def tests(board, raw, names):
 		b.interrupt(b"SD?\n", uc.UC_HOOK_MEM_READ, 0x40018080, index)
 		check(b.get(0x40018000) == 3 and not b.get(RCC+0x14) & 0x400)
 		check(b.exchange(b"SD?\n") == b"SD CHECKING LBA0\r\nSDHC LBA0 OK 55AA\r\nok\r\n")
-	return dict(protected_pins=len(OUTPUTS), locked_modes=len(OUTPUTS), missed_preloads=len(OUTPUTS),
+	return dict(protected_pins=len(OUTPUTS), unchanged_directions=len(DIRECTIONS), active_handoffs=2,
+		locked_modes=len(OUTPUTS), missed_preloads=len(OUTPUTS),
 		inherited_active_failures=2*len(OUTPUTS), restored_restarts=2*len(OUTPUTS),
 		idle_changes=len(OUTPUTS), clock_timeouts=2, completed_retries=2,
 		interrupted_touch=6, interrupted_card=3, transfer_restarts=9)

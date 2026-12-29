@@ -26,7 +26,7 @@ The output directory is `build/diagnostic-f103/`. The file `OpenQ5-F103-DIAG-UNV
 | `OFFLINE-TESTS.json` | Test counts and the SHA-256 of the tested application |
 | `SHA256SUMS` | SHA-256 of each of the seven other files |
 
-The reviewed application is 38,840 bytes. Its SHA-256 is `5079f03ff0d6c242891c229cb73f56b6101db48b8a16a16d69be3e733acdc101`. The build needs 17 input files and no vendor file. A later source change requires a new review. The earlier 38,720-byte build has been superseded.
+The reviewed application is 38,956 bytes. Its SHA-256 is `3a33b50561587724044aea30039f4d7b7983149b56ca36537e90133157824f23`. The build needs 17 input files and no vendor file. A later source change requires a new review. Earlier test builds used the same console identity. Use the complete digest to distinguish them.
 
 ## What the program reports
 
@@ -57,8 +57,8 @@ The [linker script](../diagnostic/f103/diagnostic.ld) uses the [project memory l
 | --- | --- |
 | Application vectors | `0x08007000`, 76 words. Five reserved words are zero. The other 69 exception and interrupt slots select the common fault handler. |
 | Unused space after vectors | 32,464 bytes of `FF` in the local binary. No instructions, constants or stock data. |
-| Instructions | `0x0800F000`, 4,756 bytes. Reset vector `0x0800F001`, fault vector `0x0800F043`. |
-| Constants | `0x08010294`, 1,316 bytes. The exclusive end is `0x080107B8`. |
+| Instructions | `0x0800F000`, 4,872 bytes. Reset vector `0x0800F001`, fault vector `0x0800F043`. |
+| Constants | `0x08010308`, 1,316 bytes. The exclusive end is `0x0801082C`. |
 | Zeroed globals | `0x20000000`, 256 bytes. No initialized RAM payload. |
 | Stack | 8 KiB reserved below `0x2000F690`. This reservation is not a measured worst case. |
 
@@ -66,15 +66,21 @@ The [reset handler](../diagnostic/f103/entry.S) masks configurable interrupts an
 
 | Assumed function | Pins | Requested state |
 | --- | --- | --- |
-| Tool and bed heat | PC3, PA0 | Low |
-| X, Y, Z and extruder enable | PE4, PE1, PB8, PB3 | High |
-| X, Y, Z and extruder step | PE3, PE0, PB5, PD6 | Low after the enable checks |
+| Tool, bed and spare heater | PC3, PA0, PB0 | Low |
+| X, Y, Z, E0 and E1 enable | PE4, PE1, PB8, PB3, PA3 | High |
+| X, Y, Z, E0 and E1 step | PE3, PE0, PB5, PD6, PA6 | Low after the enable checks |
+
+The [Makerbase V1.2_003 drawing](https://github.com/makerbase-mks/MKS-Robin-Nano-V1.X/blob/master/hardware/MKS%20Robin%20Nano%20V1.2_003/MKS%20Robin%20Nano%20V1.2_003%20SCH.pdf) and [V1.2_004 drawing](https://github.com/makerbase-mks/MKS-Robin-Nano-V1.X/blob/master/hardware/MKS%20Robin%20Nano%20V1.2_004/MKS%20Robin%20Nano%20V1.2_004%20SCH.pdf) show the same connections. Sheet 1 identifies the controller pins. Sheet 9 shows a pull-up on the active-low driver enable. Sheet 10 shows pull-downs on the three heater control lines. These are design references. They cannot establish which parts or wiring are on the printer.
+
+The [Q5 tool code](../src/f103/thermal_extruders.c) does not assign a second step pin. The [heater pulse code](../src/f103/thermal_pwm.c) controls one tool and the bed. The earlier 38,840-byte diagnostic could leave PB0 high, PA3 low and PA6 high if it inherited these levels. It still sent a greeting. The current diagnostic also disables those spare outputs. It provides no second-tool controls.
+
+PA3 needs particular attention on this printer. The [Q5 startup code](../src/f103/application.c) sets PA3 high. The [file completion code](../src/f103/command_input.c) can drive it low when the configuration byte at offset `0xF8` is 1. This is a separate use from tool selection. The diagnostic only requests high on PA3 and leaves PA1 unchanged. Check the actual wiring before any hardware test.
 
 The program checks each data latch before selecting output mode. It checks modes and latches again before the greeting and on each pass through the main loop. A failed check transfers control to a loop that repeatedly requests the inactive levels. PB3 has a debug function at reset. The code requests release of PB3 after the high latch and output mode checks. It keeps SWD on PA13 and PA14. See [ST RM0008, GPIO and debug pins](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=177).
 
 If a data latch stays active, the program requests a floating input and stays in the fault loop. This also applies if the previous program left the output on. The external circuit then determines the pin voltage. A locked pin mode can prevent this change. See [ST RM0008 on input mode](https://www.st.com/resource/en/reference_manual/cd00171190-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-stm32f107xx-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf#page=163) and [GPIO locks](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=174).
 
-After all ten output checks pass in the fault loop, the handler deselects touch on PA7 and returns the SD clock, data and command pins to input mode. The SPI and SDIO clocks stay off. The SDIO power register can retain its previous value. The handler never restarts a failed controller to clear it.
+After all 13 output checks pass in the fault loop, the handler deselects touch on PA7 and returns the SD clock, data and command pins to input mode. The SPI and SDIO clocks stay off. The SDIO power register can retain its previous value. The handler never restarts a failed controller to clear it.
 
 ## What passed in the emulator
 
@@ -82,9 +88,10 @@ The [output tests](../reconstruction/diagnostic_gpio.py) observe register writes
 
 | Test | Result |
 | --- | --- |
-| Load and runtime | Five invalid ELF layouts rejected. All 39 linked functions entered with aligned stacks. The largest observed stack sample was 152 bytes. This sample excludes physical exception handling. |
-| Faults | Ten locked modes, ten failed preloads, ten changes at idle and two clock timeouts. No success report after a forced fault. |
-| Active pins at entry | With each of ten latches forced active in two initial modes, the affected pin returned to input mode. All 20 tests restarted after removal of the fault. The model assumes the mode remains writable. |
+| Load and runtime | Five invalid ELF layouts rejected. All 40 linked functions entered with aligned stacks. The largest observed stack sample was 152 bytes. This sample excludes physical exception handling. |
+| Faults | 13 locked modes, 13 failed preloads, 13 changes at idle and two clock timeouts. No success report after a forced fault. |
+| Active pins at entry | All 13 outputs reached their requested inactive states before the first report with and without a supported panel. The five direction signals were unchanged. |
+| Failed latches | With each of 13 latches forced active in two initial modes, the affected pin returned to input mode. All 26 tests restarted after removal of the fault. The model assumes the mode remains writable. |
 | Interrupted transfers | Six touch transfers and three card transfers entered the fault handler. The select and bus pins were released. All nine restarted and completed a new read. |
 | Reports and peripherals | 72 rejected command lines, 12 serial error cases, ADC and SPI timeouts, two known panel IDs, one unsupported ID, five successful sector reads and 19 SD failure cases. |
 
