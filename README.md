@@ -28,6 +28,8 @@ The [OpenQ5 startup replacement](docs/F103-independent.md#third-constructor) reg
 
 See the [review of the 20 partial F103 functions](docs/F103-partials.md) for the evidence, tests and remaining gaps. The [service table](docs/F103-services.csv) groups 27 direct calls by their 16 destinations and lists one indirect constructor call.
 
+The [three QQ-S comparisons](docs/F103-readiness.md#what-the-three-qq-s-files-add) locate all 20 entries on the other board. All 27 direct calls and the third constructor still point outside the available code. The comparison checks the print-job address passed at each call and records the differences between builds.
+
 The [block report](docs/F103-partial-blocks.csv) lists the original code reached in the direct tests. The tests reached 3,593 of 3,622 mapped block starts in these 20 functions. The 29 untested starts are in the QR encoder. Reaching a block does not verify the effects of a missing service.
 
 <!-- openq5:progress -->

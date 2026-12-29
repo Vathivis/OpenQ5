@@ -27,6 +27,31 @@ To repeat the check, keep both references outside Git. Supply the directory cont
 uv run --python 3.15.3 reconstruction/alternate_reference.py C:\firmware C:\firmware\GitHub-Robin_nano.bin --thermal
 ```
 
+## What the three QQ-S files add
+
+The [entry comparison](F103-qqs.csv) follows all 20 callers in the alternate Q5 and in QQ-S Robin Mini 2.3 LP, 2.3 new UI LP and 2.5. The [site comparison](F103-qqs-services.csv) links these results to the standard Q5 offsets. The original Q5 2.5 file remains the reference for the rewrite count.
+
+**None of the three files supplies a missing service body.** At each of the 27 direct calls, the first argument comes from the print job. The address is `0x200090e0` on Q5 and `0x20008f7c`, `0x20008f90` and `0x200090d0` on the three QQ-S builds. All four programs use the same 16 external destinations. All four constructor tables also have the same third destination. These results confirm the callers and leave the count at 942.
+
+| Check | Result and limit |
+| --- | --- |
+| Startup | The loop uses four offsets relative to their slots. The timer, motion and serial initializers have 34, 13 and 22 mapped instructions. Their RAM addresses can move. Slot 3 resolves to `0x00130` in every file. Its effects are unknown. |
+| M commands | M20 to M25, M27, M28, M30 and M32 have the same relative call sites and destinations. M20 uses the default drive `1:`. M23 tests for `1:` and can add `1:/`. The requests do not establish which files the service accepts. |
+| Printer setup | Six byte loads and two word loads use settings fields four bytes later in each QQ-S build. All four setup calls share the M21 and action 1017 destination. After return the code calls the timer routine and sets up pins 47 and 48. A return does not prove that the card mounted. |
+| Fatal stop | The caller stores the error message, then checks the active byte at job offset `0x46c`. Only the active path calls `0x006d2`. The later stop call uses mode 1. The missing call can change the file or heater state. |
+| Other callers | The direct poll, upload, configuration, directory and dialog calls still leave the visible application. On both 2.3 files the last receiver switch table and all 81 destinations move four bytes earlier relative to the entry. All seven switch tables passed the checks. |
+| QR and thermal | The normalized instructions agree for the encoder and the seven thermal and pin entries. That cannot settle the QR storage overlap, missing sensor data or hardware response. |
+
+The [script](../reconstruction/qqs_reference.py) seeks to file offset `0x8000` before reading. It checks the size and SHA-256 of each visible region. It follows control flow from each listed entry, checks local branch and switch destinations, and traces the first argument back to its literal on the mapped paths. At each direct call it compares the two previous instructions, the call and its continuation. The check assumes called functions preserve registers r4 to r11. It never follows a call into the missing region.
+
+The last three CSV columns compare instruction widths, operations and operands with the alternate Q5. They allow moved RAM and flash literals, PC-relative addresses and other visible function addresses. A match does not prove equal data, identical callees or the same printer behavior. A difference can be as small as a changed field offset.
+
+Keep `GitHub-Robin_nano.bin` in the reference folder. Put `QQS-2.3-LP.bin`, `QQS-2.3-newUI-LP.bin` and `QQS-2.5.bin` in its `QQ-S-comparison-only` subfolder. Run from the repository root.
+
+```powershell
+uv run --python 3.15t reconstruction/qqs_reference.py C:\firmware
+```
+
 ## Decisions for the 20 functions
 
 The [function review](F103-partials.md) lists the evidence, offsets and tests. The middle column below describes what the available code establishes. A supplied reply lets the test inspect the caller after a missing operation. The last column gives the separate OpenQ5 decision and remaining work.
@@ -38,12 +63,12 @@ Exact recovery needs another permitted source for the service bodies or an autho
 | Owner and function | Original evidence | OpenQ5 decision and remaining work |
 | --- | --- | --- |
 | Main · `startup_constructors` | Four calls, three known initializers and a preserved return pointer. Recovery replaces the supplied history cursor before use. | The [OpenQ5 initializer](F103-independent.md#third-constructor) sets the history cursor and volume pointer. Tests check both memory regions and the first history wrap. Original writes and peripheral effects are unknown. |
-| Main · `config_init` | Defaults, retained settings, the return path and 31 checks in three parser fragments. | Keep the [C reader](F103-settings.md) with buffered writes. Resolve 23 ignored names and the orientation setting or mark them unsupported. Framing, key order and error policy are missing. Test interrupted commits separately. |
+| SD · `config_init` | Defaults, retained settings, the return path and 31 checks in three parser fragments. | Keep the [C reader](F103-settings.md) with buffered writes. Resolve 23 ignored names and the orientation setting or mark them unsupported. Framing, key order and error policy are missing. Test interrupted commits separately. |
 | Main · `printer_setup` | The mount call shares a target with M21 and action 1017. Both supplied card states reach timer setup. | The [independent mount](../reconstruction/inspection_mount_test.py) refreshes the directory after a card change and refuses bad sectors or a timeout. The original mount and failure state are unknown. |
-| Main · `main_loop` | Poll, record and M29 call sites, command slots and consumption order. | Use the C control queue and writer. Verify failed uploads through the next command and reset. The original recording format and close policy are unknown. |
+| SD · `main_loop` | Poll, record and M29 call sites, command slots and consumption order. | Use the C control queue and writer. Verify failed uploads through the next command and reset. The original recording format and close policy are unknown. |
 | Main · `fatal_stop` | An active file adds a call before the motion and motor stop. With a supplied reply, heater targets can remain set. | The active-job service clears targets before closing. A pin can stay high until another PWM cycle. Require one stop rule for idle, printing, waiting and recovery. Verify output pins and restart. |
 | SD · `drain_commands` | Two calls share the main writer destinations. No ordinary caller was found in the mapped code. | Keep the shared C writer and separate frame tests. Establish a real caller before counting these two sites as reached from reset. |
-| SD · `dispatch_m` | Ten SD requests, paths and continuations. M23 can copy a refused selection. | Keep the C handlers and preserve the current job across M23 and M32 failures. Require all competing file changes to respect a pending recovery decision. The original policy is missing. |
+| Main · `dispatch_m` | Ten SD requests, paths and continuations. M23 can copy a refused selection. | Keep the C handlers and preserve the current job across M23 and M32 failures. Require all competing file changes to respect a pending recovery decision. The original policy is missing. |
 | SD · `receive_commands` | Reopen, seek and active flag checks after a failed read. | Use the same C poll as the main loop. Test removal, retry, pause and stop without injected firmware responses. The original poll timing and effects are unknown. |
 | SD · `browser_event` | Both page directions call one missing scanner. Short final pages are covered. | The [independent panel](F103-independent.md#touch-and-directory-errors) clears stale rows and closes the reader on a scan error. Original ordering and failure rules are missing. |
 | SD · `browser_page` | Initial scan, depth and selection use the same service. | The C scanner filters names and distinguishes an empty directory from an I/O failure in the panel. Exact stock enumeration is unavailable. |
