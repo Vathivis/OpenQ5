@@ -30,6 +30,7 @@ import display_serial_recovery_overlap
 import display_startup_mode_guard
 import fatal_service_test
 import grid_service_test as grid
+import heater_profile_test
 import heater_window_test
 import inspection_memory_test
 import panel_temperature_test
@@ -317,6 +318,7 @@ SUITES = {
 		"paused_fault": simulated_stop_test.previous_fault,
 	},
 	"simulated": {
+		"heater_profiles": heater_profile_test.restart,
 		"heater_edges": heater_window_test.edges,
 		"heater_windows": heater_window_test.intervals,
 		"sample_checks": tuning_samples_test.readiness,

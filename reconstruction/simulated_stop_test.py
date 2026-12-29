@@ -21,7 +21,8 @@ STOPPED = b"Error:Stopped. Reset required\r\n"
 RESET_OUTPUTS = [("write", port+4, 4, bit) for port, bit in pwm.PORTS[:2]]
 WAITS = (b"M109 S200", b"M190 S60", b"M116", b"M226 P0 S1", b"M303 P0 S150",
 	b"M99 X1 S5", b"G4 P3000", b"M400")
-PROFILE_DATA = PROFILE+b">EXT0_STEPS_PER_MM 367\n"
+PROFILE_DATA = (PROFILE+b">EXT0_STEPS_PER_MM 367\n"
+	b">MAX_EXTRUDER_TEMP 275\n>MAX_HEATED_BED_TEMP 150\n")
 
 
 @contextmanager

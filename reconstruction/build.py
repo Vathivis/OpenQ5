@@ -166,8 +166,8 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 					("dispatch_m", "display_actions", "sd_main_loop", "card_job")),
 				(guard_selection, "OPENQ5_GUARD_SELECTION",
 					("dispatch_m", "display_actions", "sd_browser_event", "card_job")),
-				(check_samples, "OPENQ5_CHECK_SAMPLES", ("application", "thermal_sensor",
-					"thermal_pwm", "thermal_control", "thermal_tune")),
+				(check_samples, "OPENQ5_CHECK_SAMPLES", ("settings_reader", "settings_fields",
+					"thermal_sensor", "thermal_pwm", "thermal_control", "thermal_tune")),
 				(cold_start, "OPENQ5_COLD_START", ("platform", "application", "printer_setup",
 					"display_fixed", "display_choices", "display_assets", "display_home",
 					"dispatch", "timers", "thermal_pwm", "settings_reader", "sd_main_loop")),
@@ -188,7 +188,7 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 						guards.setdefault(name, []).append("-D"+policy)
 			for name, policies in guards.items():
 				guard = OUT/("guarded_" + name + ".o")
-				folder = SERVICES if name in ("card_job", "card_browser", "settings_reader") else SRC
+				folder = SERVICES if name in ("card_job", "card_browser", "settings_reader", "settings_fields") else SRC
 				zig("clang", *FLAGS, *policies, "-I", SRC, "-I", SERVICES, "-c", folder/(name+".c"), "-o", guard)
 				extra.append(guard)
 	# The bundled compiler runtime can lower its memcpy back to itself.

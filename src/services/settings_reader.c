@@ -5,6 +5,9 @@
 #include "sd_config_tail.h"
 #include "sd_open.h"
 #include "sd_print_state.h"
+#ifdef OPENQ5_CHECK_SAMPLES
+#include "simulated_stop.h"
+#endif
 
 enum { LINE_BYTES = 1024, MAX_INPUT = 740, PENDING_BYTES = 1536 };
 
@@ -111,6 +114,10 @@ static OpenQ5SettingsStatus check_startup(unsigned options) {
 	if (Q5_U8(Q5_CONFIG + 5) != 1 || Q5_U8(Q5_CONFIG + 7) != 1)
 		return OPENQ5_SETTINGS_SENSOR;
 #endif
+#ifdef OPENQ5_CHECK_SAMPLES
+	if (!openq5_prepare_sample_limits())
+		return OPENQ5_SETTINGS_PROFILE;
+#endif
 #ifdef OPENQ5_COLD_START
 	uint8_t marker = Q5_U8(Q5_MIRROR + 0x44c);
 	if (marker == 0xa7 || marker == 0xa8)
@@ -126,12 +133,17 @@ OpenQ5SettingsStatus openq5_read_settings(unsigned options) {
 	if (Q5_FAT_VOLUMES[1] != volume && q5_volume_register(1, volume))
 		return OPENQ5_SETTINGS_REGISTER;
 	unsigned status = q5_file_open(&input.file, "1:/robin_nano_config.txt", Q5_FILE_READ);
-#ifdef OPENQ5_COLD_START
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_CHECK_SAMPLES)
 	if (status == 4)
 		return OPENQ5_SETTINGS_PROFILE;
 #endif
 	if (status)
 		return status == 4 ? check_startup(options) : OPENQ5_SETTINGS_OPEN;
+#ifdef OPENQ5_CHECK_SAMPLES
+	// A saved drive can pass the profile check after a card change.
+	// Require both limits from this file, even if EEPROM has higher ones.
+	Q5_F32(Q5_CONFIG + 0x64) = Q5_F32(Q5_CONFIG + 0x68) = 0;
+#endif
 	Pending changes;
 	changes.used = 0;
 	OpenQ5SettingsStatus result = read_lines(&input, options, &changes);

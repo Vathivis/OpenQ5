@@ -221,6 +221,11 @@ static void apply(const Setting *field, const char *text) {
 	} else if (field->format == COLOR) {
 		color(address, text);
 	} else if (field->format == FLOAT) {
+#ifdef OPENQ5_CHECK_SAMPLES
+		// A malformed final limit must not leave an earlier value active.
+		if (address == Q5_CONFIG + 0x64 || address == Q5_CONFIG + 0x68)
+			Q5_F32(address) = 0;
+#endif
 		double decimal = q5_parse_double_checked(text, &end, 0, &error);
 		if (error || !complete(text, end))
 			return;

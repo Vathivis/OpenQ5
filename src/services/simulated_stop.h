@@ -20,7 +20,7 @@ static inline int openq5_stopped(void) {
 }
 
 void openq5_stop_init(void);
-void openq5_prepare_sample_limits(void);
+int openq5_prepare_sample_limits(void);
 void openq5_check_power(void);
 void openq5_drop_heater_outputs(void);
 void openq5_stop_input(uint8_t value);

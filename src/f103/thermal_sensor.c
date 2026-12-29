@@ -152,12 +152,19 @@ static unsigned first_count(float limit, int inclusive) {
 	return low;
 }
 
-void openq5_prepare_sample_limits(void) {
+int openq5_prepare_sample_limits(void) {
 	// Each upper temperature limit gives the lowest permitted count.
 	// The common lower limit gives the highest permitted count.
-	for (unsigned i = 0; i < 2; ++i)
-		OPENQ5_STOP->minimum[i] = first_count(Q5_F32(Q5_CONFIG + 0x64 + 4*i), 1);
+	for (unsigned i = 0; i < 2; ++i) {
+		float limit = Q5_F32(Q5_CONFIG + 0x64 + 4*i);
+		// A missing limit is zero. A limit at or above the top of
+		// the curve would allow a zero ADC count to request power.
+		if (!(limit > 0 && limit < thermistor(1, 0)))
+			return 0;
+		OPENQ5_STOP->minimum[i] = first_count(limit, 1);
+	}
 	OPENQ5_STOP->maximum = first_count(-10, 0) - 1;
+	return 1;
 }
 #endif
 
