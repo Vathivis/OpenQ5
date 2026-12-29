@@ -10,10 +10,26 @@ Use the [build commands](RECONSTRUCTION.md#what-runs-today) from the project roo
 | `application_services.elf` | The [OpenQ5 services](../src/services/application_services.c) supply the missing calls. Tests include automatic recovery, delayed file errors and the original panel code. |
 | `guarded/application_services.elf` | The same services with early sensor validation, confirmed recovery, file checks, refusal of competing job requests and the isolated identifier display. |
 | `protected/application_services.elf` | Add saved-name checks, protect the recovery file, reject automatic hardware tests and keep display rounding local. This build still uses generated panel resources. |
+| `simulated/application_services.elf` | Test a separate stop policy with simulated heater outputs, timer interrupts and active jobs. Use only a one-tool delta profile with a bed and two type 1 sensors. |
 | `cold/application_services.elf` | [Independent startup](F103-independent.md) with local vectors and Home resources. Only status commands are available. |
 | `inspection/application_services.elf` | [Independent file inspection](F103-independent.md#read-a-job-without-printing) with motion and heat inhibited. |
 
-The build command creates all six files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+The build command creates all seven files. The [test harness](../reconstruction/application_service_test.py) also builds four controls. `baseline` retains immediate settings writes and the earlier upload and panel behavior. `confirm` adds a prompt before automatic recovery. `checked` checks the saved file position and the result of the search after confirmation. `previous_screen` preserves the old screen rounding in the protected build. The [linker](../reconstruction/build.py) compiles the changed callers only for their selected link.
+
+## Stop with active outputs
+
+The [stop code](../src/services/simulated_stop.c) is an OpenQ5 replacement for the emulator. The [earlier comparison](RECONSTRUCTION.md#serial-stop-observation) remains a separate test. The original handler for the active file is unavailable. This test does not change the stock comparison count.
+
+The primary serial interrupt checks for a complete `M112` or `M81` line before the receive queue can discard it. It requests a stop even if the line number or checksum is wrong. It writes the two heater reset registers and clears targets, requested power and the two active pulse lengths. It makes no file calls. The step timer then acknowledges requests without issuing steps. The foreground drops the move, disables the drives and attempts to close the file. The simulated ADC and fan timer continue to run.
+
+The [tests](../reconstruction/simulated_stop_test.py) start with both heater requests and pulse lengths at 255.
+
+- Interrupt a heater wait, temperature tuning, a pin wait, a dwell, a timed motor disable and a wait for motion. Refuse a queued move after the stop.
+- Fill the 95-byte queue. Check that the interrupt still detects the stop. Ignore a stop inside a comment, a message or a longer command number.
+- Stop after ten extruder steps. Send 32 timer updates before the foreground releases the move. Require zero further steps. `M114` must report that the position is unknown. The planned endpoint cannot identify where the motor stopped.
+- Stop three running files and one paused file. Check both heater outputs before the close attempt. The four causes are `M81`, a test fatal error, `M112` in the file and a failed sensor. No lift is requested.
+
+The stop lasts until reset. `M105` and `M115` remain available. Reset does not establish a known physical position or a safe recovery. The tests use generated panel resources and scheduled interrupts. They do not measure interrupt latency, simultaneous interrupts, external power switching or any physical output. The immediate serial check covers the primary port. File and auxiliary commands still depend on foreground parsing. The independent cold and inspection builds keep heat and motion inhibited throughout.
 
 Each link contains 962 named application entries. The service and adapter functions do not contribute to that count. The [28-site report](F103-services.csv) counts OpenQ5 visits in the regular service build. It separates the two drain sites that require a test call frame. It excludes the other service variants.
 

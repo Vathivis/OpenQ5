@@ -14,6 +14,8 @@ In the [power-off test](docs/RECONSTRUCTION.md#power-and-filament-inputs), both 
 
 The [guarded emulator build](docs/F103-emulator.md) checks six missing sensor types before startup. Tests found that an earlier build could request heater power before it stopped at the first missing temperature reading. The same test build adds recovery checks and an isolated identifier display.
 
+The [simulated stop tests](docs/F103-emulator.md#stop-with-active-outputs) start with both simulated heater outputs on. The OpenQ5 replacement can stop a waiting command or an active move. It reports an unknown position after a stop and requires a reset. The original service is still missing. The tests do not establish that the board will stop safely.
+
 The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a configuration file from an emulated SD card. In the [grid tests](docs/RECONSTRUCTION.md#grid-settings-on-the-card), changing the grid size changed the `G32` contact count with method 1. The delta `G33` path made 21 contacts in every case. The radius changed the spacing. The [settings review](docs/F103-settings.md) explains the separate manual point count and lists the keys the reader still ignores.
 
 ## Reconstruction progress

@@ -1,5 +1,8 @@
 /* STM32F103 timer register accesses recovered from Q5 2.5. */
 #include "timers.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "services.h"
 #include "thermal_pwm.h"
 #include "registers.h"
@@ -94,6 +97,9 @@ static int acknowledge_update(uintptr_t base) {
 void q5_tim2_irq(void) {
 #ifdef OPENQ5_COLD_START
 	acknowledge_update(0x40000000);
+#elif defined(OPENQ5_STOP_GUARD)
+	if (acknowledge_update(0x40000000) && !openq5_stopped())
+		q5_stepper_timer();
 #else
 	if (acknowledge_update(0x40000000))
 		q5_stepper_timer();

@@ -1,4 +1,7 @@
 #include "command_io.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "arc_move.h"
 #include "command_support.h"
 #include "config.h"
@@ -76,6 +79,10 @@ static void dwell(const Q5Command *command) {
 		duration = 1000u * command->s;
 	uint32_t end = q5_millis() + duration;
 	while (end - q5_millis() < 2000000000u) {
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			return;
+#endif
 		q5_receive_commands();
 		q5_periodic_service();
 	}

@@ -1,4 +1,7 @@
 #include "thermal_targets.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "thermal_targets_io.h"
 #include "thermal_channels.h"
 #include "thermal_report.h"
@@ -27,6 +30,10 @@ void q5_wait_heater(uintptr_t heater) {
 			report = q5_millis();
 		}
 		q5_periodic_service();
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			return;
+#endif
 	} while (__builtin_fabsf(TARGET(heater) - CURRENT(heater)) >= 0x1.000002p0f);
 }
 
@@ -83,6 +90,10 @@ static int wait_target(uintptr_t tool) {
 			report = now;
 		}
 		q5_periodic_service();
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			return 0;
+#endif
 		if (CANCEL) {
 			CANCEL = 0;
 			return 0;
@@ -111,6 +122,10 @@ static int wait_target(uintptr_t tool) {
 
 // 0x2fbf4. The caller supplies a valid index in the heater table.
 void q5_set_hotend_target(float target, uint8_t tool, int watch, int wait) {
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped())
+		return;
+#endif
 	if (TOOLS < 1)
 		return;
 	int was_heating = heating();
@@ -144,6 +159,10 @@ void q5_set_hotend_target(float target, uint8_t tool, int watch, int wait) {
 
 // 0x2ff18. The auxiliary output has a different channel than the bed.
 void q5_set_bed_target(float target, int watch) {
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped())
+		return;
+#endif
 	if (Q5_U8(Q5_CONFIG + 0x75) != 1)
 		return;
 	target = clamp_target(target, Q5_F32(Q5_CONFIG + 0x68));

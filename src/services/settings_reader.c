@@ -104,13 +104,14 @@ static OpenQ5SettingsStatus check_startup(unsigned options) {
 	// the recovery prompt before the main loop polls for the first time.
 	if ((options & OPENQ5_NO_AUTO_TEST) && diagnostics)
 		return OPENQ5_SETTINGS_DIAGNOSTIC;
-#ifdef OPENQ5_COLD_START
-	// Limit the independent test to the measured Q5 channel layout. Do
-	// not enter the recovery UI or commit a partial configuration.
+#if defined(OPENQ5_COLD_START) || defined(OPENQ5_STOP_GUARD)
+	// Both experiments assume one tool and a bed on the two known ADC routes.
 	if (Q5_U8(Q5_CONFIG + 4) != 3 || tools != 1 || !bed)
 		return OPENQ5_SETTINGS_PROFILE;
 	if (Q5_U8(Q5_CONFIG + 5) != 1 || Q5_U8(Q5_CONFIG + 7) != 1)
 		return OPENQ5_SETTINGS_SENSOR;
+#endif
+#ifdef OPENQ5_COLD_START
 	uint8_t marker = Q5_U8(Q5_MIRROR + 0x44c);
 	if (marker == 0xa7 || marker == 0xa8)
 		return OPENQ5_SETTINGS_PENDING_JOB;

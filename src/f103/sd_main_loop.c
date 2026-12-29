@@ -1,4 +1,8 @@
 #include "sd_main_loop.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#include "thermal_control.h"
+#endif
 #include "boundaries.h"
 #include "command.h"
 #include "display_menu.h"
@@ -46,9 +50,10 @@ static void display_status(void) {
 #ifdef OPENQ5_COLD_START
 			// The cold link has one tool and one bed. Both sensors can
 			// set the common high temperature flag in check_range.
-			static const uint8_t faults[][14] = {
-				"TOOL LOW", "TEMP HIGH", "TOOL NO RISE",
-				"BED LOW", "BED HIGH", "BED NO RISE",
+			// Rewrite all 12 cells when a shorter warning replaces a longer one.
+			static const uint8_t faults[][13] = {
+				"TOOL LOW    ", "TEMP HIGH   ", "TOOL NO RISE",
+				"BED LOW     ", "BED HIGH    ", "BED NO RISE ",
 			};
 			q5_draw_text_at(faults[i], 232, 210);
 #else
@@ -126,6 +131,12 @@ static void save_recovery(void) {
 enum Boundary { SCAN, RECORD, END_FILE };
 
 static enum Boundary next_pass(void) {
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped()) {
+		openq5_finish_stop();
+		return SCAN;
+	}
+#endif
 	q5_idle_service();
 	q5_transfer_poll();
 	before_scan();
@@ -136,6 +147,23 @@ static enum Boundary loop_after_record(Q5Command *command);
 
 // 0x1047c
 static enum Boundary scan_pass(int connected) {
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped()) {
+		openq5_finish_stop();
+		q5_watchdog_reload();
+		if (Q5_U8(0x2000ce86)) {
+			Q5_U8(0x2000ce86) = 0;
+			q5_manage_heaters();
+		}
+		q5_receive_commands();
+		Q5Command *command = q5_peek_command();
+		if (command) {
+			q5_dispatch_command(command);
+			q5_finish_command(command);
+		}
+		return SCAN;
+	}
+#endif
 	q5_g333_service(Q5_CONSOLE);
 	q5_queue_script(Q5_CONSOLE);
 	save_recovery();

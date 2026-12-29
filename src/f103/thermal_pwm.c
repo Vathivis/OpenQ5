@@ -1,4 +1,7 @@
 #include "thermal_pwm.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "state.h"
 
 #define BED_ENABLED (Q5_U8(Q5_CONFIG + 0x75) == 1)
@@ -24,6 +27,9 @@ static void begin_pulse(int channel, uintptr_t port, unsigned mask) {
 #ifdef OPENQ5_COLD_START
 	// Continue the ADC and fan cycles. Never latch a heater pulse.
 	if (port == HOTEND_PORT || port == BED_PORT)
+		duty = 0;
+#elif defined(OPENQ5_STOP_GUARD)
+	if (port != FAN_PORT && openq5_stopped())
 		duty = 0;
 #endif
 	LATCHED(channel) = duty;

@@ -148,7 +148,7 @@ def fault(sections, entries, hot, bed, label):
 		text = []
 		def observe(u, pc, width, user):
 			if (u.reg_read(REGS[1]), u.reg_read(REGS[2])) == (232, 210):
-				text.append(bytes(u.mem_read(u.reg_read(REGS[0]), 14)).split(b"\0")[0])
+				text.append(bytes(u.mem_read(u.reg_read(REGS[0]), 13)))
 
 		b.at(entries["q5_draw_text_at"], observe)
 		b.u.ctl_flush_tb()
@@ -162,7 +162,7 @@ def fault(sections, entries, hot, bed, label):
 				continue
 			if period == 11:
 				require(b.uart[-1].endswith(STOPPED) and b"sensor defect" in b.uart[-1])
-			require(text and set(text) == {label} and b.m.read(h.NOTICE, 1))
+			require(text and set(text) == {label.ljust(12)+b"\0"} and b.m.read(h.NOTICE, 1))
 			require(b.m.read(h.MOTION, 1) & 4 and b.m.read(h.DEBUG, 1) & 8)
 			progress(b, 55, 0, opened=False)
 		locked(b, 55)

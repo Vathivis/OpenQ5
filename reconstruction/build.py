@@ -82,7 +82,10 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 		staged_settings=True, display_fields=True, confirm_recovery=False, reject_uploads=True,
 		check_recovery=False, check_sensors=False, panel_identifier=False, hold_recovery=False,
 		protect_recovery_media=False, reject_diagnostics=False, cold_start=False, panel_temperatures=False,
-		inspect_job=False):
+		inspect_job=False, stop_guard=False):
+	if stop_guard and (cold_start or not (protect_recovery_media and reject_diagnostics
+			and panel_temperatures and panel_identifier and display_fields)):
+		raise ValueError("The stop experiment requires the protected service link and cannot modify a cold link")
 	if inspect_job and not cold_start:
 		raise ValueError("File inspection requires the cold build with heat and motion inhibited")
 	if panel_temperatures and provider != SERVICE_MAIN:
@@ -159,6 +162,9 @@ def link_test(archive, owners, *, application=False, provider=None, panel_guards
 					"dispatch", "timers", "thermal_pwm", "settings_reader", "sd_main_loop")),
 				(inspect_job, "OPENQ5_INSPECT_JOB", ("card_job", "command_input", "dispatch",
 					"dispatch_m", "sd_main_loop")),
+				(stop_guard, "OPENQ5_STOP_GUARD", ("application", "serial", "timers", "thermal_pwm",
+					"thermal_control", "thermal_targets", "thermal_tune", "thermal_periodic", "dispatch",
+					"dispatch_g", "dispatch_m", "stop", "card_job", "sd_main_loop", "settings_reader")),
 			):
 				if enabled:
 					for name in sources:

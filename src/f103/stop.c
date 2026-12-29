@@ -1,4 +1,7 @@
 #include "stop.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "boundaries.h"
 #include "command_queue.h"
 #include "gpio.h"
@@ -38,6 +41,13 @@ void q5_stop_machine(int motors_only) {
 // 0x29b28. The active SD print path calls an unavailable service after
 // recording the message. Keep the known boundary explicit.
 void q5_fatal_stop(const char *message) {
+#ifdef OPENQ5_STOP_GUARD
+	// Do not queue a lift after an error. Shut down before file I/O.
+	openq5_request_stop();
+	openq5_finish_stop();
+	q5_error_line(message);
+	return;
+#endif
 	Q5_COMMAND_QUEUE->fatal = message;
 	if (Q5_PRINT_STATE->active && !openq5_resume(OPENQ5_FATAL_PRINT, Q5_PRINT_STATE))
 		return;

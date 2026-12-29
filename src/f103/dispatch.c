@@ -1,4 +1,7 @@
 #include "command.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "command_io.h"
 #include "interrupts.h"
 #include "report.h"
@@ -27,6 +30,25 @@ static int inspection_command(const Q5Command *command) {
 void q5_dispatch_command(Q5Command *command) {
 	uint8_t debug = Q5_DEBUG;
 	uint16_t fields = command->fields;
+#ifdef OPENQ5_STOP_GUARD
+	if ((fields & 2) && (command->m == 81 || command->m == 112)) {
+		openq5_request_stop();
+		openq5_finish_stop();
+		return;
+	}
+	if (openq5_stopped()) {
+		int report = (fields & (2 | 4 | 512)) == 2;
+		// A move may have stopped before its planned endpoint.
+		if (report && command->m == 114) {
+			q5_error_line("Position unknown after stop");
+			return;
+		}
+		if (!report || (command->m != 105 && command->m != 115)) {
+			q5_error_line("Stopped. Reset required");
+			return;
+		}
+	}
+#endif
 #ifdef OPENQ5_COLD_START
 #ifdef OPENQ5_INSPECT_JOB
 	if ((fields & 2) && (command->m == 81 || command->m == 112)) {

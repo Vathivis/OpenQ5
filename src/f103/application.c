@@ -1,4 +1,7 @@
 #include "application.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "clocks.h"
 #include "config.h"
 #include "display_assets.h"
@@ -128,6 +131,9 @@ static void display_setup(void) {
 // 0x22876. The resume marker is read after the startup file and language
 // settings. The selected display mode can override the first screen.
 int q5_main(void) {
+#ifdef OPENQ5_STOP_GUARD
+	openq5_stop_init();
+#endif
 	board_setup();
 	display_setup();
 	if (Q5_U8(Q5_UI + 0x1ec) == 1) {

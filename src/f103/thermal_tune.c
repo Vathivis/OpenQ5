@@ -7,6 +7,9 @@
 #include "display_pointer.h"
 #include "interrupts.h"
 #include "limits.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "numbers.h"
 #include "report.h"
 #include "single.h"
@@ -122,6 +125,10 @@ void q5_pid_autotune(uintptr_t heater, float target, uint8_t channel, int cycles
 		cycles = 20;
 	start_tuning(heater, channel);
 	for (;;) {
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			break;
+#endif
 		q5_watchdog_reload();
 		q5_read_temperature(heater);
 		float current = Q5_F32(heater + 8);

@@ -1,6 +1,9 @@
 // OpenQ5 service implementation for the emulator. These are choices for
 // absent routines. They have no original function addresses.
 #include "card_job.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "card_record.h"
 #include "command_queue.h"
 #include "display_print.h"
@@ -149,6 +152,12 @@ int openq5_start_job(Q5PrintState *job) {
 }
 
 int openq5_job_poll(Q5PrintState *job) {
+#ifdef OPENQ5_STOP_GUARD
+	if (openq5_stopped()) {
+		openq5_finish_stop();
+		return 1;
+	}
+#endif
 	// Touch handlers set requests after this iteration has read its line.
 	// Act before the next read. An ordinary pause keeps both offsets.
 	unsigned flags = REQUESTS & (PAUSE | RESUME | STOP);

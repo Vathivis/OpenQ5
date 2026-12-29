@@ -1,4 +1,7 @@
 #include "thermal_control.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "thermal_channels.h"
 #include "thermal_report.h"
 #include "thermal_sensor.h"
@@ -73,6 +76,10 @@ static void check_range(Cycle *cycle, uintptr_t h, int index) {
 		return;
 	}
 	FLAGS(h) |= SENSOR_FAULT;
+#ifdef OPENQ5_STOP_GUARD
+	// Serial fault reporting can block. Drop both outputs first.
+	openq5_request_stop();
+#endif
 	if (!outside)
 		q5_error_line("Heated bed exceeded max temperature!");
 	latch_fault(cycle, 1);
@@ -114,6 +121,9 @@ static void check_coupling(Cycle *cycle, uintptr_t h, int index) {
 	if (count < 11)
 		return;
 	FLAGS(h) |= DECOUPLED;
+#ifdef OPENQ5_STOP_GUARD
+	openq5_request_stop();
+#endif
 	latch_fault(cycle, 0);
 	q5_error_line("One heater seems decoupled from thermistor - disabling all for safety!");
 	if (flags & WATCH_RISE) {
@@ -212,6 +222,13 @@ void q5_manage_heaters(void) {
 	for (int i = 0; i < HEATERS; ++i) {
 		uintptr_t h = HEATER(i);
 		q5_read_temperature(h);
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped()) {
+			TARGET(h) = 0;
+			DUTY(h) = 0;
+			continue;
+		}
+#endif
 		if (i < TOOLS) {
 			uintptr_t fan = Q5_EXTRUDERS + Q5_EXTRUDER_BYTES*i + 0x90;
 			Q5_U8(fan + 1) = CURRENT(h) < 50 && TARGET(h) < 50 ? 0 : Q5_U8(fan);

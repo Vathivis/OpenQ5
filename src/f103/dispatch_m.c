@@ -1,4 +1,7 @@
 #include "boundaries.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "command_io.h"
 #include "command_support.h"
 #include "config.h"
@@ -218,8 +221,13 @@ static void timed_disable(const Q5Command *command) {
 	uint32_t duration = command->fields & S ? 1000u*command->s : 10000;
 	motor_pins(command->fields, 0);
 	uint32_t end = q5_millis() + duration;
-	while (end - q5_millis() < 100000u)
+	while (end - q5_millis() < 100000u) {
 		q5_idle_service();
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			return;
+#endif
+	}
 	motor_pins(command->fields, 1);
 }
 
@@ -285,6 +293,10 @@ static void wait_bed(const Q5Command *command) {
 					STAMP = report = q5_millis();
 				}
 				q5_periodic_service();
+#ifdef OPENQ5_STOP_GUARD
+				if (openq5_stopped())
+					return;
+#endif
 				q5_report_busy(3);
 				if (Q5_U8(0x2000cd6d)) {
 					Q5_U8(0x2000cd6d) = 0;
@@ -412,6 +424,10 @@ static void wait_pin(const Q5Command *command) {
 		q5_pin_mode(command->s, q5_float_equal(command->x, 0) ? 0 : 2);
 	do {
 		q5_periodic_service();
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			return;
+#endif
 		q5_report_busy(3);
 	} while (q5_pin_read(command->p) != (command->s != 0));
 }

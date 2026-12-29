@@ -64,6 +64,7 @@ import sd_provider_stop_guard
 import sd_provider_stop_chain
 import sensor_override_test
 import settings_fault_test
+import simulated_stop_test
 import thermal_confirm_no_move
 import thermal_confirm_restart
 import thermal_display_settings
@@ -284,6 +285,12 @@ SUITES = {
 	"previous_screen": {"temperature": partial(panel_temperature_test.verify, corrected=False)},
 	"protected": PROTECTED, "cold": {"boot": cold_start.verify},
 	"inspection": {"file": cold_job_test.verify},
+	"simulated": {
+		"waits": simulated_stop_test.blocked,
+		"motion": simulated_stop_test.in_motion,
+		"serial": simulated_stop_test.serial_input,
+		"jobs": simulated_stop_test.files,
+	},
 }
 
 
@@ -335,6 +342,8 @@ def emulator_links(archive, owners):
 	return {
 		"guarded": guarded_link(archive, owners),
 		"protected": alternate(archive, owners, "protected", **cold_start.GUARDS, panel_temperatures=True),
+		"simulated": alternate(archive, owners, "simulated", **cold_start.GUARDS,
+			panel_temperatures=True, stop_guard=True),
 		"cold": alternate(archive, owners, "cold", **cold_start.GUARDS, cold_start=True),
 		"inspection": alternate(archive, owners, "inspection", **cold_start.GUARDS, cold_start=True, inspect_job=True),
 	}

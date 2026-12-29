@@ -1,4 +1,7 @@
 #include "serial.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "gpio.h"
 #include "registers.h"
 
@@ -118,6 +121,10 @@ static int receive_byte(uintptr_t uart) {
 
 void q5_serial_receive(Q5Serial *port) {
 	int value = receive_byte(port->uart);
+#ifdef OPENQ5_STOP_GUARD
+	if (port == Q5_CONSOLE && value >= 0)
+		openq5_stop_input(value);
+#endif
 	if (value >= 0)
 		q5_enqueue_text(port->queue, value);
 }

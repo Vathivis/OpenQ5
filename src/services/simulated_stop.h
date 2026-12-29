@@ -1,0 +1,24 @@
+#ifndef OPENQ5_SIMULATED_STOP_H
+#define OPENQ5_SIMULATED_STOP_H
+
+#include <stdint.h>
+
+// State for the stop experiment only. The test stack grows down from
+// 0x2000f690. Reserve the last 128 bytes of simulated SRAM above it.
+typedef struct {
+	volatile uint8_t stopped, handled, length, comment;
+	uint8_t line[96];
+} OpenQ5Stop;
+_Static_assert(sizeof(OpenQ5Stop) <= 128, "Stop state exceeds emulator reservation");
+#define OPENQ5_STOP ((OpenQ5Stop *)0x2000ff80)
+
+static inline int openq5_stopped(void) {
+	return OPENQ5_STOP->stopped;
+}
+
+void openq5_stop_init(void);
+void openq5_stop_input(uint8_t value);
+void openq5_request_stop(void);
+void openq5_finish_stop(void);
+
+#endif

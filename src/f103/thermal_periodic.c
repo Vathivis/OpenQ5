@@ -1,4 +1,7 @@
 #include "thermal_periodic.h"
+#ifdef OPENQ5_STOP_GUARD
+#include "simulated_stop.h"
+#endif
 #include "thermal_periodic_io.h"
 #include "thermal_control.h"
 #include "thermal_extruders.h"
@@ -110,6 +113,10 @@ void q5_periodic_service(void) {
 // 0x10860. A pending movement keeps the receiver, UI and watchdog active.
 void q5_wait_motion(void) {
 	while (MOVES) {
+#ifdef OPENQ5_STOP_GUARD
+		if (openq5_stopped())
+			return;
+#endif
 		q5_receive_commands();
 		q5_periodic_service();
 		q5_report_busy(1);
