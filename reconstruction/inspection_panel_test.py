@@ -248,6 +248,67 @@ def calibration_edges(sections, entries):
 	return dict(boots=1, outside=8, reentered=8, accepted=2)
 
 
+class ConverterGroup:
+	# The converter reads each axis twice per sample, once for the
+	# SPI response and once to log it. Count complete bus transactions.
+	def __init__(self, m, pair, axis, spread):
+		other = list(pair)
+		other[axis] += spread
+		self.pairs = [pair, tuple(other)]*2
+		self.m = m
+
+	def __getitem__(self, axis):
+		n = sum(event[:2] == ("touch", axis) for event in self.m.events)
+		return self.pairs[min(n, 3)][axis]
+
+
+def filter_groups(sections, entries):
+	from display_samples import CURRENT
+	for axis in (0, 1):
+		with power(sections, entries, 1024, 0x5c, b"M114\n") as b:
+			m = b.m
+			# One foreground pass may sample the converter more than
+			# once. Observe the first status before later stable groups.
+			states = []
+			def status(cpu, pc, width, data):
+				states.append(m.read(CURRENT+4, 1))
+			b.at(entries["q5_touch_status"], status)
+			b.u.ctl_flush_tb()
+			prompt(b, JOB)
+			for page, point in ((21, OK), (3, BUTTON)):
+				opens, starts = list(b.opens), b.visits["q5_print_time_start"]
+				for spread in (51, 50):
+					for _ in range(3):
+						b.sample(point)
+					group = ConverterGroup(m, b.bus.raw, axis, spread)
+					states.clear()
+					b.sample(group, converter=True)
+					words = [e for e in m.events if e[0] == "touch"]
+					require(words[:8] == [("touch", i, p[i]) for p in group.pairs for i in range(2)])
+					require(m.read(PAGE, 1) == page and not m.read(FILE) and not m.read(LOCKS))
+					require(states and states[0] == (2 if spread == 51 else 1), states)
+					if spread == 51:
+						# Return to the same button without lifting first.
+						for _ in range(3):
+							b.sample(point)
+						b.sample(None)
+						require(m.read(PAGE, 1) == page and b.opens == opens)
+						require(b.visits["q5_print_time_start"] == starts)
+				# A spread of 50 is still a valid press. A true release
+				# must be sufficient to accept it.
+				b.sample(None)
+				if page == 21:
+					require(m.read(PAGE, 1) == 3 and b.opens == opens+[(JOB, 1)])
+					b.button(b"READING")
+					for text in (POSITION_REPORT, DONE):
+						foreground(b, text)
+						b.update()
+					b.button(b"DONE")
+				else:
+					require(m.read(PAGE, 1) == 1)
+	return dict(boots=2, rejected=4, reentered=4, accepted=4)
+
+
 def confirmation_slides(sections, entries):
 	# A move of one pixel can be lost before the widget sees it.
 	# Require all mapped positions in the contact to stay on OK.
@@ -563,7 +624,7 @@ def verify(sections, entries):
 	from inspection_memory_test import measure
 	from inspection_mount_test import verify as check_mount
 	tests = (routes, failures, sensors, serial, filenames, held_touch, slides,
-		confirmation_slides, calibration_edges, directory_errors, idle_stops)
+		confirmation_slides, calibration_edges, filter_groups, directory_errors, idle_stops)
 	results = {test.__name__: test(sections, entries) for test in tests}
 	results["memory"] = measure(sections, entries)
 	results["mount"] = check_mount(sections, entries)

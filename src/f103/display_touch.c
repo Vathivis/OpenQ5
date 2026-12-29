@@ -48,6 +48,10 @@ static int middle(uint16_t values[4]) {
 	return (values[1] + values[2]) / 2;
 }
 
+static int released(int x, int y) {
+	return x < 11 || y < 11 || x > 4084 || y > 4084;
+}
+
 void q5_touch_filter(volatile uint16_t *x, volatile uint16_t *y) {
 	uint16_t xs[4], ys[4];
 	for (unsigned i = 0; i < 4; ++i) {
@@ -62,9 +66,18 @@ void q5_touch_filter(volatile uint16_t *x, volatile uint16_t *y) {
 		int my = middle(ys);
 		if (my >= 0) {
 			*y = my;
+#ifdef OPENQ5_INSPECTION_PANEL
+			if (released(mx, my))
+				openq5_panel_released();
+#endif
 			return;
 		}
 	}
+#ifdef OPENQ5_INSPECTION_PANEL
+	// Rejected groups also produce two zeros. Cancel the gesture
+	// before the pointer dispatcher treats those zeros as a release.
+	openq5_panel_position(-1, -1);
+#endif
 	*x = 0;
 	*y = 0;
 }
@@ -81,11 +94,8 @@ void q5_touch_poll(volatile Q5Touch *touch) {
 	int old_y = (int16_t)Q5_U16(LAST_Y);
 	q5_touch_filter((volatile uint16_t *)LAST_X, (volatile uint16_t *)LAST_Y);
 	int x = Q5_U16(LAST_X), y = Q5_U16(LAST_Y);
-	if (x < 11 || y < 11 || x > 4084 || y > 4084) {
+	if (released(x, y)) {
 		touch->status = 2;
-#ifdef OPENQ5_INSPECTION_PANEL
-		openq5_panel_released();
-#endif
 		return;
 	}
 	Q5_U32(0x2000cbd4) = 0;
