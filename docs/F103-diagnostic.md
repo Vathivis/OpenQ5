@@ -26,7 +26,7 @@ The output directory is `build/diagnostic-f103/`. The file `OpenQ5-F103-DIAG-UNV
 | `OFFLINE-TESTS.json` | Test counts and the SHA-256 of the tested application |
 | `SHA256SUMS` | SHA-256 of each of the seven other files |
 
-The reviewed application is 38,720 bytes. Its SHA-256 is `ce10847080764fd107584b28a4f2be652505e4f01dab435d83b99be5d91b106b`. The same tools and 17 input files in a clean directory produced the same bytes and archive. The build needs no vendor file. A later source change requires a new review.
+The reviewed application is 38,840 bytes. Its SHA-256 is `5079f03ff0d6c242891c229cb73f56b6101db48b8a16a16d69be3e733acdc101`. The build needs 17 input files and no vendor file. A later source change requires a new review. The earlier 38,720-byte build has been superseded.
 
 ## What the program reports
 
@@ -57,8 +57,8 @@ The [linker script](../diagnostic/f103/diagnostic.ld) uses the [project memory l
 | --- | --- |
 | Application vectors | `0x08007000`, 76 words. Five reserved words are zero. The other 69 exception and interrupt slots select the common fault handler. |
 | Unused space after vectors | 32,464 bytes of `FF` in the local binary. No instructions, constants or stock data. |
-| Instructions | `0x0800F000`, 4,636 bytes. Reset vector `0x0800F001`, fault vector `0x0800F043`. |
-| Constants | `0x0801021C`, 1,316 bytes. The exclusive end is `0x08010740`. |
+| Instructions | `0x0800F000`, 4,756 bytes. Reset vector `0x0800F001`, fault vector `0x0800F043`. |
+| Constants | `0x08010294`, 1,316 bytes. The exclusive end is `0x080107B8`. |
 | Zeroed globals | `0x20000000`, 256 bytes. No initialized RAM payload. |
 | Stack | 8 KiB reserved below `0x2000F690`. This reservation is not a measured worst case. |
 
@@ -72,7 +72,21 @@ The [reset handler](../diagnostic/f103/entry.S) masks configurable interrupts an
 
 The program checks each data latch before selecting output mode. It checks modes and latches again before the greeting and on each pass through the main loop. A failed check transfers control to a loop that repeatedly requests the inactive levels. PB3 has a debug function at reset. The code requests release of PB3 after the high latch and output mode checks. It keeps SWD on PA13 and PA14. See [ST RM0008, GPIO and debug pins](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=177).
 
-The [output tests](../reconstruction/diagnostic_gpio.py) observe register writes during every normal test. They also force ten locked modes, ten failed preloads, ten changes at idle and two clock timeouts. They require a silent fault loop with repeated shutdown attempts. The other tests cover 72 rejected command lines, 12 serial error cases, ADC and SPI timeouts, two panel IDs, one unsupported ID, five successful sector reads and 19 SD failure cases. All device replies are simulated. No firmware routine is replaced in these runs.
+If a data latch stays active, the program requests a floating input and stays in the fault loop. This also applies if the previous program left the output on. The external circuit then determines the pin voltage. A locked pin mode can prevent this change. See [ST RM0008 on input mode](https://www.st.com/resource/en/reference_manual/cd00171190-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-stm32f107xx-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf#page=163) and [GPIO locks](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=174).
+
+After all ten output checks pass in the fault loop, the handler deselects touch on PA7 and returns the SD clock, data and command pins to input mode. The SPI and SDIO clocks stay off. The SDIO power register can retain its previous value. The handler never restarts a failed controller to clear it.
+
+## What passed in the emulator
+
+The [output tests](../reconstruction/diagnostic_gpio.py) observe register writes during normal operation and require repeated shutdown attempts in the fault tests. The program itself generates each console reply and each pixel. The test supplies device inputs. No firmware routine is replaced.
+
+| Test | Result |
+| --- | --- |
+| Load and runtime | Five invalid ELF layouts rejected. All 39 linked functions entered with aligned stacks. The largest observed stack sample was 152 bytes. This sample excludes physical exception handling. |
+| Faults | Ten locked modes, ten failed preloads, ten changes at idle and two clock timeouts. No success report after a forced fault. |
+| Active pins at entry | With each of ten latches forced active in two initial modes, the affected pin returned to input mode. All 20 tests restarted after removal of the fault. The model assumes the mode remains writable. |
+| Interrupted transfers | Six touch transfers and three card transfers entered the fault handler. The select and bus pins were released. All nine restarted and completed a new read. |
+| Reports and peripherals | 72 rejected command lines, 12 serial error cases, ADC and SPI timeouts, two known panel IDs, one unsupported ID, five successful sector reads and 19 SD failure cases. |
 
 ## What blocks a first board test
 

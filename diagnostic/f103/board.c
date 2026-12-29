@@ -17,10 +17,13 @@ static void inactive_levels(void) {
 }
 
 static void safe_output(uint32_t port, unsigned pin, unsigned high) {
-	// If a latch did not take the write, never switch that pin from
-	// an input to a driven output at the wrong level.
+	// If the latch is stuck active, stop driving even an inherited
+	// output. An input leaves the electrical level to the board.
+	// held() will reject that mode and normal startup cannot continue.
 	if (((REG32(port + 12) >> pin) & 1u) == high)
 		pin_mode(port, pin, 2);
+	else
+		pin_mode(port, pin, 4);
 }
 
 static int held(uint32_t port, unsigned pin, unsigned high) {
@@ -74,6 +77,20 @@ int diag_inhibit(void) {
 	safe_output(GPIOD, 6, 0);
 	__asm volatile ("dsb" ::: "memory");
 	return inhibited();
+}
+
+void diag_release_io(void) {
+	// Only after checking all ten outputs. An interrupted read can leave
+	// touch selected or the SD clock and data pins in alternate mode.
+	// Do not restart or access a failed controller in the fault loop.
+	if (held(GPIOA, 7, 0))
+		BSRR(GPIOA) = BIT(7);
+	if (((REG32(GPIOC + 4) >> 16) & 15u) == 11)
+		pin_mode(GPIOC, 12, 4);
+	if ((REG32(GPIOC + 4) & 15u) == 11)
+		pin_mode(GPIOC, 8, 4);
+	if (((REG32(GPIOD) >> 8) & 15u) == 11)
+		pin_mode(GPIOD, 2, 4);
 }
 
 static void start_clock(void) {

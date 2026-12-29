@@ -28,6 +28,8 @@ No application image in this package has passed a physical safety check.
 The code requests heater outputs low and motor enables high. The pin mapping,
 actual voltages through reset and handoff, watchdog state, display, sensor
 types, serial link, SD hardware and installed bootloader remain unverified.
+On a failed output latch the program requests a floating input. A locked pin
+can remain outside software control. Physical voltage depends on board bias.
 There is no validated update or recovery procedure for this build.
 The program cannot print, move, heat, home, upload or save configuration.
 The screen shows requested output states. It cannot measure power.
@@ -88,7 +90,7 @@ def main():
 	entries["SHA256SUMS"] = checksum_list(entries)
 	blob = archive(entries)
 	validate(blob, entries)
-	# Install the completed *archive* only in the ignored local build folder.
+	# Save the completed archive only in the ignored local build folder.
 	dest = OUT/ARCHIVE
 	tmp = dest.with_suffix(".zip.tmp")
 	tmp.write_bytes(blob)

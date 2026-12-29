@@ -59,6 +59,9 @@ diag_fault:
 	msr msp, r0
 3:
 	bl diag_inhibit
+	cmp r0, #0
+	beq 3b
+	bl diag_release_io
 	b 3b
 .size diag_fault, .-diag_fault
 .ltorg

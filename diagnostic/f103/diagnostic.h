@@ -24,6 +24,7 @@ static inline void pin_mode(uint32_t port, unsigned pin, unsigned mode) {
 }
 
 int diag_inhibit(void);
+void diag_release_io(void);
 _Noreturn void diag_fault(void);
 _Noreturn void diag_main(void);
 

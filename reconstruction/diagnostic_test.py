@@ -4,10 +4,12 @@
 # ///
 """Execute the offline diagnostic application from its serialized vectors."""
 from collections import deque
+from io import BytesIO
 import json
 from struct import pack, pack_into, unpack_from
 
 import unicorn as uc
+from elftools.elf.elffile import ELFFile
 from unicorn import arm_const as arm
 
 from diagnostic_f103 import ORIGIN, OUT, RAM, STACK, STEM, TEXT, check, digest, inspect
@@ -166,10 +168,10 @@ class Board:
 		return bytes(self.tx)
 
 
-def verify(raw, names):
+def verify(board, raw, names):
 	boards = []
 	for fill in (0, 0x5c, 0xff):
-		b = Board(raw, names, fill, tx_busy=11)
+		b = board(raw, names, fill, tx_busy=11)
 		check(b.exchange() == HELLO+STATUS and b.waits == 11, "Startup output", bytes(b.tx))
 		check(b.events[0] == (VTOR, ORIGIN))
 		check(b.exchange(b"M11") == b"" and b.exchange(b"5\r\nSTATUS\n") == HELLO+OK+STATUS+OK)
@@ -186,18 +188,44 @@ def verify(raw, names):
 		check(b.exchange(b"STATUS\n") == STATUS+OK)
 		boards.append(b)
 	check(boards[0].events == boards[1].events == boards[2].events)
-	b = Board(raw, names, tx_busy=8192)
+	b = board(raw, names, tx_busy=8192)
 	check(b.exchange() == STATUS and b.exchange(b"M115\n") == HELLO+OK)
 	return dict(boots=4, refused=3*len(reject), uart_errors=12, stack_sample=max(b.stack_sample() for b in boards))
 
 
 def run_tests():
 	raw, names = files()
-	results = {"rejected_elf_layouts": bad_layouts((OUT/(STEM+".elf")).read_bytes()),
-		"console": verify(raw, names)}
+	data = (OUT/(STEM+".elf")).read_bytes()
+	elf = ELFFile(BytesIO(data))
+	functions = {s["st_value"] & ~1: s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
+		if s["st_info"]["type"] == "STT_FUNC"}
+	visited = set()
+	depths = []
+
+	class TracedBoard(Board):
+		def __init__(self, *args, **kwargs):
+			super().__init__(*args, **kwargs)
+			for pc in functions:
+				self.u.hook_add(uc.UC_HOOK_CODE, self.enter, begin=pc, end=pc)
+
+		def enter(self, u, pc, width, context):
+			sp = u.reg_read(arm.UC_ARM_REG_SP)
+			check(names["__stack_limit"] <= sp <= STACK and sp % 8 == 0,
+				"Invalid stack at entry", functions[pc], hex(sp))
+			visited.add(pc)
+
+		def exchange(self, *args, **kwargs):
+			reply = super().exchange(*args, **kwargs)
+			depths.append(self.stack_sample())
+			return reply
+
+	results = {"rejected_elf_layouts": bad_layouts(data), "console": verify(TracedBoard, raw, names)}
 	for key, module in (("outputs", diagnostic_gpio), ("sensors", diagnostic_devices),
 			("display", diagnostic_panel), ("card", diagnostic_card)):
-		results[key] = module.tests(Board, raw, names)
+		results[key] = module.tests(TracedBoard, raw, names)
+	check(visited == set(functions), "Untested entry points", [functions[pc] for pc in functions.keys()-visited])
+	results["trace"] = dict(linked_functions=len(functions), visited=len(visited),
+		sampled_stack_bytes=max(depths), reserved_stack_bytes=STACK-names["__stack_limit"])
 	for key, result in results.items():
 		print("PASS diagnostic", key, result)
 	return results
