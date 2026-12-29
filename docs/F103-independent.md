@@ -87,6 +87,10 @@ The test chip has no character conversion table. The panel omits unsupported nam
 
 ### Touch and directory errors
 
+The independent builds mount the card again during printer setup, after closing the settings file. The file system can still hold a directory sector from the first card. In an earlier test the screen showed PRINT.GCO from that sector, but the next read returned the contents of FRESH.GCO from a replacement card. Checking the file data alone missed this mismatch.
+
+The [mount test](../reconstruction/inspection_mount_test.py) checks the fresh boot sector and root directory, displayed name, open call and data on three FAT formats. A bad boot signature or a timeout on the first block command removes the registration. The panel shows SD ERROR - RESET. File requests stay blocked and temperature reports still work. These tests let the card complete identification. They do not prove removal detection during a job or prove that a new card has the same settings. The test uses the settings it already read and keeps both heater and motor outputs inhibited.
+
 The touch filter can register the first contact during READING and send the button event before the first DONE frame. A press event alone cannot establish that the user saw the result. The panel waits for a sample with no contact after completion. A new press and release on DONE can then close the page. Twelve tests put the end of file on each of the three contact samples and on release. Each checks the DONE pixels and the next tap.
 
 The panel checks each valid position before the touch filter delays it by one sample. If a contact starts outside DONE or moves off the button, the page stays open until a fresh tap. The [touch tests](../reconstruction/inspection_panel_test.py) check a slide in, a slide out and a slide out and back. They check a new tap after each slide.

@@ -5,6 +5,11 @@
 #include "card_record.h"
 #include "report.h"
 #include "settings_reader.h"
+#ifdef OPENQ5_COLD_START
+#include "command_queue.h"
+#include "sd_browser_page.h"
+#include "sd_fat.h"
+#endif
 
 int openq5_resume(OpenQ5Boundary site, void *state) {
 	if (site == OPENQ5_CONSTRUCTOR)
@@ -48,6 +53,20 @@ int openq5_resume(OpenQ5Boundary site, void *state) {
 		return 1;
 	}
 	case OPENQ5_PRINT_SETUP:
+#ifdef OPENQ5_COLD_START
+		// The profile reader has closed its file. The cached root can
+		// now describe a different card, even with no handles open.
+		if (q5_volume_register(1, &Q5_PRINT_STATE->volume) || !openq5_mount_card(state)) {
+			q5_volume_register(1, 0);
+			Q5_PRINT_STATE->mounted = 0;
+			Q5_PRINT_STATE->scan_status = OPENQ5_DIRECTORY_ERROR;
+			Q5_U8(Q5_BROWSER + 0x13c) = 0;
+			Q5_COMMAND_QUEUE->fatal = "SD startup mount failed";
+			q5_error_line(Q5_COMMAND_QUEUE->fatal);
+		}
+		// Keep the timer and status loop running after a media failure.
+		return 1;
+#endif
 	case OPENQ5_UI_MOUNT:
 		ok = openq5_mount_card(state);
 		break;

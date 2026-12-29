@@ -112,7 +112,8 @@ def power(sections, entries, clusters, fill, data, path=JOB, *, volume=None, boa
 		image = bytes(b.eeprom)
 		yield b
 		outputs_off(b)
-		require(b.eeprom == image and b.disk.blocks == volume.blocks)
+		# A test can replace the medium after closing the profile.
+		require(b.eeprom == image and b.disk.blocks == b.volume.blocks)
 		require(not any(t[0] for t in b.disk.transfers) and not b.visits["q5_spi_write"])
 		require(b.host_writes["sdio"] == b.served.count(END) and not b.calls)
 		require(not m.read(FILE) and not m.read(LOCKS) and not m.read(FILE+ACTIVE, 1))
@@ -522,8 +523,10 @@ def filenames(sections, entries):
 
 def verify(sections, entries):
 	from inspection_memory_test import measure
+	from inspection_mount_test import verify as check_mount
 	tests = (routes, failures, sensors, serial, filenames, held_touch, slides,
 		confirmation_slides, directory_errors, idle_stops)
 	results = {test.__name__: test(sections, entries) for test in tests}
 	results["memory"] = measure(sections, entries)
+	results["mount"] = check_mount(sections, entries)
 	return results

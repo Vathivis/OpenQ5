@@ -33,6 +33,7 @@ import grid_service_test as grid
 import heater_profile_test
 import heater_window_test
 import inspection_memory_test
+import inspection_mount_test
 import panel_temperature_test
 import profile_provider_test as profile
 import recovery_cancel_test
@@ -304,6 +305,7 @@ SUITES = {
 		"held_touch": inspection_panel_test.held_touch,
 		"slides": inspection_panel_test.slides,
 		"confirmation_slides": inspection_panel_test.confirmation_slides,
+		"mount": inspection_mount_test.verify,
 		"idle_stops": inspection_panel_test.idle_stops,
 		"directory_errors": inspection_panel_test.directory_errors,
 		"memory": inspection_memory_test.measure,
