@@ -39,3 +39,23 @@ The GPIO model derives the switches from the actual step masks and direction wri
 A separate test makes X the last tower to close. It activates the simulated probe on the 799th downward edge. The controller stops before pulse 800 and reports locked outputs. The tests also check that the board refuses a physical request during an active or paused preview, a timing test and a latched stop.
 
 The USB model starts with DEV-09 in A and DEV-08 in B. It installs DEV-10 in B, checks both trial restrictions and restart, and tests a return to DEV-09. With a failed screen or ADC check it retains the earlier A image. These are simulated recovery results. The [USB procedure](F103-usb.md) keeps the current application in place during the transfer.
+
+## Q5 hardware result
+
+The Q5 started from confirmed DEV-09 in A at sequence 11. All four inputs were open. The PC verified the two reviewed slot images, each 60,476 bytes, and sent B for a RAM check. The Q5 returned `CHECKED 998759DE` after 134.1 seconds. The write pass returned `STAGED 998759DE`. The trial reported both output locks and passed the ADC and display checks.
+
+The selector restarted DEV-10 in B at sequence 12. The two transfers, confirmation and restart took 309.24 seconds and 474 data blocks. Slot A retained DEV-09. The Q5 then reported 21.2 °C at the nozzle, 20.7 °C at the bed, both targets and power reports zero, all four inputs open and no serial errors or drops. It read the saved endstop offsets as 26, 18 and 0 steps. The test does not apply those offsets.
+
+The separate watchdog check ended with `DONE TIMER 0 LOCKED RESET`. DEV-10 restarted in B with the watchdog flag set. The first request opened the panel at 18:19:09 local time. At 18:19:41 the PC received `CANCELLED` before `START`. The Q5 reported stopped with the outputs locked, all four switches open and no serial errors or drops. This request did not move the carriages.
+
+A second request at 18:20:17 local time returned `CANCELLED` at 18:20:20. The locked scan completed but there was no `START` line. The four inputs were still open after the stop. This reply alone does not distinguish an early release, an invalid touch, a link stop or a change in a monitored input.
+
+The owner reported that the screen closed before any touch. During the next 50 pairs of status queries all inputs were open. There were no recorded transitions, serial errors or dropped bytes. Nozzle readings were 20.7–21.7 °C and bed readings were 20.3–21.2 °C. The stopped controller rejected a separate `ADC?` query. These checks do not identify the reason for the earlier cancellation.
+
+### First independent approach
+
+On the next request at 18:22:00 local time, the owner confirmed the test on the panel. The board reported 21.1 °C on the tool and 20.6 °C on the bed at the start. All three motors received 320 upward step pulses. No upper input had closed. Z reached its 4 mm limit, so the board stopped with `GUARD Z LIMIT` and `ABORT GROUPS 320 LOCKED RESET`. The counters for the descent, repeat and offset phases all stayed at zero.
+
+The controller reported 324 sensor groups, 49 first pairs outside the old single-pair rule, a longest scan of 2,869 µs and a maximum filtered difference of 2.7 °C. The PC completed 102 heartbeat writes with at most 64.1 ms between them. The controller restarted in B with all four inputs open and no serial errors or drops. It reported zero heater targets and power, locked motion and unknown position.
+
+The Z limit was based on a visual estimate. It stopped this approach before the controller could test independent contacts or the descent.
