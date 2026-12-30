@@ -128,6 +128,22 @@ In one serial session the PC received all 25 pairs of `M105` and `M119` replies 
 
 A separate idle test sent `M112`. The board reported `STOPPED`, kept both output locks and returned `NOT READY` to `CHECK?`. Both targets and both power reports stayed at zero. The stop stayed latched through further status queries. A monitor restart restored the confirmed DEV-02 application and both locks. This verifies the idle stop. Shutdown under load still needs a separate check.
 
+The owner operated the three upper switches with the drives locked. The display showed front left X, front right Y and rear Z. The subsequent USB query showed two hits and two releases on X, two of each on Y and one of each on Z. All three inputs were low and open. The probe stayed high and had no transitions. This check identifies the inputs. It does not measure bounce, travel direction, switch position or stopping distance.
+
 ## Survey code under test
 
 The [native survey module](../firmware/f103/survey.c) supplies the preview in DEV-02. It computes a circular pattern, keeps two maps in RAM and activates a new map only after the last valid measurement. An interruption discards the draft. The [ARM test](../reconstruction/native_survey_test.py) covers all 18 combinations of grid size and ring position. It checks all 1,578 points, 10,368 interpolation queries, out-of-range samples and an abort after 168 of 169 points. No physical probe movement was involved.
+
+## Delta geometry under test
+
+The [native transform](../firmware/f103/delta.c) is separate from the installed DEV-02 image. It uses the decoded settings to locate each tower, round the horizontal coordinates, truncate the adjusted rod lengths and compute the three carriage heights. The angles use fixed-point arithmetic during setup. Subsequent points use integer square roots. The reference is [the reconstructed transform](../src/f103/kinematics.c). The native code checks the printable disk, Z travel, the floor and each upper carriage limit. It rejects all three results together if a target is invalid.
+
+The native version supports the 80-step Q5 profile and relative switch trims with one zero reference, as stored by [G132](../src/f103/dispatch_g.c). Invalid settings disable the transform. The conversion of saved floats to thousandths can change a result close to a rounding boundary. The tests cover this printer's profile and synthetic adjustments. They do not prove equivalence for all saved floats.
+
+Run the following command for the standalone [ARM test](../reconstruction/native_delta_test.py). Add `--compare` after building `build/reconstruction/compare.elf` to call the reconstructed ARM code as well.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_delta_test.py
+```
+
+The independent model checked 1,002 square roots and 5,687 targets including 1,262 rejected points. It tested 128 adjusted profiles and 16 invalid profiles. For the saved Q5 profile the two ARM programs gave identical carriage heights at the center, the top and all 1,578 survey positions at the configured probe height. Both programs ran without any original flash contents. No motor output was involved.
