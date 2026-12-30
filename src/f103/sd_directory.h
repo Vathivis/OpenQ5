@@ -79,6 +79,11 @@ static inline unsigned q5_fat_dir_next(Q5FatDirectory *dir) {
 				return 2;
 			if (cluster == UINT32_MAX)
 				return 1;
+#if defined(OPENQ5_NATIVE) && OPENQ5_REVISION >= 14
+			// A partial root scan cannot confirm that no update is pending.
+			if (volume->type == Q5_FAT32 && cluster >= volume->entries && cluster < 0x0ffffff8)
+				return 2;
+#endif
 			if (cluster >= volume->entries)
 				return 4;
 			dir->cluster = cluster;

@@ -81,6 +81,20 @@ DEV-14 checks the elapsed time again after the last touch read. It uses that sam
 uv run --offline --python 3.15t reconstruction/panel_window_test.py
 ```
 
+## DEV-14 card check before reset
+
+A watchdog reset can pass through the original SD loader. OpenQ5 checks the card before a watchdog or homing test. The controller must finish a root directory scan and refuse the request when it detects a pending `.BIN` file. Leave the card in place for the test. The check covers the card at the time of that scan.
+
+In DEV-13, the text filter for the panel could discard a row before this check. On a simulated card, `Robin_nano.bin` blocked the request. The status check reported `SD OK` with `Původní.bin` and a short name ending in `.BIN` on the same card layout. A bad FAT link at the end of a full root cluster could also make the scan stop early and select the default grid.
+
+DEV-14 checks the original three extension bytes and the validated UTF-16 long name before the display filter. It continues scanning after the 32 visible job slots fill. A bad, reserved or out-of-range link in a FAT32 root chain now reports a directory error. A valid end marker still allows the default profile if the directory has no `Q5.CFG`.
+
+The [ARM test](../reconstruction/card_reset_test.py) runs both `BENCH WATCH` and `BENCH REFERENCE` against both slots. It covers hidden entries, names in separate clusters, a short name with an extended character, recovery after a failed read and adding or removing an update between scans. It checks for zero watchdog starts, motor steps, heater activity and flash writes on refusal. All directory data is synthetic. The test does not determine which names the original loader accepts.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/card_reset_test.py
+```
+
 ## Remaining checks
 
 Measure the repeat contacts, the actual vertical move and the released position on the Q5. Check sustained timing and position retention separately. The physical probe, workspace limits, live thermal control and printing still need independent verification. The native tests do not change the 942 verified stock functions or the 20 partial functions.

@@ -19,6 +19,9 @@ unsigned q5_directory_open(Q5FatDirectory *dir, const char *path);
 unsigned q5_directory_read(Q5FatDirectory *dir, Q5FileInfo *info);
 
 #ifdef OPENQ5_NATIVE
+#if OPENQ5_REVISION >= 14
+void openq5_check_update_name(const Q5FatDirectory *dir);
+#endif
 unsigned openq5_next_entry(Q5FatDirectory *dir, Q5FileInfo *info, uint32_t *cluster);
 #endif
 

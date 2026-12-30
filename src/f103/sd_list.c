@@ -144,6 +144,9 @@ static unsigned scan_entry(Q5FatDirectory *dir) {
 		} else {
 			if (ordinal || check != q5_fat_name_sum(entry))
 				dir->long_index = UINT16_MAX;
+#if defined(OPENQ5_NATIVE) && OPENQ5_REVISION >= 14
+			openq5_check_update_name(dir);
+#endif
 #ifdef OPENQ5_FILE_PANEL
 			if (panel_name(dir))
 				return 0;

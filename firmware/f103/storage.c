@@ -45,6 +45,31 @@ static int upper(int c) {
 	return c >= 'a' && c <= 'z' ? c-'a'+'A' : c;
 }
 
+#if OPENQ5_REVISION >= 14
+static int bin_extension(unsigned a, unsigned b, unsigned c) {
+	return upper(a) == 'B' && upper(b) == 'I' && upper(c) == 'N';
+}
+
+// A reset passes through the SD loader. Inspect the on-card names
+// before the panel drops a row or shortens it to its printable alias.
+void openq5_check_update_name(const Q5FatDirectory *dir) {
+	if (!session || session->update_pending)
+		return;
+	const uint8_t *alias = dir->entry;
+	if (bin_extension(alias[8], alias[9], alias[10])) {
+		session->update_pending = 1;
+		return;
+	}
+	if (dir->long_index == UINT16_MAX)
+		return;
+	const uint16_t *end = dir->long_name;
+	while (*end)
+		++end;
+	if (end-dir->long_name >= 4 && end[-4] == '.' && bin_extension(end[-3], end[-2], end[-1]))
+		session->update_pending = 1;
+}
+#endif
+
 static int equal_name(const char *name, const char *expected) {
 	while (*name && upper(*name) == *expected) {
 		++name;
@@ -139,10 +164,12 @@ static const char *directory(Q5State *app, DiagCard *summary) {
 			return "SD DIRECTORY ERROR";
 		const char *alias = (char *)info.name;
 		const char *name = *long_name ? long_name : alias;
+#if OPENQ5_REVISION < 14
 		// A watchdog reset passes through the SD loader. Check both
 		// names before skipping hidden entries. Never open an update.
 		if (equal_name(extension_of(alias), "BIN") || equal_name(extension_of(name), "BIN"))
 			app->update_pending = 1;
+#endif
 		if (info.attributes & 0x1e)
 			continue;
 		++count;
