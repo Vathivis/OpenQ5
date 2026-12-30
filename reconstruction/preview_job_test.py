@@ -77,12 +77,16 @@ def compare(model, folder, raw, slots, names):
 	print(f"PASS {len(cases)} full PC/ARM reports, both slots and displays, 169 contacts, pauses and errors", flush=True)
 
 
-def prehome(model, folder, raw, slots, names):
+def candidate(model, folder, raw, slots, names):
 	path = folder/"PLATE000.GCO"
 	file = (pc.ROOT/"fixtures/moves.gcode").read_bytes()
 	# The repository fixture intentionally starts without a home.
 	# Its first travel command must stay blocked after the E reset.
 	travel = file.index(b"G1 Z0.20")
+	profile = folder/"Q5.CFG"
+	profile.write_bytes(b"grid=13\nrim=89\n")
+	toggle = b"G28\nG1 Z20 F3600\nG1 X89\nG1 Z0.0999\nM323 S1\nG1 X88.9\n"
+	rim = b"G28\nG1 Z100\nG1 X74.2375 Y74.25\n"
 	active = b"G92 E1.25\nG28\nM109 S200\nG1 E1.5 F320\nM104 S0\nM84\n"
 	cases = (
 		(b"G92 E0\n", "COMPLETE", (0, 0, 0, 0)),
@@ -91,18 +95,30 @@ def prehome(model, folder, raw, slots, names):
 		(b"G92 E1.25\nG28\nG1 E1.5 F320\n", "COLD EXTRUSION", (832, 816, 780, 0)),
 		(active, "COMPLETE", (832, 816, 780, 92)),
 		(b"M83\n"+active, "COMPLETE", (832, 816, 780, 551)),
+		(rim+b"G1 X74.25 Y74.2375\n", "COMPLETE", (21692, 11638, 11463, 0)),
+		(rim+b"G1 X74.25 Y74.25\n", "MOVE LIMIT", (21691, 11637, 11463, 0)),
+		(toggle, "MOVE LIMIT", (24982, 19873, 19914, 0)),
+		(toggle.replace(b"0999", b"1000"), "COMPLETE", (24997, 19873, 19919, 0)),
 	)
 	identity = "FIRMWARE_NAME:OpenQ5 F103 DEV-14"
 	for i, (job, status, steps) in enumerate(cases):
 		path.write_bytes(job)
-		result = pc.preview(path, binary=model)["job"]
+		grid = b"M323" in job
+		data = pc.preview(path, profile=profile if grid else None, binary=model)
+		result = data["job"]
 		require(result["status"] == status and result["steps"] == steps, i, result)
+		if job == toggle:
+			require(result["location"] == "LINE 5 OFFSET 35 M323" and result["grid"].endswith("FILE OFF"), result)
 		if job == file:
 			require(result["location"] == f"LINE 6 OFFSET {travel} G1" and result["commands"] == 5, result)
 		with patch.object(ref, "IDENTITY", identity), patch.object(ref, "REFERENCE", PREHOME):
 			b = (ref.ReferenceBoard(slot_b(raw, slots["B"]), names, 0x9341).boot("B") if i%2 else
 				ref.ReferenceBoard(raw, names, 0x8552).boot())
 		fixture(b, job)
+		if grid:
+			b.expect("SIM PROFILE grid=13 rim=89", "SIM ONLY QUEUED", "ok")
+			require(snapshot(b, 3) == data["survey"] and data["survey"]["contacts"] == 169)
+			b.idle()
 		touch(b, 85, 140)
 		touch(b, 77, 66)
 		open_job(b)
@@ -168,7 +184,7 @@ def run():
 		inputs(model, folder)
 		large(model, folder)
 		compare(model, folder, *images(True, revision=13))
-		prehome(pc.compile_model(14), folder, *images(True, revision=14))
+		candidate(pc.compile_model(14), folder, *images(True, revision=14))
 
 
 if __name__ == "__main__":

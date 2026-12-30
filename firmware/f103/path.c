@@ -23,6 +23,36 @@ static int component(int a, int b, int i, int n) {
 	return (value+(value < 0 ? -n/2 : n/2))/n;
 }
 
+#if OPENQ5_REVISION >= 14
+// Both endpoints of a straight line are in the disk. Independent XY
+// rounding can still put a sample outside it. Pick the nearest in-disk
+// corner of that sample's grid cell, using the same tie in reverse.
+static void round_rim(const Q5Path *path, int i, Q5Point *p) {
+#ifdef OPENQ5_ARCS
+	if (path->arc.sweep)
+		return;
+#endif
+	int r = path->geometry->radius;
+	if (p->x*p->x+p->y*p->y <= r*r)
+		return;
+	const Q5Point *a = &path->line.from, *b = &path->line.to;
+	int n = path->count;
+	int x = a->x*(n-i)+b->x*i, y = a->y*(n-i)+b->y*i;
+	int u = x/n, v = y/n;
+	int inside_x = u*u+p->y*p->y <= r*r;
+	int inside_y = p->x*p->x+v*v <= r*r;
+	if (inside_x && (!inside_y || magnitude(p->x*n-x) >= magnitude(p->y*n-y)))
+		p->x = u;
+	else if (inside_y)
+		p->y = v;
+	else {
+		// Truncating both coordinates cannot increase the radius.
+		p->x = u;
+		p->y = v;
+	}
+}
+#endif
+
 static int target(const Q5Path *path, unsigned index, int32_t result[3]) {
 	const Q5Point *a = &path->line.from, *b = &path->line.to;
 	Q5Point p = {
@@ -33,6 +63,10 @@ static int target(const Q5Path *path, unsigned index, int32_t result[3]) {
 #ifdef OPENQ5_ARCS
 	if (path->arc.sweep && index && index < path->count)
 		q5_arc_point(&path->arc, a, index, path->count, &p);
+#endif
+#if OPENQ5_REVISION >= 14
+	if (index && index < path->count)
+		round_rim(path, index, &p);
 #endif
 	if (path->survey) {
 		int height;

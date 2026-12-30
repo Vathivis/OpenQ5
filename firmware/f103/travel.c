@@ -234,7 +234,14 @@ int q5_change_correction(Q5Position *p, const Q5Delta *d, const Q5Survey *survey
 	int32_t tower[3];
 	if (!q5_delta_at(d, &next, tower))
 		return 0;
-	p->xyz[2] += shift*(Q5_SCALE/Q5_UNITS);
+	int z = p->xyz[2]+shift*(Q5_SCALE/Q5_UNITS);
+#if OPENQ5_REVISION >= 14
+	// Apply the same full-precision limit as the next travel command.
+	// A rounded position at the last step can hide a fractional overshoot.
+	if (z < 0 || z > d->height*(Q5_SCALE/Q5_UNITS))
+		return 0;
+#endif
+	p->xyz[2] = z;
 	return 1;
 }
 
