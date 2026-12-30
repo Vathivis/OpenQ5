@@ -4,7 +4,10 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#if OPENQ5_REVISION >= 6
+#ifdef OPENQ5_DESCENT
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-07"
+#define Q5_SCREEN_ID "DEV 07"
+#elif OPENQ5_REVISION >= 6
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-06"
 #define Q5_SCREEN_ID "DEV 06"
 #elif defined(OPENQ5_TIMED)
@@ -59,6 +62,9 @@ typedef struct {
 const char *q5_adc_start(void);
 const char *q5_adc_compare(Q5Comparison *result);
 void q5_sense(Q5State *app);
+#ifdef OPENQ5_DESCENT
+int q5_cold_pair(void);
+#endif
 int q5_parse(Q5Profile *profile, const uint8_t *text, unsigned length);
 void q5_card(Q5State *app);
 void q5_ui_start(Q5State *app);

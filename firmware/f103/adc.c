@@ -134,3 +134,26 @@ void q5_sense(Q5State *app) {
 	r->temperature[0] = format_reading(r->tool, "TOOL ", s->value[0], s->rail & 1);
 	r->temperature[1] = format_reading(r->bed, "BED  ", s->value[1], s->rail & 2);
 }
+
+#ifdef OPENQ5_DESCENT
+// One fresh tool/bed pair per step during the short cold direction test.
+// A full 64-pair scan takes longer than one step interval. Keep the
+// filtered preflight and never feed a single pair to the heat controller.
+int q5_cold_pair(void) {
+	if (fault)
+		return 0;
+	int t = sample(11);
+	int b = t < 0 ? -1 : sample(10);
+	if (b < 0) {
+		ADC_CR2 = 0;
+		fault = "ADC READ TIMEOUT";
+		return 0;
+	}
+	if (t < 4 || t >= 4092 || b < 4 || b >= 4092)
+		return 0;
+	t = estimate(t);
+	b = estimate(b);
+	return t >= 120 && t <= 320 && b >= 120 && b <= 320 &&
+		t-b <= 50 && b-t <= 50;
+}
+#endif

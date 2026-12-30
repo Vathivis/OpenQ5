@@ -30,6 +30,9 @@ void usb_send(const char *text) {
 void q5_line(const char *text) {
 	send(text);
 	send("\r\n");
+#if OPENQ5_REVISION >= 7
+	q5_timing_io(&app);
+#endif
 }
 
 int q5_equal(const char *a, const char *b) {
@@ -136,12 +139,23 @@ static void service(unsigned now) {
 		app.io.seconds += fraction/1000000;
 		fraction %= 1000000;
 		diag_time(&app.io);
-		if (app.io.seconds >= 3 && !app.trial && !app.stopped && matches(app.io.card.status, "NOT SCANNED"))
-			q5_card(&app);
+		if (app.io.seconds >= 3 && !app.trial && !app.stopped && matches(app.io.card.status, "NOT SCANNED")) {
+#if OPENQ5_REVISION >= 7
+			if (!q5_timing_busy())
+#endif
+				q5_card(&app);
+		}
 	}
 	if (thermal_time >= 250000) {
 		thermal_time %= 250000;
+#if OPENQ5_REVISION >= 7
+		// TIM2 already has a faster sampling schedule. A second full
+		// conversion here would delay the next scheduled measurement.
+		if (!q5_timing_busy())
+			q5_sense(&app);
+#else
 		q5_sense(&app);
+#endif
 		diag_history(&app.io);
 	}
 	if (touch_time >= 40000) {
@@ -197,11 +211,15 @@ _Noreturn void diag_main(void) {
 		}
 		if (!inhibited())
 			diag_fault();
-		// Avoid starting an LCD or sensor transaction inside a USB line.
-		// Never let an unfinished command disable the periodic checks.
+		// Defer display work inside a line. Timed runs must still read
+		// their sensors while waiting for the next byte.
 		if (length || rejected) {
-			if (((received-now) & 0xffffff) < 30000)
+			if (((received-now) & 0xffffff) < 30000) {
+#if OPENQ5_REVISION >= 7
+				q5_timing_io(&app);
+#endif
 				continue;
+			}
 			rejected = 1;
 			length = 0;
 		}

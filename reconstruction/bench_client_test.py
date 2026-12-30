@@ -1,12 +1,13 @@
 """Exercise the PC safety checks with a scripted transport, without pyserial."""
 from collections import deque
 
-from bench_client import Session, SUCCESS, TOOLS, UpdateError, require
+from bench_client import ACTIONS, Session, SUCCESS, TOOLS, UpdateError, require
 import usb_client as usb
 
 
 class Transport:
-	def __init__(self, fail=""):
+	def __init__(self, fail="", release="dev-03"):
+		self.release = release
 		self.port = self
 		self.now, self.timeout, self.fail = 0.0, 0.25, fail
 		self.input = deque()
@@ -19,7 +20,7 @@ class Transport:
 	def start(self):
 		self.resets += 1
 		image = self.request("Q5?")
-		rows = [image.replace(" APP ", " BOOT "), usb.RELEASES["dev-03"].identity, usb.LOCKS, image]
+		rows = [image.replace(" APP ", " BOOT "), usb.RELEASES[self.release].identity, usb.LOCKS, image]
 		if self.fail == "no-app":
 			rows.pop()
 		elif self.fail == "wrong-id":
@@ -37,10 +38,10 @@ class Transport:
 
 	def request(self, cmd):
 		require(not self.input, "PC sent a query during startup")
-		release = usb.RELEASES["dev-03"]
+		release = usb.RELEASES[self.release]
 		if cmd == "Q5?":
 			state = "TRIAL" if self.fail == "trial" else "OK"
-			seq = 6 if self.resets and self.fail == "changed" else 5
+			seq = 6 if self.resets and self.fail == "changed" else (9 if self.release == "dev-07" else 5)
 			return f"OQ5/1 APP A {seq:08X} {release.length:08X} {release.crcs['A']:08X} {state}"
 		return {"M115": release.identity, "STATUS": "STOPPED" if self.fail == "stop" else usb.LOCKS,
 			"CHECK?": "READY LOCKED ADC:OK PANEL:OK"}[cmd]
@@ -74,17 +75,18 @@ class Transport:
 		elif line in ("UART?", "M119", "M503", "SWITCHES?"):
 			rows = ["Open", "ok"]
 		else:
-			require(line in {"BENCH "+v.upper() for v in TOOLS}, "Unexpected action")
+			require(line in {"BENCH "+v.upper() for v in ACTIONS[self.release]}, "Unexpected action")
 			self.actions.append(line)
 			rows = ["CHECKING LOCKED"]
-			if line == "BENCH TIMER":
+			if line in ("BENCH TIMER", "BENCH WATCH"):
 				rows.append("DONE TIMER 0 LOCKED RESET")
 			else:
 				rows.append("WAIT PANEL")
 				if self.fail != "timeout":
 					rows += ["TOOL 20.1 C", "BED 19.9 C", "START"]
-					if line == "BENCH LOWER":
-						rows.append("DONE STEPS 40 LOCKED RESET")
+					if line in ("BENCH LOWER", "BENCH DESCEND"):
+						count = 160 if line == "BENCH DESCEND" else 40
+						rows.append(f"DONE STEPS {count} LOCKED RESET")
 					else:
 						rows += ["TOOL 20.3 C", "BED 20.0 C", "DONE HEAT US "+("370000" if line.endswith("NOZZLE") else "670000")+" LOCKED RESET"]
 				if self.fail == "abort":
@@ -99,8 +101,8 @@ class Transport:
 		if rows[-1].endswith(" LOCKED RESET") and self.fail != "short":
 			self.input.append(None)
 
-	def run(self, action):
-		session = Session(self, clock=lambda: self.now, pause=self.advance, report=lambda *args: None)
+	def run(self, action, release=None):
+		session = Session(self, release=release or self.release, clock=lambda: self.now, pause=self.advance, report=lambda *args: None)
 		session.run(action)
 
 
@@ -124,7 +126,33 @@ def run():
 				require(not wire.actions, fail)
 		else:
 			raise AssertionError(fail)
-	print("PASS PC checks, six modes, split startup replies,", len(failures), "faults and no repeated action")
+	for action in ("check", "preview", "watch", "descend"):
+		wire = Transport(release="dev-07")
+		wire.run(action)
+		require(bool(wire.actions) == (action in ACTIONS["dev-07"]), action)
+		require(bool(wire.pulses) == (action == "descend"), action)
+		require(len(wire.actions) == wire.resets <= 1 and not wire.input, action)
+	for fail in failures:
+		wire = Transport(fail, "dev-07")
+		try:
+			wire.run("descend")
+		except (UpdateError, TimeoutError):
+			require(wire.timeout == .25 and len(wire.actions) <= 1, fail)
+			if fail in ("trial", "stop", "power", "block", "flag"):
+				require(not wire.actions, fail)
+		else:
+			raise AssertionError(fail)
+	for expected, other in (("dev-03", "dev-07"), ("dev-07", "dev-03")):
+		for actual, actions in ((expected, ACTIONS[other]), (other, ACTIONS[expected])):
+			for action in actions:
+				wire = Transport(release=actual)
+				try:
+					wire.run(action, release=expected)
+				except UpdateError:
+					require(not wire.actions and not wire.pulses, action)
+				else:
+					raise AssertionError((expected, actual, action))
+	print("PASS PC checks on DEV-03 and DEV-07, split replies, 32 faults and no repeated or cross-build action")
 
 
 if __name__ == "__main__":

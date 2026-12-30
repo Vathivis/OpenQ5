@@ -633,8 +633,13 @@ void q5_bench_screen(enum Q5Check which) {
 	box(0, 0, 320, 240, BACKGROUND);
 	box(0, 0, 320, 34, DARK);
 	label(12, 10, 2, "SUPERVISED TEST", WHITE, DARK);
+#ifdef OPENQ5_DESCENT
+	(void)which;
+	label(12, 50, 2, "LOWER 2 MM", AMBER, BACKGROUND);
+#else
 	label(12, 50, 2, which == LOWER ? "LOWER 0.5 MM" :
 		which == NOZZLE ? "NOZZLE PULSE 0.4 S" : "BED PULSE 0.7 S", AMBER, BACKGROUND);
+#endif
 	label(12, 84, 1, "KEEP CLEAR. STAY AT THE POWER SWITCH.", WHITE, BACKGROUND);
 	label(12, 104, 1, "HOLD UNTIL GREEN. RELEASE TO START.", WHITE, BACKGROUND);
 	label(12, 124, 1, "TOUCH AGAIN TO STOP. RESET FOLLOWS.", MUTED, BACKGROUND);

@@ -205,7 +205,15 @@ void q5_request(Q5State *app, const char *line) {
 	} else if (q5_equal(line, "BENCH?") || q5_equal(line, "PATH?")) {
 		q5_bench_check(app, *line == 'P');
 		return;
-#ifndef OPENQ5_CONTROLLER
+#ifdef OPENQ5_DESCENT
+	} else if (q5_equal(line, "BENCH WATCH") || q5_equal(line, "BENCH DESCEND")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_bench_request(app, line[6] == 'W' ? TIMER : LOWER);
+		return;
+#elif !defined(OPENQ5_CONTROLLER)
 	} else if (q5_equal(line, "BENCH TIMER")) {
 		q5_bench_request(app, TIMER);
 		return;

@@ -16,7 +16,7 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 6
+LATEST = 7
 
 
 class Trial(Cable):
@@ -32,11 +32,11 @@ class Trial(Cable):
 			b.expect("STATUS", LOCKS, "ok")
 			b.expect("SIM DEMO", "Error:Simulation unavailable")
 			b.expect("SIM GRID", "Error:Simulation unavailable")
-			if self.release in ("dev-05", "dev-06"):
+			if self.release in ("dev-05", "dev-06", "dev-07"):
 				b.expect("SIM PROFILE grid=13 rim=89", "Error:Simulation unavailable")
 				b.expect("TIMING FAST", "Error:Timing unavailable")
 				b.expect("TIMING PATH", "Error:Timing unavailable")
-				if self.release == "dev-06":
+				if self.release in ("dev-06", "dev-07"):
 					b.expect("TIMING ARC", "Error:Timing unavailable")
 				check(not b.running and not b.enabled)
 			b.expect("HEATCFG?", "Error:Settings busy")
@@ -44,6 +44,9 @@ class Trial(Cable):
 				b.expect(command, "Error:Trial active")
 			for mode in ("LOWER", "NOZZLE", "BED", "TIMER"):
 				b.expect("BENCH "+mode, "Error:Command disabled")
+			if self.release == "dev-07":
+				for mode in ("WATCH", "DESCEND"):
+					b.expect("BENCH "+mode, "Error:Trial active")
 			if b.panel.identifier == 0x8552 and not b.sensors.stall:
 				touch(b, 223, 222)
 				touch(b, 85, 140)
@@ -65,10 +68,11 @@ def installed(raw, old, backup, active, sequence):
 def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	from timing_test import Timed
 	from development_test import Development
-	models = {3: Native, 4: Controller, 5: Timed, 6: Development}
+	from descent_test import Descent
+	models = {3: Native, 4: Controller, 5: Timed, 6: Development, 7: Descent}
 	model, previous_model = models[revision], models[revision-1]
 	# Start from the Q5 installation recorded for each upgrade.
-	active, other, seq = {4: ("A", "B", 5), 5: ("B", "A", 6), 6: ("A", "B", 7)}[revision]
+	active, other, seq = {4: ("A", "B", 5), 5: ("B", "A", 6), 6: ("A", "B", 7), 7: ("B", "A", 8)}[revision]
 	release, earlier = f"dev-{revision:02}", f"dev-{revision-1:02}"
 	ab = installed(raw, old, backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
@@ -136,7 +140,8 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 def package(with_previous=False, *, revision=FIRST):
 	from timing_test import verify as timing_tests
 	from development_test import verify as development_tests
-	tests = {4: verify, 5: timing_tests, 6: development_tests}
+	from descent_test import verify as descent_tests
+	tests = {4: verify, 5: timing_tests, 6: development_tests, 7: descent_tests}
 	check(revision in tests)
 	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, revision-1, revision-2))
 	_, old, _ = images(True, revision=revision-1)
@@ -147,6 +152,10 @@ def package(with_previous=False, *, revision=FIRST):
 	for name, payload in slots.items():
 		client.validate(name, payload, release)
 	check(images(True, revision=revision) == (raw, slots, names), "Different rebuilds")
+	if revision == 7:
+		from descent_test import serial_sampling
+		source, _, symbols = images(revision=6)
+		serial_sampling(source, symbols, previous=True)
 	tests[revision](raw, slots, names)
 	upgrades(raw, slots, names, old, backup, revision=revision)
 	check(images(revision=revision) == (raw, slots, names), "ELF changed during tests")

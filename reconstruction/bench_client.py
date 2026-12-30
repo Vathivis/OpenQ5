@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Status, preview and single supervised checks for the reviewed DEV-03 application."""
+"""Status and single supervised checks for a selected OpenQ5 bench build."""
 from argparse import ArgumentParser
 import re
 import time
@@ -11,19 +11,22 @@ import usb_client as usb
 from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
+ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend")}
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
 
 
 class Session:
-	def __init__(self, link, *, clock=time.monotonic, pause=time.sleep, report=print):
+	def __init__(self, link, *, release="dev-03", clock=time.monotonic, pause=time.sleep, report=print):
+		require(release in ACTIONS, "Unknown bench application")
+		self.release = release
 		self.link, self.clock, self.pause, self.report = link, clock, pause, report
 
 	def identify(self, expected=None):
 		mode, image, state = usb.info(self.link)
-		require(mode == "APP" and state == "OK" and usb.identify(image) == "dev-03",
-			"Expected confirmed DEV-03")
+		require(mode == "APP" and state == "OK" and usb.identify(image) == self.release,
+			"Expected confirmed "+self.release.upper())
 		require(expected is None or expected == image, "Unexpected change of image")
 		usb.healthy(self.link, image, trial=True)
 		return image
@@ -68,14 +71,14 @@ class Session:
 		self.report(rows[-1])
 
 	def once(self, test):
-		require(test in TOOLS, "Unknown bench test")
+		require(test in ACTIONS[self.release], "Unknown bench test")
 		# Never retry an action, even after a timeout. No heartbeat for
 		# the timer-only reset or until the panel requests a decision.
 		self.link.send("BENCH "+test.upper())
 		end = self.clock()+12
 		require(self.read_line(end) == "CHECKING LOCKED", "Test did not start locked")
 		row = self.read_line(end)
-		if test == "timer":
+		if test in ("timer", "watch"):
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
 		require(row == "WAIT PANEL", "Missing panel confirmation")
@@ -97,8 +100,9 @@ class Session:
 		require(row.endswith(" LOCKED RESET"), "Missing final lock report")
 		if row.startswith("ABORT "):
 			return row
-		if test == "lower":
-			require(row == "DONE STEPS 40 LOCKED RESET", "Unexpected step count")
+		if test in ("lower", "descend"):
+			count = 40 if test == "lower" else 160
+			require(row == f"DONE STEPS {count} LOCKED RESET", "Unexpected step count")
 		else:
 			match = re.fullmatch(r"DONE HEAT US (\d+) LOCKED RESET", row)
 			limit = 400000 if test == "nozzle" else 700000
@@ -111,7 +115,7 @@ class Session:
 		# Do not query the monitor during its automatic startup window.
 		end = self.clock()+20
 		require(usb.decode(self.read_line(end)) == ("BOOT", expected, "OK"), "Unexpected boot selection")
-		require(self.read_line(end) == usb.RELEASES["dev-03"].identity, "Unexpected firmware at restart")
+		require(self.read_line(end) == usb.RELEASES[self.release].identity, "Unexpected firmware at restart")
 		require(self.read_line(end) == usb.LOCKS, "Missing output locks at restart")
 		require(usb.decode(self.read_line(end)) == ("APP", expected, "OK"), "Unexpected restart image")
 		self.identify(expected)
@@ -121,9 +125,9 @@ class Session:
 		self.report("After restart nozzle and bed", *self.query("M105"))
 
 	def run(self, action):
-		require(action in ("check", "preview", *TOOLS), "Invalid action")
+		require(action in ("check", "preview", *ACTIONS[self.release]), "Invalid action for selected build")
 		image = self.identify()
-		self.report("Confirmed DEV-03", image.fields())
+		self.report("Confirmed "+self.release.upper(), image.fields())
 		self.idle()
 		if action == "check":
 			for command in ("RESET?", "M119", "M503", "SWITCHES?", "UART?"):
@@ -135,7 +139,7 @@ class Session:
 				and rows[1].startswith("SIM ONLY NODES:"), "Incomplete path preview")
 			self.report(rows[1])
 			return
-		if action != "timer":
+		if action not in ("timer", "watch"):
 			require(self.query("RESET?") == ["IWDG FLAG SET"], "Run the locked timer check first")
 		timeout = self.link.port.timeout
 		try:
@@ -159,9 +163,12 @@ def main():
 	import serial
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("action", choices=("check", "preview", *TOOLS))
+	parser.add_argument("action", choices=("check", "preview", *TOOLS, *ACTIONS["dev-07"]))
+	parser.add_argument("--release", choices=tuple(ACTIONS), default="dev-03")
 	parser.add_argument("--port", required=True)
 	args = parser.parse_args()
+	if args.action not in ("check", "preview", *ACTIONS[args.release]):
+		parser.error("Action not available in the selected build")
 	ports = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(ports) == 1, "Q5 serial adapter unavailable")
@@ -171,7 +178,7 @@ def main():
 	with port:
 		time.sleep(4)
 		port.reset_input_buffer()
-		Session(usb.SerialLink(port), report=lambda *args: print(*args, flush=True)).run(args.action)
+		Session(usb.SerialLink(port), release=args.release, report=lambda *args: print(*args, flush=True)).run(args.action)
 
 
 if __name__ == "__main__":

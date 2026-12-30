@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Test the timing and temporary profile client through the DEV-05 and DEV-06 UARTs."""
+"""Test the timing and temporary profile client through the DEV-05 through DEV-07 UARTs."""
 import sys
 
 from controller_client import measure, run, timing
@@ -53,8 +53,9 @@ def bad_reports():
 
 def verify(raw, names, *, revision=5):
 	from development_test import Development
+	from descent_test import Descent
 	bad_reports()
-	b = {5: Timed, 6: Development}[revision](raw, names).boot()
+	b = {5: Timed, 6: Development, 7: Descent}[revision](raw, names).boot()
 	cable = SplitCable(b)
 	link = cable.client()
 	now = 0
@@ -94,11 +95,11 @@ def verify(raw, names, *, revision=5):
 	b.schedule("PATH")
 	check(invoke("status").status == "RUNNING")
 	rejected(invoke, "fast")
-	check(b.running and not any(line.startswith(b"TIMING ") for line in cable.records))
+	check(b.running and not any(line.startswith(b"TIMING ") and line != b"TIMING AGE?\n" for line in cable.records))
 	b.expect("TIMING CANCEL", "ok")
 	b.closed()
 	cases = [("path", 782), ("fast", 3200)]
-	if revision == 6:
+	if revision >= 6:
 		# Preserve the original client cadence as a fault injection.
 		# At compare 1099 the last good sample is 128738 us old.
 		sparse = True
@@ -115,9 +116,10 @@ def verify(raw, names, *, revision=5):
 	r = invoke("grid", grid=13, rim=89)
 	check((r.contacts, r.ticks, r.ms, r.steps) == (169, 338120, 518969, (275068, 268486, 223010, 0)))
 	check(cable.records.count(b"M503\n") == 2 and not b.card.starts)
-	requests = [b"TIMING ARC\n"] if revision == 6 else []
+	requests = [b"TIMING ARC\n"] if revision >= 6 else []
 	requests += [f"TIMING {name.upper()}\n".encode() for name, _ in cases]
-	check([line for line in cable.records if line.startswith((b"TIMING ", b"SIM "))] ==
+	check(cable.records.count(b"TIMING AGE?\n") == (5 if revision == 7 else 0))
+	check([line for line in cable.records if line != b"TIMING AGE?\n" and line.startswith((b"TIMING ", b"SIM "))] ==
 		requests+[b"SIM PROFILE grid=13 rim=89\n"])
 	b.idle()
 	print(f"PASS DEV-{revision:02} client, split reads, active timer ownership, 169 contacts and malformed reports", flush=True)

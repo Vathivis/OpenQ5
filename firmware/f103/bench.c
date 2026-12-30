@@ -255,12 +255,17 @@ static int direction_down(void) {
 	return level(GPIOE, 2, 0) && level(GPIOB, 9, 0) && level(GPIOB, 4, 0);
 }
 
-// A single half-millimeter direction check. The head is not homed.
+// This direction check starts and ends with an unknown position.
 // There is no upward move, automatic return or position assignment.
 static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 	Q5DDA dda;
-	const Q5Segment down = {{-40, -40, -40}, 400000};
-	if (!q5_dda_begin(&dda, &down) || dda.direction || dda.count != 40)
+#ifdef OPENQ5_DESCENT
+	enum { STEPS = 160, INTERVAL = 4000 };
+#else
+	enum { STEPS = 40, INTERVAL = 10000 };
+#endif
+	const Q5Segment down = {{-STEPS, -STEPS, -STEPS}, INTERVAL*STEPS};
+	if (!q5_dda_begin(&dda, &down) || dda.direction || dda.count != STEPS)
 		return 0;
 	BSRR(GPIOE) = BIT(2+16);
 	BSRR(GPIOB) = BIT(9+16) | BIT(4+16);
@@ -274,12 +279,16 @@ static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 	BSRR(GPIOB) = BIT(8+16);
 	unsigned start = micros();
 	unsigned deadline = 0;
-	while (*done < 40) {
+	while (*done < STEPS) {
 		unsigned mask;
 		unsigned interval = q5_dda_next(&dda, &mask);
-		if (interval != 10000 || mask != 7)
+		if (interval != INTERVAL || mask != 7)
 			return 0;
 		deadline += interval;
+#ifdef OPENQ5_DESCENT
+		if (!q5_cold_pair() || q5_rx_errors() || q5_rx_drops())
+			return 0;
+#endif
 		if (!clear_panel(app))
 			return 0;
 		do {
@@ -291,14 +300,23 @@ static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 		BSRR(GPIOE) = BIT(3) | BIT(0);
 		BSRR(GPIOB) = BIT(5);
 		diag_delay_us(5);
+#ifdef OPENQ5_DESCENT
+		int high = level(GPIOE, 3, 1) && level(GPIOE, 0, 1) && level(GPIOB, 5, 1);
+#endif
 		BSRR(GPIOE) = BIT(3+16) | BIT(0+16);
 		BSRR(GPIOB) = BIT(5+16);
 		++*done;
+#ifdef OPENQ5_DESCENT
+		diag_delay_us(5);
+		if (!high || !levels(1, 0, 0) || !direction_down() || !q5_open_inputs() || !connected(heartbeat))
+			return 0;
+#endif
 	}
 	diag_delay_us(10);
 	return q5_open_inputs() && levels(1, 0, 0);
 }
 
+#ifndef OPENQ5_DESCENT
 // The two pulses are mutually exclusive. There is no temperature
 // setpoint. Stop on a bad channel, a sharp change or a missed deadline.
 static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
@@ -327,18 +345,23 @@ static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
 	*done = since(start);
 	return ok && *done <= limit;
 }
+#endif
 
 static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
 	q5_stop(app);
 	diag_delay_us(10);
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#ifdef OPENQ5_DESCENT
+	const char *label = which == TIMER ? "TIMER " : "STEPS ";
+#else
 	if (done && (which == NOZZLE || which == BED)) {
 		q5_sense(app);
 		q5_line(app->io.tool);
 		q5_line(app->io.bed);
 	}
 	const char *label = which == TIMER ? "TIMER " : which == LOWER ? "STEPS " : "HEAT US ";
+#endif
 	char result[72];
 	char *p = append(result, ok ? "DONE " : "ABORT ");
 	p = number(append(p, label), done);
@@ -364,7 +387,16 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 		int ready = watchdog();
 		finish(app, ready, TIMER, 0);
 	}
+#ifdef OPENQ5_DESCENT
+	// A locked watchdog check must have reset the board first.
+	if (!(RESET_STATUS & BIT(29))) {
+		block("WATCHDOG CHECK");
+		return;
+	}
+	if (which != LOWER) {
+#else
 	if (which != LOWER && which != NOZZLE && which != BED) {
+#endif
 		block("MODE");
 		return;
 	}
@@ -387,10 +419,25 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	}
 	q5_line(app->io.tool);
 	q5_line(app->io.bed);
+#ifdef OPENQ5_DESCENT
+	// Do not accept the previous test's flag as evidence for this one.
+	RESET_STATUS |= BIT(24);
+	if (RESET_STATUS & BIT(29)) {
+		q5_stop(app);
+		q5_bench_exit();
+		block("RESET FLAGS");
+		return;
+	}
+#endif
 	q5_line("START");
 	unsigned done = 0;
 	int ok = watchdog() && connected(&heartbeat) && q5_open_inputs() && levels(0, 0, 0);
-	if (ok)
+	if (ok) {
+#ifdef OPENQ5_DESCENT
+		ok = lower(app, &heartbeat, &done);
+#else
 		ok = which == LOWER ? lower(app, &heartbeat, &done) : heat(app, &heartbeat, which == NOZZLE, &done);
+#endif
+	}
 	finish(app, ok, which, done);
 }

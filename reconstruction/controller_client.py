@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Check the locked DEV-04 through DEV-06 examples. No file or print command."""
+"""Check the output-locked examples on DEV-04 through DEV-07. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 import re
@@ -116,11 +116,11 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 		request = f"SIM PROFILE grid={grid}"+(" rim=89" if rim else "")
 	mode, image, state = usb.info(link)
 	release = usb.identify(image)
-	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05", "dev-06"),
-		"Expected confirmed DEV-04 through DEV-06")
+	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05", "dev-06", "dev-07"),
+		"Expected confirmed DEV-04 through DEV-07")
 	require(release != "dev-04" or (grid is None and action not in ("path", "fast", "arc")),
 		"Select DEV-05 or later for this check")
-	require(action != "arc" or release == "dev-06", "Select DEV-06 for this check")
+	require(action != "arc" or release in ("dev-06", "dev-07"), "Select DEV-06 or later for this check")
 	usb.healthy(link, image, trial=True)
 	report(release.upper(), image.fields())
 	reader = Session(link, clock=clock, pause=pause)
@@ -131,7 +131,7 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 
 	def command(line):
 		require(line in ("SIM?", "SIM DEMO", "SIM GRID", "SIM RESUME", "HEATCFG?", "TIMING?",
-			"TIMING PATH", "TIMING FAST", "TIMING ARC") or (grid is not None and line == request), "Unexpected request")
+			"TIMING PATH", "TIMING FAST", "TIMING ARC", "TIMING AGE?") or (grid is not None and line == request), "Unexpected request")
 		link.send(line)
 		end = clock()+15
 		rows = []
@@ -148,6 +148,8 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	if action == "status" and release != "dev-04":
 		last = timing(command("TIMING?"))
 		report(last)
+		if release == "dev-07":
+			report(*command("TIMING AGE?"))
 		if last.status == "RUNNING":
 			current = last
 	if current is None:
@@ -156,7 +158,14 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	if action != "status":
 		require(current.state not in (1, 2), "A preview is already in progress")
 	if action in ("path", "fast", "arc"):
-		current = measure(command, action, report, clock, pause, coherent=release == "dev-06")
+		current = measure(command, action, report, clock, pause, coherent=release in ("dev-06", "dev-07"))
+		if release == "dev-07":
+			ages = command("TIMING AGE?")
+			report(*ages)
+			require(len(ages) == 1, "Missing sample time report")
+			gap, read, serial = numbers(r"SAMPLE GAP US (\d+) READ US (\d+) DURING IO (\d+)", ages[0])
+			require(95000 <= gap <= 125000 and read <= gap and serial <= current.samples,
+				"Unexpected sensor timing")
 	if action == "gains":
 		rows = command("HEATCFG?")
 		require(len(rows) == 4 and rows[:2] == ["EEPROM CHECKING", "SAVED ONLY / OUTPUTS LOCKED"],

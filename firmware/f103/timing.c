@@ -208,6 +208,59 @@ static void fail(const char *error) {
 	phase = FAILED;
 }
 
+#if OPENQ5_REVISION >= 7
+// The full scan needs time even if a status line is already in flight.
+// The check must never send a line of its own. It can run between lines
+// or while the receiver waits for a partial request.
+static unsigned longest_gap, longest_scan, during_io;
+
+static int sample_due(Q5State *app, unsigned *now, int serial) {
+	unsigned age = *now-sampled;
+	if (age < 95000)
+		return 1;
+	if (age > 125000 || *now > 4000000) {
+		fail("DEADLINE");
+		return 0;
+	}
+	unsigned begin = *now;
+	q5_sense(app);
+	*now = micros();
+	age = *now-sampled;
+	if (age > longest_gap)
+		longest_gap = age;
+	if (*now-begin > longest_scan)
+		longest_scan = *now-begin;
+	if (age > 125000 || *now > 4000000) {
+		fail("DEADLINE");
+		return 0;
+	}
+	if (!q5_cold(app) || !q5_exec_sample(&run, *now/1000, app->io.temperature[0],
+			app->io.temperature[1], 0)) {
+		fail("SENSOR");
+		return 0;
+	}
+	sampled = *now;
+	++samples;
+	during_io += serial;
+	return 1;
+}
+
+void q5_timing_io(Q5State *app) {
+	if (phase == PRIMING || phase == ACTIVE) {
+		unsigned now = micros();
+		sample_due(app, &now, 1);
+	}
+}
+
+static void ages(void) {
+	char line[88];
+	char *p = number(append(line, "SAMPLE GAP US "), longest_gap);
+	p = number(append(p, " READ US "), longest_scan);
+	number(append(p, " DURING IO "), during_io);
+	q5_line(line);
+}
+#endif
+
 void q5_timing_service(Q5State *app) {
 	if (phase == QUEUED) {
 		const char *error = prepare(app);
@@ -223,6 +276,10 @@ void q5_timing_service(Q5State *app) {
 			return;
 		}
 		unsigned now = micros();
+#if OPENQ5_REVISION >= 7
+		if (!sample_due(app, &now, 0))
+			return;
+#else
 		if (now > 4000000 || now-sampled > 125000) {
 			fail("DEADLINE");
 			return;
@@ -238,6 +295,7 @@ void q5_timing_service(Q5State *app) {
 			sampled = now;
 			++samples;
 		}
+#endif
 		if (phase == PRIMING) {
 			if (samples >= 3) {
 				const char *error = path();
@@ -272,6 +330,10 @@ static void send_report(const Q5PulseClock *ticks, const unsigned *duration, con
 		const unsigned totals[4], const unsigned *fault) {
 	const char *state = issue ? issue : phase == COMPLETE ? "COMPLETE" :
 		phase == TIMER_IDLE ? "READY" : "RUNNING";
+#if OPENQ5_REVISION >= 7
+	// The serial loop can collect another pair before the last line.
+	unsigned pairs = samples;
+#endif
 	char line[116];
 	const char *name = example ? "TIMING ONLY FAST / " : "TIMING ONLY PATH / ";
 #ifdef OPENQ5_ARCS
@@ -291,7 +353,11 @@ static void send_report(const Q5PulseClock *ticks, const unsigned *duration, con
 		p = number(append(p, " "), totals[i]);
 	q5_line(line);
 	p = number(append(line, "REFILLS "), refills);
+#if OPENQ5_REVISION >= 7
+	p = number(append(p, " SAMPLES "), pairs);
+#else
 	p = number(append(p, " SAMPLES "), samples);
+#endif
 	number(append(p, " FAULT "), *fault);
 	q5_line(line);
 }
@@ -320,6 +386,10 @@ static void report(void) {
 int q5_timing_command(Q5State *app, const char *line) {
 	if (q5_equal(line, "TIMING?")) {
 		report();
+#if OPENQ5_REVISION >= 7
+	} else if (q5_equal(line, "TIMING AGE?")) {
+		ages();
+#endif
 	} else if (q5_equal(line, "TIMING CANCEL")) {
 		q5_timing_cancel();
 	} else if (q5_equal(line, "TIMING PATH") || q5_equal(line, "TIMING FAST")
@@ -340,6 +410,9 @@ int q5_timing_command(Q5State *app, const char *line) {
 			steps[i] = 0;
 		issue = 0;
 		peak = elapsed = refills = samples = queue.fault = clock.events = clock.interrupts = clock.worst_us = 0;
+#if OPENQ5_REVISION >= 7
+		longest_gap = longest_scan = during_io = 0;
+#endif
 		phase = QUEUED;
 		q5_line("TIMING ONLY QUEUED");
 	} else {

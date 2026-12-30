@@ -51,7 +51,7 @@ class BenchGuard(Guard):
 						return
 					check(b.enabled == [(E, 18 << 16), (B, 256 << 16)])
 					pulses = [(E, 9), (B, 32), (E, 9 << 16), (B, 32 << 16)]
-					check(pair == pulses[len(b.edges)%4] and len(b.edges) < 160)
+					check(pair == pulses[len(b.edges)%4] and len(b.edges) < 4*b.step_limit)
 					check(not b.contacts and not b.broken and b.clock-b.ping <= 200000)
 					b.edges.append(pair)
 					return
@@ -65,6 +65,10 @@ class BenchGuard(Guard):
 
 
 class Bench(Native):
+	step_limit = 40
+	tests = {}
+	output = OUT
+
 	def __init__(self, raw, names, which, fault=None, lcd=0x8552):
 		super().__init__(raw, names, lcd)
 		self.guard = BenchGuard(self)
@@ -172,12 +176,12 @@ class Bench(Native):
 				check(not self.watch and not self.authorized)
 				self.phase = "panel"
 				if not self.fault:
-					(OUT/("bench-"+self.which.lower()+".png")).write_bytes(self.panel.png())
+					(self.output/("bench-"+self.which.lower()+".png")).write_bytes(self.panel.png())
 			elif row == b"START":
 				check(self.phase == "panel" and self.pressed and self.released and not self.watch)
 				self.phase, self.start_time, self.authorized = "run", self.clock, True
 				if not self.fault:
-					(OUT/"bench-start.png").write_bytes(self.panel.png())
+					(self.output/"bench-start.png").write_bytes(self.panel.png())
 			elif row.startswith(b"Error:Bench blocked"):
 				self.phase = ""
 			elif row.endswith(b"LOCKED RESET"):
@@ -192,7 +196,7 @@ class Bench(Native):
 		u = self.u
 		self.empty = 0
 		self.tx.clear()
-		self.rx.extend((byte, 0) for byte in ("BENCH "+self.which+"\n").encode())
+		self.rx.extend((byte, 0) for byte in ("BENCH "+self.tests.get(self.which, self.which)+"\n").encode())
 		u.emu_start(u.reg_read(arm.UC_ARM_REG_PC) | 1, 0, count=65000000)
 		check(self.reset_pending or self.empty == 3, "Bench hung", hex(u.reg_read(arm.UC_ARM_REG_PC)))
 		check(self.get(0xe000ed08) == SLOTS["A"]+PREFIX and not self.keys and self.locked)
