@@ -65,11 +65,39 @@ def faults(raw, names):
 	print("PASS three independent limits, stuck, lost, repeated and unstable contact", flush=True)
 
 
+class LateStop(ref.Reference):
+	def switches(self):
+		super().switches()
+		if self.stage == 1 and self.counts[1][2] == 799:
+			self.contacts |= 8
+
+
+def final_stop(raw, names):
+	# A probe signal on the penultimate downward step must suppress
+	# the last step. This run also makes X the last tower to close.
+	with patch.object(ref, "Reference", LateStop):
+		b = ref.fixture(raw, names)
+		b.distance = [320, 96, 50]
+		ref.checked(b, "PROBE", back_us=5000)
+		check(b.counts == [[320, 96, 50], [799]*3, [0]*3, [0]*3] and b.reset_pending)
+	print("PASS probe after 799 of 800 downward pulses, last group withheld and outputs locked", flush=True)
+
+
+def interlocks(raw, names):
+	with patch.object(ref.descent, "Descent", ParkBoard):
+		ref.descent.serial_sampling(raw, names)
+		ref.descent.coexistence(raw, names, sensing=True, motion="REFERENCE")
+	with patch.object(ref.sensing, "Window", ref.Reference), patch.object(ref.sensing, "IDENTITY", IDENTITY):
+		ref.sensing.locked(raw, names)
+
+
 def verify(raw, slots, names):
+	interlocks(raw, names)
 	with patch.object(ref, "IDENTITY", IDENTITY), patch.object(ref.Reference, "output", INDEPENDENT):
 		ref.host_checks(raw, names, "dev-10")
 		success(raw, slots, names)
 		faults(raw, names)
+		final_stop(raw, names)
 		ref.blocked(raw, names)
 		ref.active_stops(raw, names)
 

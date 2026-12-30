@@ -35,3 +35,7 @@ The first command runs the native component tests and the [linked ARM tests](../
 | Slot B, last permitted pulses | 640, 1,280, 320 | 800, 800, 800 | 2,080 |
 
 The GPIO model derives the switches from the actual step masks and direction writes in each linked program. For each missing contact test, one switch is one step beyond its limit. The test checks that no extra pulse occurs. Other cases include a stuck switch, a lost contact, a second contact during descent and switch bounce. The PC tests reject an incomplete descent, any extra approach or offset, a wrong step count and a failed sensor check. These tests are separate from physical evidence and from the stock ARM comparison.
+
+A separate test makes X the last tower to close. It activates the simulated probe on the 799th downward edge. The controller stops before pulse 800 and reports locked outputs. The tests also check that the board refuses a physical request during an active or paused preview, a timing test and a latched stop.
+
+The USB model starts with DEV-09 in A and DEV-08 in B. It installs DEV-10 in B, checks both trial restrictions and restart, and tests a return to DEV-09. With a failed screen or ADC check it retains the earlier A image. These are simulated recovery results. The [USB procedure](F103-usb.md) keeps the current application in place during the transfer.
