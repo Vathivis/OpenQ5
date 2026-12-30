@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Follow the GPIO edges and the Cartesian handoff in both DEV-13 ARM slots."""
+"""Follow the GPIO edges and the Cartesian handoff in both DEV-13 and DEV-14 ARM slots."""
 from struct import pack_into, unpack
 import sys
 from unittest.mock import patch
@@ -13,7 +13,7 @@ from unicorn.arm_const import UC_ARM_REG_R2, UC_ARM_REG_R3
 from bench_client import Session, UpdateError, check_reference
 from contact_test import LateContact
 from diagnostic_f103 import check
-from firmware_f103 import TWO_PASS, images
+from firmware_f103 import PREHOME, TWO_PASS, images
 import reference_test as ref
 import usb_f103 as usb
 
@@ -36,7 +36,7 @@ class TwoPass(LateContact):
 	def observe(self, slot):
 		# The direction pins stay low from ALIGN into TRAVEL. Use the
 		# actual planner call to split the two sets of downward edges.
-		_, syms = usb.unpack_slot((TWO_PASS/(slot+".elf")).read_bytes(), slot)
+		_, syms = usb.unpack_slot((self.output/(slot+".elf")).read_bytes(), slot)
 		begin = syms["q5_path_begin"] & ~1
 
 		def start(u, pc, width, context):
@@ -89,6 +89,7 @@ def finish(b, distance, *, trims=TRIMS, repeat=(160, 160, 160), height=HEIGHT, e
 	n = len(expected)
 	check(len(b.refresh) == n//32 and b.clock-b.refresh[-1] < 960000)
 	check(len(b.sensors.samples)-b.active_start == 32*(n+15+extra))
+	# Both revisions use the DEV-13 five-phase report format.
 	check_reference(rows[6:-1], rows[-1], trims, "dev-13", limit=height+160)
 	print("PASS seek", distance, "repeat", repeat, "align", align, "line", b.line[:6],
 		"groups", n, "us", b.clock-b.start_time, flush=True)
@@ -128,10 +129,10 @@ def success(raw, slots, names):
 	for command in ("G28", "G1 Z10", "M104 S100", "BENCH DESCEND", "BENCH REFERENCE 1", "BENCH BED"):
 		b.expect(command, "Error:Command disabled")
 	b.observe("A")
-	b.inject(TWO_PASS, "A", 2)
+	b.inject(b.output, "A", 2)
 	finish(b, [302, 917, 87])
 	check(b.injected == 2)
-	with patch.object(ref.board, "IDENTITY", IDENTITY):
+	with patch.object(ref.board, "IDENTITY", ref.IDENTITY):
 		b = TwoPass(ref.slot_b(raw, slots["B"]), names, "LOWER", "noise").boot("B")
 	b.put(ref.RCC+0x24, 1 << 29, 4)
 	ref.board.profile(b, b"grid=13\nrim=89\n", jobs=0)
@@ -140,7 +141,7 @@ def success(raw, slots, names):
 	b.observe("B")
 	# Distinct first counts make reuse of the first pass on a late
 	# second contact visible. Only the repeated contact can set the datum.
-	b.inject(TWO_PASS, "B", 5, stage=2)
+	b.inject(b.output, "B", 5, stage=2)
 	finish(b, [17, 47, 76])
 	check(b.injected == 5)
 	b = ref.fixture(raw, names, "repeat limits")
@@ -154,7 +155,7 @@ def success(raw, slots, names):
 	finish(b, [41, 101, 51], trims=trims, repeat=(140, 180, 160), height=HEIGHT-101)
 	b = ref.fixture(raw, names)
 	b.observe("A")
-	b.inject(TWO_PASS, "A", 7, stage=2, bounce=4)
+	b.inject(b.output, "A", 7, stage=2, bounce=4)
 	finish(b, [37, 17, 36], extra=5)
 
 
@@ -168,7 +169,7 @@ def stops(raw, names):
 		b = ref.fixture(raw, names, fault)
 		b.observe("A")
 		if fault == "repeat bounce":
-			b.inject(TWO_PASS, "A", 7, stage=2, bounce=5)
+			b.inject(b.output, "A", 7, stage=2, bounce=5)
 		ref.checked(b, reason, full=True)
 		check(b.pulse_stage() == phase and b.counts[phase] == counts, fault, b.counts)
 		check(bool(b.line) == (phase == 4) and not any(map(any, b.counts[phase+1:])))
@@ -198,14 +199,26 @@ def travel(raw, names, missing=False):
 		check(b.clock-b.start_time > 5*(1 << 24))
 
 
+def motion_cases(raw, slots, names):
+	success(raw, slots, names)
+	stops(raw, names)
+	ref.blocked(raw, names, panel_errors=True)
+	ref.active_stops(raw, names)
+
+
 def verify(raw, slots, names):
 	with patch.object(ref, "IDENTITY", IDENTITY), patch.object(ref, "Reference", TwoPass):
 		ref.host_checks(raw, names, "dev-13")
 		profiles(raw, names)
-		success(raw, slots, names)
-		stops(raw, names)
-		ref.blocked(raw, names, panel_errors=True)
-		ref.active_stops(raw, names)
+		motion_cases(raw, slots, names)
+
+
+def verify_candidate(raw, slots, names):
+	# Boot the candidate under its own identity in the emulator.
+	# DEV-14 is not a registered USB release.
+	with (patch.object(ref, "IDENTITY", "FIRMWARE_NAME:OpenQ5 F103 DEV-14"),
+			patch.object(ref, "Reference", TwoPass), patch.object(TwoPass, "output", PREHOME)):
+		motion_cases(raw, slots, names)
 
 
 if __name__ == "__main__":
