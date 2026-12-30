@@ -24,7 +24,7 @@ Use only a trusted PC and a physically controlled USB connection. The CRC detect
 
 The owner installed USB1 by SD on 30 December 2026. A query on the Q5 returned `APP A`, sequence 1, length 15,432 and CRC `DF8068BB`. The diagnostic reported heat and motion locked.
 
-The first client sent each line in one write. The printer rejected some commands with `ERR LINE`. A 36-byte RAM header passed when split into smaller writes, but sending four characters per write still failed on a full data block. The PC now sends individual characters with a 1.2 ms delay for text commands and 2.4 ms for transfer packets. Keep the port at 115200 baud. The cause of the serial errors is still open. These delays worked on this board.
+The first client sent each line in one write. The printer rejected some commands with `ERR LINE`. A 36-byte RAM header passed when split into smaller writes, but sending four characters per write still failed on a full data block. The PC now sends individual characters with a 1.2 ms delay for text commands and, by default, 2.4 ms for transfer packets. Keep the port at 115200 baud. The cause of the serial errors is still open. These delays worked on this board.
 
 The first complete RAM transfer took 96.63 seconds including the application handoff and checks. The receiver accepted all 61 blocks of the B image and returned `CHECKED 2AE01C44`. The client restarted the original default and read back `APP A`, sequence 1, CRC `DF8068BB` and the diagnostic locks. The `recover` command also returned from the monitor to A after an earlier rejected transfer.
 
@@ -89,6 +89,18 @@ uv run --offline --python 3.15t reconstruction/usb_client.py recover --port COM7
 ```
 
 Recovery does not undo a confirmed update. A reset before confirmation normally selects the old default. If both slots are invalid, the monitor reports `NO VALID SLOT` and refuses USB writes. If the monitor cannot run, use the separate [SD recovery route](F103-recovery.md). A change to the resident updater itself requires SD.
+
+### Shorter data delay
+
+Use `--quick-blocks` on a check or installation to try 0.65 ms between bytes of a data packet. The client still sends one character per write. Without this option it uses the original 2.4 ms for data. Headers and confirmation use their usual delays. A rejected data line or missing reply switches the rest of the session back to 2.4 ms per data character. A wrong acknowledgment or checksum still stops the transfer. The RAM pass and the second check of the selected application still precede every flash write.
+
+On the test Q5, a RAM-only check of the DEV-06 A image transferred 50,936 bytes in 113.45 s. All 199 block acknowledgments arrived on the first attempt. The monitor returned `CHECKED 3AD0A36B`. It restarted the unchanged DEV-06 B, sequence 8. The PC confirmed the locks, ADC and display. The complete session after the preflight took 115.81 s. The earlier DEV-06 B RAM transfer with 2.4 ms spacing used the same number of bytes and took 303.89 s. USB timing depends on the host and adapter.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/usb_client.py check --release dev-06 --port COM7 --quick-blocks
+```
+
+This example checks RAM and restarts the selected application. It needs the local DEV-06 ZIP and a printer that already has the OpenQ5 USB1 monitor. Use the actual Q5 port.
 
 ## Reproduce the packages
 

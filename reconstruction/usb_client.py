@@ -275,9 +275,10 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 
 
 class SerialLink:
-	def __init__(self, port, pause=time.sleep):
+	def __init__(self, port, pause=time.sleep, *, quick_blocks=False):
 		self.port = port
 		self.pause = pause
+		self.quick_blocks = quick_blocks
 
 	def send(self, line):
 		# USB1 polls USART3. Entire CH340 bursts caused ERR LINE on the Q5.
@@ -285,7 +286,7 @@ class SerialLink:
 		delay = 0.0024 if line.startswith("!") else 0.0012
 		# The short confirmation goes to the running touch application.
 		# Its first 2.4 ms transfer timed out. A 0.65 ms interval succeeded.
-		if line.startswith("!K"):
+		if line.startswith("!K") or (self.quick_blocks and line.startswith("!D")):
 			delay = 0.00065
 		for byte in line.encode("ascii"):
 			require(self.port.write(bytes([byte])) == 1, "Short USB write")
@@ -339,12 +340,18 @@ class SerialLink:
 				else:
 					return row
 			if rejected_line:
+				if line.startswith("!D"):
+					# Keep the longer spacing for all following data blocks,
+					# including the write pass after the RAM verification.
+					self.quick_blocks = False
 				require(attempt < 7, "Repeated serial line errors")
 				self.pause(0.13)
 				continue
 			# Only read queries are safe to repeat after an uncertain reply.
 			# The transfer code separately handles duplicate data blocks.
 			if not query:
+				if line.startswith("!D"):
+					self.quick_blocks = False
 				break
 			self.pause(0.13)
 			self.port.write(b"\n")
@@ -356,10 +363,12 @@ class SerialLink:
 def main():
 	import serial
 	from serial.tools.list_ports import comports
-	parser = ArgumentParser(description=__doc__)
+	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("action", choices=("status", "check", "install", "recover"))
 	parser.add_argument("--port", required=True, help="Q5 CH340 port, for example COM7")
 	parser.add_argument("--release", choices=RELEASES, default="usb1", help="Reviewed slot pair for check or install")
+	parser.add_argument("--quick-blocks", action="store_true",
+		help="Try 0.65 ms per data character. A line error or timeout restores 2.4 ms.")
 	args = parser.parse_args()
 	slots = load_bundle(release=args.release) if args.action in ("install", "check") else None
 	found = [p for p in comports() if p.device.casefold() == args.port.casefold()
@@ -369,7 +378,7 @@ def main():
 	port.dtr = port.rts = False
 	port.port = found[0].device
 	with port:
-		link = SerialLink(port)
+		link = SerialLink(port, quick_blocks=args.quick_blocks)
 		# Leave time for the startup monitor and diagnostic display.
 		time.sleep(3.2)
 		port.reset_input_buffer()

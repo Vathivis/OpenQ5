@@ -79,6 +79,65 @@ class Cable:
 		self.pending.clear()
 
 
+def pacing():
+	# Data is the only traffic that changes. On a rejected line the PC
+	# must resend the same bytes more slowly and keep the slower setting.
+	class Wire(Cable):
+		def __init__(self, responses):
+			super().__init__(None)
+			self.responses = deque(responses)
+			self.times, self.packets = [], []
+
+		def write(self, data):
+			if data == b"\n":
+				self.packets.append((bytes(self.partial), tuple(self.times)))
+				self.partial.clear()
+				self.times.clear()
+				response = self.responses.popleft()
+				if response:
+					self.pending.append(response)
+			else:
+				check(len(data) == 1)
+				self.partial.extend(data)
+			return 1
+
+		def delay(self, seconds):
+			if seconds != .13:
+				self.times.append(seconds)
+
+	lines = ("!V", "!D00000000", "!D00000100", "!F", "!W", "!D00000000", "!T", "!K", "Q5?")
+	for quick, reject in ((False, False), (True, False), (True, True)):
+		w = Wire([b"ACK\r\n"]*len(lines))
+		if reject:
+			w.responses.insert(1, b"ERR LINE\r\n")
+		link = SerialLink(w, pause=w.delay, quick_blocks=quick)
+		for line in lines:
+			check(link.request(line) == "ACK")
+		check(not w.responses and not w.partial and not w.pending)
+		expected = list(lines)
+		if reject:
+			expected.insert(2, lines[1])
+		check([data.decode() for data, _ in w.packets] == expected)
+		for index, (data, times) in enumerate(w.packets):
+			fast = data == b"!K" or (data.startswith(b"!D") and quick and (not reject or index == 1))
+			step = .00065 if fast else .0024 if data.startswith(b"!") else .0012
+			check(times == (step,)*len(data), index, times)
+		check(link.quick_blocks == (quick and not reject))
+	from unittest.mock import patch
+	w = Wire([None, b"ACK\r\n"])
+	link = SerialLink(w, pause=w.delay, quick_blocks=True)
+	with patch("usb_client.time.monotonic", side_effect=(0, 0, 4)):
+		try:
+			link.request(lines[1])
+		except TimeoutError:
+			check(not link.quick_blocks and len(w.packets) == 1)
+		else:
+			raise AssertionError("Missing data reply")
+	check(link.request(lines[1]) == "ACK" and w.packets[0][0] == w.packets[1][0])
+	check(set(w.packets[0][1]) == {.00065} and set(w.packets[1][1]) == {.0024})
+	print("PASS per-byte USB pacing, optional data spacing and slow fallback after a rejected block", flush=True)
+
+
 def fragmented_replies():
 	# A timeout may split a line, even after CR. No command may be sent
 	# twice because its correctly framed reply crossed a read boundary.
@@ -326,6 +385,7 @@ def verify():
 	raw, slots, names = images()
 	for slot in slots:
 		validate(slot, slots[slot])
+	pacing()
 	fragmented_replies()
 	bundles(slots)
 	print("PASS USB archive and five invalid bundles", flush=True)
