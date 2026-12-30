@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Check the output-locked examples on DEV-04 through DEV-12. No file or print command."""
+"""Check the output-locked examples on DEV-04 through DEV-13. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 import re
@@ -26,6 +26,10 @@ class Result:
 	steps: tuple[int, ...]
 	fault: int
 	detail: int
+
+
+# Match only controller releases that have an explicit USB identity.
+CONTROLLERS = {f"dev-{n:02}": n for n in range(4, 14)}
 
 
 def numbers(pattern, text):
@@ -116,11 +120,11 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 		request = f"SIM PROFILE grid={grid}"+(" rim=89" if rim else "")
 	mode, image, state = usb.info(link)
 	release = usb.identify(image)
-	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05", "dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"),
-		"Expected confirmed DEV-04 through DEV-12")
+	require(mode == "APP" and state == "OK" and release in CONTROLLERS,
+		"Expected confirmed DEV-04 through DEV-13")
 	require(release != "dev-04" or (grid is None and action not in ("path", "fast", "arc")),
 		"Select DEV-05 or later for this check")
-	require(action != "arc" or release in ("dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"), "Select DEV-06 or later for this check")
+	require(action != "arc" or CONTROLLERS[release] >= 6, "Select DEV-06 or later for this check")
 	usb.healthy(link, image, trial=True)
 	report(release.upper(), image.fields())
 	reader = Session(link, clock=clock, pause=pause)
@@ -148,7 +152,7 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	if action == "status" and release != "dev-04":
 		last = timing(command("TIMING?"))
 		report(last)
-		if release in ("dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
+		if CONTROLLERS[release] >= 7:
 			report(*command("TIMING AGE?"))
 		if last.status == "RUNNING":
 			current = last
@@ -158,8 +162,8 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	if action != "status":
 		require(current.state not in (1, 2), "A preview is already in progress")
 	if action in ("path", "fast", "arc"):
-		current = measure(command, action, report, clock, pause, coherent=release in ("dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"))
-		if release in ("dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
+		current = measure(command, action, report, clock, pause, coherent=CONTROLLERS[release] >= 6)
+		if CONTROLLERS[release] >= 7:
 			ages = command("TIMING AGE?")
 			report(*ages)
 			require(len(ages) == 1, "Missing sample time report")

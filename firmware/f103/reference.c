@@ -23,9 +23,15 @@ int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 	for (unsigned i = 0; i < 3; ++i) {
 		if (r->home.trim[i] > Q5_UNITS/2)
 			return 0;
-		for (unsigned j = 0; j < 4; ++j)
+		for (unsigned j = 0; j < Q5_PHASES; ++j)
 			r->counts[j][i] = 0;
 	}
+#if OPENQ5_REVISION >= 13
+	if (d->height < Q5_TRAVEL+2*Q5_UNITS)
+		return 0;
+	r->geometry = d;
+	r->dda.left = r->travel_us = 0;
+#endif
 	r->contact = r->up = 0;
 	r->home.fast_us = PERIOD;
 	r->home.delay_us = 3*PERIOD;
@@ -86,6 +92,10 @@ const char *q5_reference_poll(Q5Reference *r) {
 	unsigned now = inputs();
 	if (now & Q5_HOME_PROBE)
 		return "PROBE";
+#if OPENQ5_REVISION >= 13
+	if (r->home.phase == Q5_HOME_DONE && now)
+		return "RECONTACT";
+#endif
 	if (r->home.phase == Q5_HOME_CHECK && now)
 		return "BLOCKED";
 	if (r->up) {
@@ -135,12 +145,17 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 		unsigned contact = r->up ? mask & r->contact : 0;
 		if (!contact)
 			break;
+#if OPENQ5_REVISION >= 13
+		unsigned pass = r->home.phase-Q5_HOME_SEEK;
+#else
+		unsigned pass = 0;
+#endif
 		for (unsigned i = 0; i < 3; ++i) {
 			if (!(contact & (1u << i)))
 				continue;
-			if (!r->counts[0][i])
+			if (!r->counts[pass][i])
 				return "BLOCKED";
-			r->home.moved[i] = r->counts[0][i];
+			r->home.moved[i] = r->counts[pass][i];
 			// This poll is the first of three actual contact samples.
 			r->home.age[i] = r->home.same[i] = 1;
 		}
@@ -180,7 +195,7 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	return q5_reference_poll(r);
 }
 
-#if OPENQ5_REVISION >= 10
+#ifdef Q5_SINGLE_PASS
 // The three towers now have a common reference. Count the same number
 // of downward edges from each switch. Do not apply calibration offsets
 // or start the second seek used by the normal calibrated home cycle.
@@ -210,11 +225,68 @@ static const char *park(Q5Reference *r, unsigned raw, unsigned *pulses) {
 }
 #endif
 
+#if OPENQ5_REVISION >= 13
+// The example after homing is one fixed vertical line. Keep all drives
+// enabled. Each event must lower all three towers by exactly one step.
+static const char *next_travel(Q5Reference *r) {
+	unsigned sent = r->counts[Q5_HOME_DONE-Q5_HOME_SEEK][0];
+	if (!r->dda.left) {
+		Q5Segment segment;
+		int next = q5_path_next(&r->path, &segment);
+		if (!next) {
+			r->travel_us = 0;
+			return sent == Q5_TRAVEL ? 0 : "SHORT PATH";
+		}
+		if (next < 0 || !q5_dda_begin(&r->dda, &segment) || r->dda.direction ||
+				sent+r->dda.count > Q5_TRAVEL)
+			return "PATH PLAN";
+	}
+	unsigned mask;
+	r->travel_us = q5_dda_next(&r->dda, &mask);
+	if (mask != 7 || r->travel_us < PERIOD || r->travel_us > 2*PERIOD)
+		return "PATH PULSE";
+	return 0;
+}
+
+static const char *begin_travel(Q5Reference *r) {
+	Q5Line line;
+	if (r->up || !q5_home_position(&r->home, &line.from))
+		return "NO ORIGIN";
+	// The second contact establishes the switch datum. Compare actual
+	// alignment edges with the planner's starting tower coordinates.
+	int32_t tower[3];
+	if (!q5_delta_at(r->geometry, &line.from, tower))
+		return "ORIGIN LIMIT";
+	for (unsigned i = 0; i < 3; ++i) {
+		int32_t aligned = r->counts[Q5_HOME_ALIGN-Q5_HOME_SEEK][i];
+		if (r->geometry->ceiling[i]+r->geometry->trim[i]-aligned != tower[i])
+			return "ORIGIN STEPS";
+	}
+	line.to = line.from;
+	line.to.z -= Q5_TRAVEL;
+	line.feed = 150;
+	line.acceleration = 300;
+	if (!q5_path_begin(&r->path, r->geometry, 0, &line))
+		return "PATH LIMIT";
+	return next_travel(r);
+}
+#endif
+
 const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pulses) {
 	Q5Home *h = &r->home;
 	unsigned prior = h->phase, raw = inputs();
 	if (raw & Q5_HOME_PROBE)
 		return "PROBE";
+#if OPENQ5_REVISION >= 13
+	if (prior == Q5_HOME_DONE) {
+		if (raw)
+			return "RECONTACT";
+		if (!r->travel_us || r->up || elapsed_us < r->travel_us || elapsed_us > r->travel_us+1000)
+			return "PATH TIME";
+		const char *error = pulse(r, 7, pulses);
+		return error ? error : next_travel(r);
+	}
+#endif
 	if (r->up && (h->stable & ~raw))
 		return "LOST CONTACT";
 	// A latched contact prevents motion. Only a fresh input may count
@@ -232,7 +304,7 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 	if (r->up && (r->contact & ~raw))
 		return "UNSTABLE";
 #endif
-#if OPENQ5_REVISION >= 10
+#ifdef Q5_SINGLE_PASS
 	if (prior == Q5_HOME_BACK)
 		return park(r, raw, pulses);
 #endif
@@ -251,10 +323,17 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 	r->contact = 0;
 	if (q5_home_tick(h, raw, elapsed_us) == Q5_HOME_FAILED)
 		return fault(h->fault);
-	if (h->phase == Q5_HOME_DONE)
-		return inputs() ? "FINAL INPUT" : 0;
+	if (h->phase == Q5_HOME_DONE) {
+		if (inputs())
+			return "FINAL INPUT";
+#if OPENQ5_REVISION >= 13
+		return begin_travel(r);
+#else
+		return 0;
+#endif
+	}
 	if (prior != h->phase) {
-#if OPENQ5_REVISION >= 10
+#ifdef Q5_SINGLE_PASS
 		if (h->phase == Q5_HOME_BACK)
 			h->delay_us = PERIOD;
 		else if (h->phase != Q5_HOME_SEEK)
@@ -278,8 +357,13 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 }
 
 void q5_reference_report(const Q5Reference *r) {
-	static const char *const phases[] = {"SEEK", "BACK", "REPEAT", "ALIGN"};
-	for (unsigned i = 0; i < 4; ++i) {
+	static const char *const phases[Q5_PHASES] = {
+		"SEEK", "BACK", "REPEAT", "ALIGN",
+#if OPENQ5_REVISION >= 13
+		"TRAVEL",
+#endif
+	};
+	for (unsigned i = 0; i < Q5_PHASES; ++i) {
 		char text[56];
 		char *p = number(append(append(text, phases[i]), " X:"), r->counts[i][0]);
 		p = number(append(p, " Y:"), r->counts[i][1]);

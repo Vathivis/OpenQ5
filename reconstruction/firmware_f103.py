@@ -24,6 +24,7 @@ REFERENCE = OUT/"dev09"
 INDEPENDENT = OUT/"dev10"
 FULL_HOME = OUT/"dev11"
 CONTACT = OUT/"dev12"
+TWO_PASS = OUT/"dev13"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -57,6 +58,7 @@ TARGETS = {
 	10: (INDEPENDENT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	11: (FULL_HOME, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	12: (CONTACT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
+	13: (TWO_PASS, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 }
 
 
@@ -128,7 +130,9 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check((b"BENCH DESCEND\0" in data) == (revision in (7, 8)))
 					check((b"BENCH REFERENCE\0" in data) == (revision >= 9))
 					check((b"MAX UP MM   X 8   Y 16   Z 4\0" in data) == (revision == 10))
-					check((b"EACH TOWER STOPS AT ITS OWN SWITCH\0" in data) == (revision >= 11))
+					check((b"EACH TOWER STOPS AT ITS OWN SWITCH\0" in data) == (11 <= revision <= 12))
+					check((b"TWO PASS HOME\0" in data) == (revision >= 13))
+					check((b"TRAVEL\0" in data) == (revision >= 13))
 					check((b"NEW CONTACT\0" in data) == (9 <= revision < 12))
 					for name_ref in ("q5_reference_start", "q5_reference_tick", "q5_reference_report"):
 						check((name_ref in syms) == (revision >= 9))

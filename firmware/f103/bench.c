@@ -98,7 +98,12 @@ static const char *check(Q5State *app, int route) {
 		return error;
 	if (!stock_wiring(&m))
 		return "WIRING";
+#if OPENQ5_REVISION >= 13
+	// The path following alignment uses the same geometry after check returns.
+	static Q5Delta d;
+#else
 	Q5Delta d;
+#endif
 	if (!q5_delta_setup(&d, &m))
 		return "GEOMETRY";
 #ifdef OPENQ5_REFERENCE
@@ -399,8 +404,13 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 	const char *error = q5_reference_start(&reference);
 	if (error)
 		return refuse(error);
+#if OPENQ5_REVISION >= 13
+	while (reference.home.phase != Q5_HOME_DONE || reference.travel_us) {
+		unsigned interval = reference.travel_us ? reference.travel_us : reference.home.delay_us, now, elapsed;
+#else
 	while (reference.home.phase != Q5_HOME_DONE) {
 		unsigned interval = reference.home.delay_us, now, elapsed;
+#endif
 		if (!measure(app))
 			return 0;
 		do {

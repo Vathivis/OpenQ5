@@ -70,7 +70,13 @@ int q5_delta_setup(Q5Delta *d, const Q5Machine *m) {
 			m->printable <= 0 || m->printable > 105000 ||
 			m->rod <= 0 || m->rod > 250000 || m->radius <= 0 || m->radius > 125000)
 		return 0;
+#if OPENQ5_REVISION >= 13
+	// Stock first sets the whole-step maximum. Homing then subtracts
+	// the unrounded lift before it converts the result to whole steps.
+	int height = (steps(m->length[2])*1000-m->lift*Q5_UNITS)/1000;
+#else
 	int height = steps(m->length[2])-steps(m->lift);
+#endif
 	d->radius = steps(m->printable);
 	if (!height || !d->radius)
 		return 0;

@@ -61,7 +61,27 @@ def setup(arm, m=Q5):
 	return expected
 
 
+def lift_cases():
+	# Stock sets the maximum before it subtracts the lift. The two
+	# truncations do not commute. Model the reported values as exact
+	# thousandths and only then round the final coordinate down.
+	from fractions import Fraction
+	arm = Algorithms("delta-home", "delta", revision=13)
+	n = 0
+	for length in (10000, 10012, 218529, 230000):
+		for lift in (*range(126), 1250, length-13, length-1):
+			m = dict(Q5, length=(*Q5["length"][:2], length), lift=lift)
+			arm.set(MACHINE, machine(m))
+			height = floor(floor(Fraction(length*80, 1000))-Fraction(lift*80, 1000))
+			ok = arm.call("delta_setup", DELTA, MACHINE)
+			require(bool(ok) == (height > 0), length, lift, height)
+			require(unpack("<17i", arm.memory(DELTA, 68))[-1] == max(0, height), length, lift)
+			n += 1
+	print(f"PASS {n} DEV-13 height and fractional lift cases")
+
+
 def run():
+	lift_cases()
 	arm = Algorithms("delta", "delta")
 	rng = Random(0x05103)
 	roots = {0, 1, 2, 3, 4, 0xffffffff}

@@ -5,7 +5,7 @@ from machine import Machine, require
 
 
 class Algorithms:
-	def __init__(self, group, *units, extra=()):
+	def __init__(self, group, *units, extra=(), revision=9):
 		work = OUT/group
 		work.mkdir(parents=True, exist_ok=True)
 		objects = []
@@ -19,7 +19,7 @@ class Algorithms:
 			obj = work/(source.stem+".o")
 			require(obj not in objects, "Duplicate test object", source)
 			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE", "-DOPENQ5_OVERRIDES",
-				"-DOPENQ5_ARCS", "-DOPENQ5_REVISION=9", *options,
+				"-DOPENQ5_ARCS", f"-DOPENQ5_REVISION={revision}", *options,
 				"-c", source, "-o", obj)
 			objects.append(obj)
 		path = work/"check.elf"

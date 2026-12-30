@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Test the timing and temporary profile client through the DEV-05 through DEV-12 UARTs."""
+"""Test the timing and temporary profile client through the DEV-05 through DEV-13 UARTs."""
 import sys
 
 from controller_client import measure, run, timing
@@ -59,9 +59,10 @@ def verify(raw, names, *, revision=5):
 	from park_test import ParkBoard
 	from full_home_test import FullHomeBoard
 	from contact_test import ContactBoard
+	from two_pass_test import TwoPassBoard
 	bad_reports()
 	b = {5: Timed, 6: Development, 7: Descent, 8: Sensing, 9: ReferenceBoard, 10: ParkBoard,
-		11: FullHomeBoard, 12: ContactBoard}[revision](raw, names).boot()
+		11: FullHomeBoard, 12: ContactBoard, 13: TwoPassBoard}[revision](raw, names).boot()
 	cable = SplitCable(b)
 	link = cable.client()
 	now = 0

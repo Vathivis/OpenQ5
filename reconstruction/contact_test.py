@@ -18,14 +18,16 @@ import usb_f103 as usb
 
 class LateContact(ref.Reference):
 	"""Change the modeled GPIO input after the planner's sample but before STEP."""
-	def inject(self, directory, slot, mask, *, bounce=0):
+	late_stage = None
+
+	def inject(self, directory, slot, mask, *, bounce=0, stage=0):
 		_, syms = usb.unpack_slot((directory/(slot+".elf")).read_bytes(), slot)
 		tick = syms["q5_reference_tick"] & ~1
 		self.late, self.injected, self.sampling = mask, 0, False
-		self.reopen = bounce
+		self.reopen, self.late_stage = bounce, stage
 
 		def begin(u, pc, width, context):
-			self.sampling = self.stage == 0
+			self.sampling = self.stage == self.late_stage
 			if self.sampling and bounce and self.injected:
 				if self.reopen:
 					self.contacts &= ~self.injected
@@ -37,7 +39,7 @@ class LateContact(ref.Reference):
 
 	def switches(self):
 		super().switches()
-		if self.stage == 0:
+		if self.stage == self.late_stage:
 			self.contacts &= ~(self.late & ~self.injected)
 
 	def read(self, u, access, addr, width, value, context):

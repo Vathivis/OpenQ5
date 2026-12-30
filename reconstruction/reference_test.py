@@ -92,16 +92,17 @@ class TowerGuard(Guard):
 			check(b.heard and b.clock-b.heard < 150000 and b.clock-b.ping <= 200000,
 				b.fault, b.clock, b.heard, b.ping)
 			check(not b.contacts & 8 and (not up or not b.contacts & mask), b.stage, b.contacts, mask)
+			stage = b.pulse_stage()
 			if not b.high:
 				check(not b.groups or b.clock > b.groups[-1][1])
-				b.groups.append([b.stage, b.clock, 0, len(b.sensors.samples)])
+				b.groups.append([stage, b.clock, 0, len(b.sensors.samples)])
 			check(not b.groups[-1][2] & mask and b.groups[-1][1] == b.clock)
 			b.groups[-1][2] |= mask
 			b.high |= mask
 			for i in range(3):
 				if mask & (1 << i):
 					b.distance[i] += -1 if up else 1
-					b.counts[b.stage][i] += 1
+					b.counts[stage][i] += 1
 			b.switches()
 		else:
 			check(b.high & mask == mask)
@@ -109,6 +110,7 @@ class TowerGuard(Guard):
 
 
 class Reference(sensing.Window):
+	phases = PHASES
 	tests = {"LOWER": "REFERENCE", "TIMER": "WATCH"}
 	output = REFERENCE
 
@@ -116,10 +118,13 @@ class Reference(sensing.Window):
 		super().__init__(*args, **kwargs)
 		self.guard = TowerGuard(self)
 		self.distance = [56, 48, 30]
-		self.counts = [[0]*3 for _ in PHASES]
+		self.counts = [[0]*3 for _ in self.phases]
 		self.stage, self.high = -1, 0
 		self.groups, self.turns, self.refresh = [], [], []
 		self.heard, self.timestamp = 0, False
+
+	def pulse_stage(self):
+		return self.stage
 
 	def switches(self):
 		# Switches close on upward travel. A small hysteresis on the
@@ -195,14 +200,14 @@ def checked(b, reason="OK", *, back_us=15000, full=False):
 	check(b.reset_pending and b.cleared and not b.window and not b.high)
 	check(not b.heat and not b.erase and not b.program and len(b.edges) == 4*len(b.groups))
 	check(b.dry_end-b.dry_start == 5120)
-	check(rows[6:10] == [f"{phase} X:{x} Y:{y} Z:{z}" for phase, (x, y, z) in zip(PHASES, b.counts)], rows)
+	check(rows[6:-2] == [f"{phase} X:{x} Y:{y} Z:{z}" for phase, (x, y, z) in zip(b.phases, b.counts)], rows)
 	check(rows[-2].endswith(" GUARD "+reason), b.fault, rows)
 	state = "DONE" if reason == "OK" else "ABORT"
 	check(rows[-1] == f"{state} GROUPS {len(b.groups)} LOCKED RESET", b.fault, rows)
 	check(b.clock-b.start_time < (120000000 if full else 14000000))
 	for (stage, start, _, prior), (after, end, _, current) in zip(b.groups, b.groups[1:]):
 		check(current-prior >= 32)
-		if stage == after:
+		if stage == after and stage < len(PHASES):
 			period = 5000 if not stage else back_us if stage == 1 else 15000
 			check(period <= end-start <= period+2000, b.fault, stage, start, end)
 	return rows

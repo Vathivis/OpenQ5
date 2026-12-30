@@ -8,17 +8,31 @@
 // three unreferenced carriages can start at different heights.
 enum { Q5_SEEK_X = 8*Q5_UNITS, Q5_SEEK_Y = 16*Q5_UNITS, Q5_SEEK_Z = 4*Q5_UNITS };
 #endif
-#if OPENQ5_REVISION >= 10
+#if OPENQ5_REVISION >= 10 && OPENQ5_REVISION <= 12
+#define Q5_SINGLE_PASS
 enum { Q5_PARK = 10*Q5_UNITS };
 #endif
+#if OPENQ5_REVISION >= 13
+#include "path.h"
+enum { Q5_TRAVEL = 8*Q5_UNITS, Q5_PHASES = 5 };
+#else
+enum { Q5_PHASES = 4 };
+#endif
 
-// One short cold reference cycle. The caller owns the watchdog, link,
+// One cold reference cycle. The caller owns the watchdog, link,
 // power checks, ADC, touch and unconditional stop on return.
 typedef struct {
 	Q5Home home;
-	unsigned counts[4][3], contact, up;
+	unsigned counts[Q5_PHASES][3], contact, up;
+#if OPENQ5_REVISION >= 13
+	const Q5Delta *geometry;
+	Q5Path path;
+	Q5DDA dda;
+	unsigned travel_us;
+#endif
 } Q5Reference;
 
+// Keep d unchanged until the last planned step or a stop.
 int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m);
 const char *q5_reference_start(Q5Reference *r);
 const char *q5_reference_poll(Q5Reference *r);

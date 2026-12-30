@@ -13,7 +13,7 @@ TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "tempera
 
 
 def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False,
-		reference=False, park=False, full_home=False, contact=False):
+		reference=False, park=False, full_home=False, contact=False, two_pass=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -140,9 +140,24 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		contact_tests(raw, slots, names)
 		replay(raw, names)
 		client_tests(raw, names, revision=12)
+	if two_pass:
+		from bench_client_test import run as client
+		from two_pass_test import verify as two_pass_tests, travel
+		from firmware_f103 import images
+		from timing_client_test import verify as client_tests
+		from usb_client import validate
+		if not (board or descent or sensing or reference or park or full_home or contact):
+			client()
+		raw, slots, names = images(True, revision=13)
+		for name, data in slots.items():
+			validate(name, data, "dev-13")
+		two_pass_tests(raw, slots, names)
+		travel(raw, names)
+		travel(raw, names, missing=True)
+		client_tests(raw, names, revision=13)
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
 		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, DEV-10 {park}, "
-		f"DEV-11 {full_home}, DEV-12 {contact}, {monotonic()-start:.1f} s")
+		f"DEV-11 {full_home}, DEV-12 {contact}, DEV-13 {two_pass}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -157,5 +172,6 @@ if __name__ == "__main__":
 	parser.add_argument("--park", action="store_true", help="also emulate DEV-10 independent stops and a common 10 mm descent")
 	parser.add_argument("--full-home", action="store_true", help="emulate DEV-11 from the bottom of the Q5 travel range")
 	parser.add_argument("--contact", action="store_true", help="replay the DEV-11 last switch timing on DEV-12")
+	parser.add_argument("--two-pass", action="store_true", help="check the DEV-13 origin and the first planned line")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact)
+	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact, args.two_pass)

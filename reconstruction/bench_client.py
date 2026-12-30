@@ -12,8 +12,7 @@ from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
-	"dev-09": ("watch", "reference", "sense"), "dev-10": ("watch", "reference", "sense"),
-	"dev-11": ("watch", "reference", "sense"), "dev-12": ("watch", "reference", "sense")}
+	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 14)}}
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
@@ -29,14 +28,38 @@ def check_scan(row, windows=160):
 CLEAR = ["X     PA15  LOW   OPEN", "Y     PA12  LOW   OPEN", "Z     PC4   LOW   OPEN", "PROBE PA11  HIGH  OPEN"]
 
 
-def check_reference(rows, result, trims, release="dev-09"):
+def reference_limit(settings):
+	require(type(settings) is list and len(settings) == 16, "settings must be a list of exactly 16 rows")
+	require(all(type(row) is str and row.isascii() for row in settings), "settings rows must be ASCII strings")
+	number = r"(?:0|[1-9][0-9]{0,4})\.[0-9]{3}"
+	length = re.fullmatch("LENGTH XYZ " + number + " " + number + " (" + number + ")", settings[8])
+	require(length is not None, "malformed LENGTH settings row")
+	rod = re.fullmatch("ROD " + number + " RADIUS " + number + " PRINTABLE " + number + " LIFT (" + number + ")", settings[11])
+	require(rod is not None, "malformed ROD settings row")
+	z_max = int(length.group(1).replace(".", ""))
+	lift = int(rod.group(1).replace(".", ""))
+	require(0 < z_max <= 230000, "Z length out of range")
+	require(0 <= lift < z_max, "LIFT out of range")
+	# Truncate the Z maximum to whole steps before subtracting the fractional lift.
+	height = ((z_max * 80 // 1000) * 1000 - lift * 80) // 1000
+	require(height >= 800, "reference height too small")
+	return height + 160
+
+
+def reference_phases(release):
+	phases = ("SEEK", "BACK", "REPEAT", "ALIGN")
+	return phases+("TRAVEL",) if release == "dev-13" else phases
+
+
+def check_reference(rows, result, trims, release="dev-09", *, limit=None):
 	counts = []
-	for phase, row in zip(("SEEK", "BACK", "REPEAT", "ALIGN"), rows):
+	phases = reference_phases(release)
+	for phase, row in zip(phases, rows):
 		m = re.fullmatch(phase+r" X:(\d+) Y:(\d+) Z:(\d+)", row)
 		require(m is not None, "Missing or out-of-order homing phase")
 		counts.append(tuple(map(int, m.groups())))
-	require(len(rows) == 5 and len(counts) == 4, "Missing homing report")
-	seek, back, repeat, align = counts
+	require(len(rows) == len(phases)+1 and len(counts) == len(phases), "Missing homing report")
+	seek, back, repeat, align = counts[:4]
 	if release in ("dev-10", "dev-11", "dev-12"):
 		# DEV-11 derives the actual stop from the saved profile. The
 		# largest supported frame has 230 mm of travel and 2 mm release.
@@ -55,20 +78,32 @@ def check_reference(rows, result, trims, release="dev-09"):
 			windows = int(m[1])
 		check_scan(rows[4], windows)
 		return
-	require(release == "dev-09", "Unknown reference cycle")
-	require(min(seek) >= 1 and max(seek) <= 640 and max(seek)-min(seek) <= 80, "First contact outside limits")
+	if release == "dev-13":
+		require(type(limit) is int and 960 <= limit <= 232*80, "Missing saved travel limit")
+		require(1 <= min(seek) and max(seek) <= limit, "First contact outside saved limit")
+		require(counts[4] == (640,)*3, "Unexpected travel after alignment")
+	else:
+		require(release == "dev-09", "Unknown reference cycle")
+		require(min(seek) >= 1 and max(seek) <= 640 and max(seek)-min(seek) <= 80, "First contact outside limits")
 	require(back == (160,)*3 and min(repeat) >= 140 and max(repeat) <= 180, "Unexpected second contact")
 	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
 	groups = sum(map(max, counts))
 	require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
 	# Three no-step samples in each of CHECK, SEEK, BACK, REPEAT and ALIGN.
-	check_scan(rows[4], groups+15)
+	windows = groups+15
+	if release == "dev-13":
+		# Each approach allows up to five extra samples to settle.
+		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
+		require(m and windows <= int(m[1]) <= windows+10, "Invalid repeat settling interval")
+		windows = int(m[1])
+	check_scan(rows[-1], windows)
 
 
 class Session:
 	def __init__(self, link, *, release="dev-03", clock=time.monotonic, pause=time.sleep, report=print):
 		require(release in ACTIONS, "Unknown bench application")
 		self.release = release
+		self.seek_limit = None
 		self.link, self.clock, self.pause, self.report = link, clock, pause, report
 
 	def identify(self, expected=None):
@@ -89,7 +124,9 @@ class Session:
 			line.extend(block)
 			require(len(line) <= 156, "Reply too long")
 			if line.endswith(b"\n"):
-				row = line.decode("ascii").strip()
+				row = line.decode("ascii").removesuffix("\n").removesuffix("\r")
+				if self.release != "dev-13":
+					row = row.strip()
 				require(row and not row.startswith(("ERR", "Error:")), row or "Empty reply")
 				return row
 		raise TimeoutError("Missing or incomplete reply")
@@ -127,6 +164,9 @@ class Session:
 		require(m is not None, "Missing endstop trims")
 		trims = tuple(map(int, m.groups()))
 		require(min(trims) == 0 and max(trims) <= 40, "Invalid endstop trims")
+		if self.release == "dev-13":
+			self.seek_limit = reference_limit(settings)
+			self.report("Maximum first approach", self.seek_limit, "steps per tower")
 		self.report(settings[-1])
 		return trims
 
@@ -141,7 +181,7 @@ class Session:
 		if test in ("timer", "watch"):
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
-		if self.release in ("dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
+		if "sense" in ACTIONS[self.release]:
 			require(row == "SAMPLING LOCKED", "Missing locked sampling check")
 			row = self.read_line(end)
 			if row.startswith("WINDOWS "):
@@ -158,7 +198,7 @@ class Session:
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
-		reference_time = 122 if self.release in ("dev-11", "dev-12") else 16
+		reference_time = 122 if self.release in ("dev-11", "dev-12", "dev-13") else 16
 		end = self.clock()+(reference_time if test == "reference" else 3)
 		row = self.read_line(end, True)
 		if test == "reference":
@@ -166,7 +206,7 @@ class Session:
 			# Stop the heartbeat now. Read the other phases and the guard.
 			self.phases = [row]
 			self.report(row)
-			for _ in range(4):
+			for _ in reference_phases(self.release):
 				row = self.read_line(end)
 				self.report(row)
 				self.phases.append(row)
@@ -247,8 +287,8 @@ class Session:
 		if action == "reference":
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
-			require(row.startswith("DONE "), "Homing stopped. Check all four phases and the guard before another request")
-			check_reference(self.phases, row, trims, self.release)
+			require(row.startswith("DONE "), "Homing stopped. Check the phase counts and the guard before another request")
+			check_reference(self.phases, row, trims, self.release, limit=self.seek_limit)
 			require(inputs == CLEAR, "Check the final switch states")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in ("nozzle", "bed"):
