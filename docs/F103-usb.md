@@ -50,6 +50,8 @@ The [DEV-05 test](F103-timing.md#q5-hardware-result) moved from DEV-04 B to DEV-
 
 The [DEV-06 test](F103-timing.md#dev-06-board-result) moved from DEV-05 A to DEV-06 B. The monitor checked the RAM copy and staged image against `4DA92550`. The selector and separate USB sessions showed B, sequence 8. The straight paths passed. Two timed circles stopped on the sensor deadline. All of these tests used locked outputs.
 
+The [DEV-07 update](F103-direction.md#dev-07-hardware-result) used the shorter data delay for the RAM check and for slot A. The 53,968-byte image passed both CRC checks. All 422 data requests completed on the first attempt. The PC confirmed A, sequence 9, after a trial and another start through the selector. The transfer and checks took 273.52 s after preflight. DEV-06 remains in B. The PC did not send a motor command during the update.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.

@@ -47,3 +47,15 @@ The [package test](../reconstruction/controller_package.py) reproduced both 53,9
 | B | `C6974286` | `72a1824df3346ebd503ca8ffb613743622374bb9bdda6ee749898b32c112e75c` |
 
 The local file `build/openq5-f103/dev07/OpenQ5-F103-DEV-07.zip` contains 80,061 bytes. Its SHA-256 is `ef372a50f7f6bbe3a51bfbb5b262129ce65e58c83533aa9ab43e455f4db643a6`. The [USB1 client](F103-usb.md) and [bench client](../reconstruction/bench_client.py) use `--release dev-07`. The update client sends no direction command. The PC tests covered both bench versions and 32 failure cases.
+
+## DEV-07 hardware result
+
+The [USB1 update](F103-usb.md#native-application-update) selected A, sequence 9. The Q5 identified DEV-07, confirmed the locks and reported a working ADC and panel. [Eleven timing tests](F103-timing.md#dev-07-board-result) completed with no sensor stop.
+
+The four inputs were open. The settings and SD checks passed. A prior watchdog flag was present. A separate `BENCH WATCH` request ended with `DONE TIMER 0 LOCKED RESET`. The PC received the selected boot and application messages, the lock report and `IWDG FLAG SET` after the restart. The nozzle and bed readings were 21.8 °C and 20.7 °C at the final check. Both targets and power reports were zero. There were no serial errors or dropped bytes. This check did not enable a driver or heater.
+
+### Supervised direction request
+
+With the owner's clearance check and local hold and release, the controller reported 21.8 °C at the nozzle and 21.2 °C at the bed. It then sent `START` and **`ABORT STEPS 0 LOCKED RESET`**. The owner observed no motion or sound. The watchdog restarted the same confirmed application. A subsequent check found all four inputs open, zero heater targets and power, no serial errors, and 21.4 °C and 20.7 °C. There was no retry. Tower direction remains unknown.
+
+DEV-07 does not report which check failed before the first pulse. A separate set of twelve `ADC?` checks found calibrated single conversions from 3,903 to 3,976 on both channels. In every 64-pair block at least one channel reached 3,976. The table maps that count to 11.3 °C. This is below the 12 °C cutoff in `q5_cold_pair`. The filtered nozzle values were 3,934 to 3,937 and the bed values were 3,939 to 3,944. This establishes that the single-pair check can reject the cold inputs. It does not identify which guard fired on the earlier attempt. The readings were taken after the reset with the motor outputs off.

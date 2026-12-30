@@ -135,3 +135,16 @@ The two straight paths had the same counts as DEV-05. Peak measured time inside 
 **The circle exposed a sensor deadline problem.** In five runs with a 250 ms pause between status requests, two stopped with `SENSOR` and queue fault 4 after 1,101 and 1,099 events. All three runs without intermediate queries and four runs with a 90 ms pause completed. The final readings were 21.5 °C and 20.4 °C. Both power reports and targets were zero. There were no serial errors or dropped bytes. These runs only counted events in RAM.
 
 The stop occurred while the foreground was taking a new sample. In this fixed path there is no extrusion. The TIM2 check sets queue fault 4 when the last sample is older than 125 ms. The foreground can also fail the sample time check when the new ADC values arrive. These results identify a missed deadline. DEV-06 did not measure the duration of each individual task. A good result at one polling rate does not prove that the timing is reliable.
+
+## DEV-07 board result
+
+The Q5 used slot A, sequence 9, CRC `BDD48B7C`. The [USB update](F103-usb.md#native-application-update) left DEV-06 in B. All tests below ran in memory. TIM2 counted events. It did not drive a connector. Every live status report passed the counter checks. No serial error or dropped byte was reported.
+
+| Test | PC delay between queries | Complete | Events per run | X / Y / Z / E | Longest sample interval | Longest ADC scan |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| PATH | 250 ms | 1/1 | 782 | 775 / 660 / 389 / 0 | 108,180 µs | 11,325 µs |
+| FAST | 250 ms | 1/1 | 3,200 | 3,200 / 3,200 / 3,200 / 0 | 110,657 µs | 14,596 µs |
+| ARC | 250 ms | 5/5 | 1,110 | 768 / 706 / 740 / 0 | 108,510 µs | 11,224 µs |
+| ARC | 90 ms | 4/4 | 1,110 | 768 / 706 / 740 / 0 | 108,147 µs | 11,234 µs |
+
+The 250 ms case previously stopped in two of five DEV-06 runs. Each DEV-07 circle had 14 sample pairs. The controller took one of those pairs during serial processing in each run. The timer measured 1,190,544 to 1,190,545 µs per circle. Maximum lateness was 14 µs and the longest handler took 83 µs. The smallest measured margin to the unchanged 125 ms sample limit was 14,343 µs during FAST. These measurements cover the two stated polling delays and three fixed paths. Other loads, step outputs and long moves still need separate tests.

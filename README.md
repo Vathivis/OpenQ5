@@ -4,7 +4,9 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-06 on the Q5](docs/F103-timing.md#dev-06-board-result).** A USB update installed DEV-06 in B and kept DEV-05 in A. The live step counts agreed and the longest measured timer handler fell from 97 to 83 µs. Both straight paths passed. Two of five circles with 250 ms between status requests stopped at the sensor deadline. The [SD preview](docs/F103-controller.md) now supports XY arcs and changes to speed and flow. DEV-06 cannot operate the motors or heaters.
+**[DEV-07 on the Q5](docs/F103-direction.md#dev-07-hardware-result).** A USB update installed DEV-07 in A and kept DEV-06 in B. [All nine timed circles](docs/F103-timing.md#dev-07-board-result) finished with the outputs off. The controller now reads the sensors during USB transfers. The 125 ms limit is unchanged. The supervised direction check stopped before the first pulse. Tower direction remains unknown. It cannot heat, home or print.
+
+**[Earlier DEV-06 test](docs/F103-timing.md#dev-06-board-result).** A USB update installed DEV-06 in B and kept DEV-05 in A. The live step counts agreed and the longest measured timer handler fell from 97 to 83 µs. Both straight paths passed. Two of five circles with 250 ms between status requests stopped at the sensor deadline. The [SD preview](docs/F103-controller.md) now supports XY arcs and changes to speed and flow. DEV-06 cannot operate the motors or heaters.
 
 **[Earlier DEV-05 test](docs/F103-timing.md#q5-hardware-result).** A USB update installed DEV-05 in A and kept DEV-04 in B. The F103 timed all 782 and 3,200 events in two paths. Maximum measured lateness was 14 µs. Use final totals for this build. The live USB counters can change between lines. The Q5 also simulated all 169 contacts with the 89 mm second ring. The original card profile stayed in effect. Try a [temporary grid](docs/F103-timing.md#try-a-grid) or set [Q5.CFG](docs/F103-controller.md#set-the-grid) on the card. Both heaters and all motors stay locked. There is no physical leveling or print command.
 
@@ -38,7 +40,7 @@ The [combined C build](docs/RECONSTRUCTION.md#combined-openq5-services) reads a 
 
 The [component tests](docs/F103-replacements.md#build-the-operations-separately) also link each operation separately. They test four groups and a combined ARM program without application startup or supplied service replies.
 
-The [F103 readiness assessment](docs/F103-readiness.md) explains why 20 functions remain partial. It compares two 2.5 builds, identifies the missing services and sets out the tests for a standalone program.
+The [board checklist](docs/F103-readiness.md#native-controller-readiness) separates checks on the real Q5 from simulated behavior. The [F103 readiness assessment](docs/F103-readiness.md#why-the-count-stopped-at-942) explains why 20 functions remain partial. It compares two 2.5 builds, identifies the missing services and sets out the tests for a standalone program.
 
 The [paired caller test](docs/F103-replacements.md#compare-the-11-q5-callers-with-the-c-services) uses the same OpenQ5 services with the original Q5 callers and their C rewrites. It checks all 27 direct calls from 11 functions. The two calls in `drain_commands` require a separate test frame.
 

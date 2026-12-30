@@ -4,6 +4,24 @@
 
 The [F103 diagnostic](F103-diagnostic.md) has its own board memory layout, vectors and status display. The [first USB hardware test](F103-usb.md#first-hardware-test) verified a diagnostic update on the Q5. The [native application](F103-native.md) also uses that monitor and integrates the reconstructed FAT reader. Neither test establishes that the complete printer application can run safely or changes the stock verification count.
 
+## Native controller readiness
+
+The [native source](../firmware/f103) links at the addresses used by the Q5. It has its own startup, interrupt handlers, display resources and working memory. It uses the installed [USB1 monitor](F103-usb.md) and selected code from the reconstruction. It does not contain a complete copy of the comparison program.
+
+| Function | What has run on the Q5 | What still needs proof |
+| --- | --- | --- |
+| Startup and USB | The controller boots from either application slot. The PC transfers a checked image, starts a trial, confirms the result and runs the selected slot. | Failed trials and interrupted updates were tested in the emulator. Recovery after an actual power loss remains open. |
+| Display and switches | The owner checked the screen orientation, two touch targets and the three [upper switches](F103-native.md#dev-02-hardware-result). | Check the rest of the pages on the device, the probe contact and release, and input handling during long operations. |
+| Machine settings | The controller read the saved checksum, geometry, driver settings, probe offset and heater gains. | The settings are evidence from one printer. Physical geometry, loaded travel and the probe offset need independent checks. |
+| SD and configuration | The controller mounted a FAT32 card and counted its files. The [temporary profile](F103-timing.md#q5-hardware-result) simulated 169 contacts with the 89 mm second ring. The card profile stayed unchanged. | Test an actual `Q5.CFG` and the read-only preview on the printer. Check the physical survey separately. |
+| Command processing | The [demo](F103-controller.md#q5-hardware-result) parsed a job and modeled home, heat, feed, pause, resume and completion in RAM. | Complete the missing command forms and connect the interpreter to verified control drivers. Keep unsupported commands blocked. |
+| Motion | TIM2 timed [straight and circular paths](F103-timing.md#dev-07-board-result) with outputs locked. An earlier check reported 40 pulses per tower. The [next request](F103-direction.md#supervised-direction-request) stopped before the first pulse. | Check the sample interval under sustained load. Confirm tower direction, reference each tower, check repeatability and measure position. A pulse count does not prove a move. |
+| Temperature | The calibrated ADC returned plausible cold readings. The [short nozzle pulse](F103-bench.md#cold-heater-response) gave a small change. The bed pulse was inconclusive. | Establish the bed response, check the hot readings independently and verify regulation, cooling and fault shutdown. Only the model has held a target. |
+| Leveling | The Q5 calculated virtual contacts. The [offline survey](F103-native-executor.md) retained its previous map after a failed scan. | Verify contact and removal, correct one measured surface and verify the resulting height independently. |
+| Complete operation | The interpreter and stand-alone board code can run without a stock application file. | Verify stop behavior across the linked drivers, sustained scheduling, the user controls and recovery. No complete printer release is available. |
+
+A test in one row cannot close a different row. In particular, a successful USB update says nothing about the mechanics. Version 2.6 remains reserved for the community release.
+
 ## Why the count stopped at 942
 
 The [function list](F103.csv) counts an entry as a complete rewrite when the C version passes the direct comparisons and has no known gap under those rules. The 942 include 51 default interrupt handlers. A handler that returns immediately counts once, as does the whole M command dispatcher. The fraction cannot predict when the printer will run.
@@ -105,8 +123,8 @@ Keep the stock count and record these milestones separately. A replacement passe
 
 1. **Start without firmware assistance.** This passed on the [cold link](F103-independent.md). The [print panel](F103-independent.md#run-all-16-replacements-together) also ran nine simulated jobs with local labels, pause, resume, stop and completion controls. Most other pages still need independent resources. A separate [comparison of the 11 callers](F103-replacements.md#compare-the-11-q5-callers-with-the-c-services) uses a local Q5 application to check the original requests and continuations.
 2. **Make startup and stopping safe in the emulator.** Keep motion and heat inhibited in the initial independent build. Reject an invalid machine profile, automatic hardware tests and unusable active sensors. Test M112, M81 and fatal errors during idle, waits, tuning, file I/O and recovery. Check actual output transitions, queued motion and a subsequent restart. Ensure drawing the screen cannot alter control temperatures or motion state.
-3. **Run one job end to end.** SD owns card and serial behavior. Display owns Home, browser, prompts and generated resources. Thermal owns sensor and output traces. Run selection, pause, resume, stop, completion and cold restart with both serial and touch inputs. Include a full card, failed writes, removal, replacement and cancellation. Do not restore heat on an uncertain file identity.
-4. **Prove the board assumptions.** Check the memory map, stack margin, interrupt routing and priorities, clock and ADC timing, pin map, panel and nonvolatile storage. A separate hardware plan and explicit permission are required for any physical test. The first hardware objective would be a cold test with outputs isolated. Version 2.6 remains reserved.
+3. **Run one simulated job end to end.** Check selection, pause, resume, stop, completion and cold restart with both serial and touch inputs in the same application. Include a full card, failed writes, removal, replacement and cancellation. Do not restore heat on an uncertain file identity.
+4. **Prove the board assumptions.** Check the memory map, stack margin, interrupt routing and priorities, clock and ADC timing, pin map, panel and nonvolatile storage. A separate hardware plan and explicit permission are required for any physical test. The [native checks](#native-controller-readiness) cover a cold start, locked path timing and three short supervised checks. Version 2.6 remains reserved.
 
 ### Why these checks matter
 
