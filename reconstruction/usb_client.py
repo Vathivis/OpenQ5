@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""PC side of the OpenQ5 USB diagnostic update. No device action on import."""
+"""PC side of the OpenQ5 USB1 update. No device action on import."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 from hashlib import sha256
@@ -25,6 +25,26 @@ APPROVED = {
 }
 
 
+# Size and CRC identify the installed slot reported by the resident
+# monitor. Only an independently checked SHA-256 pair can be sent.
+@dataclass(frozen=True)
+class Release:
+	identity: str
+	path: Path
+	hashes: dict[str, str]
+	length: int
+	crcs: dict[str, int]
+
+
+RELEASES = {
+	"usb1": Release(FIRMWARE, BUNDLE, APPROVED, 15432, {"A": 0xdf8068bb, "B": 0x2ae01c44}),
+	"dev-01": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-01", Path("build/openq5-f103/OpenQ5-F103-DEV-01.zip"), {
+		"A": "e88afa71874df51b154c7fef116f97a61fc62d93a22b4c8517d29894a54e236a",
+		"B": "eed4ff5cd125b6f52ac2b3cc84c48ef12b35f425df294bc5e0e26520646a2a9b",
+	}, 19228, {"A": 0x88fed147, "B": 0x6b50b3f5}),
+}
+
+
 class UpdateError(Exception):
 	pass
 
@@ -34,7 +54,9 @@ def require(condition, reason):
 		raise UpdateError(reason)
 
 
-def validate(slot, data):
+def validate(slot, data, release="usb1"):
+	require(release in RELEASES and slot in BASE, "Unknown release or slot")
+	build = RELEASES[release]
 	require(516 <= len(data) <= MAX_SIZE and len(data)%4 == 0, "Invalid application length")
 	v = unpack_from("<78I", data)
 	start = BASE[slot]
@@ -45,16 +67,18 @@ def validate(slot, data):
 			require(v[i] == 0, "Nonzero reserved vector")
 		else:
 			require(v[i] & 1 and start+512 <= v[i] < start+len(data), "Vector outside executable")
-	require(sha256(data).hexdigest() == APPROVED[slot], "Application has not passed this release review")
+	require(sha256(data).hexdigest() == build.hashes[slot], "Application has not passed this release review")
+	require((len(data), crc32(data)) == (build.length, build.crcs[slot]), "Release metadata mismatch")
 
 
-def load_bundle(path=BUNDLE):
-	with ZipFile(path) as archive:
+def load_bundle(path=None, *, release="usb1"):
+	require(release in RELEASES, "Unknown release")
+	with ZipFile(RELEASES[release].path if path is None else path) as archive:
 		require(sorted(archive.namelist()) == ["A.slot", "B.slot"], "Expected exactly two Q5 slots")
 		require(all(516 <= entry.file_size <= MAX_SIZE for entry in archive.infolist()), "Invalid slot size")
 		slots = {slot: archive.read(slot+".slot") for slot in BASE}
 	for slot, data in slots.items():
-		validate(slot, data)
+		validate(slot, data, release)
 	return slots
 
 
@@ -87,9 +111,19 @@ def info(link):
 	return decode(link.request("Q5?"))
 
 
-def healthy(link):
-	require(link.request("M115") == FIRMWARE, "Unexpected application identity")
+def identify(image):
+	matches = [name for name, entry in RELEASES.items()
+		if (entry.length, entry.crcs[image.slot]) == (image.length, image.crc)]
+	require(len(matches) == 1, "Unknown or ambiguous installed application")
+	return matches[0]
+
+
+def healthy(link, image=None, *, trial=False):
+	release = identify(image) if image is not None else "usb1"
+	require(link.request("M115") == RELEASES[release].identity, "Unexpected application identity")
 	require(link.request("STATUS") == LOCKS, "Diagnostic lock report missing")
+	if trial and release != "usb1":
+		require(link.request("CHECK?") == "READY LOCKED ADC:OK PANEL:OK", "Trial did not pass board checks")
 
 
 def status(link):
@@ -118,7 +152,7 @@ def monitor(link, current):
 def run_default(link, expected):
 	link.request("Q5RUN", transition=True)
 	require(info(link) == ("APP", expected, "OK"), "Default application did not start")
-	healthy(link)
+	healthy(link, expected)
 
 
 def recover(link, previous=None):
@@ -135,7 +169,7 @@ def recover(link, previous=None):
 	if mode == "BOOT":
 		run_default(link, item)
 	else:
-		healthy(link)
+		healthy(link, item)
 	return item
 
 
@@ -172,21 +206,22 @@ def confirm_trial(link, target):
 			if observed == ("APP", target, "OK"):
 				return
 			require(not attempt and observed == ("APP", target, "TRIAL"), "Confirmation not observed")
-			healthy(link)
+			healthy(link, target, trial=True)
 			require(info(link) == observed, "Trial changed before confirmation retry")
 			continue
 		require(info(link) == ("APP", target, "OK"), "Confirmation not observed")
 		return
 
 
-def update(link, slots, *, install=False, progress=None):
+def update(link, slots, *, install=False, progress=None, release="usb1"):
 	# A RAM pass exercises the whole transport before any erase or program command.
 	for slot in BASE:
-		validate(slot, slots[slot])
+		validate(slot, slots[slot], release)
 	mode, current, state = info(link)
 	require(state == "OK" and current.sequence < 0xffffffff, "Unconfirmed application or exhausted counter")
+	identify(current)
 	if mode == "APP":
-		healthy(link)
+		healthy(link, current)
 		monitor(link, current)
 	other = "B" if current.slot == "A" else "A"
 	data = slots[other]
@@ -200,7 +235,7 @@ def update(link, slots, *, install=False, progress=None):
 	try:
 		link.request(packet("T"+target.fields()), transition=True)
 		require(info(link) == ("APP", target, "TRIAL"), "Wrong trial image")
-		healthy(link)
+		healthy(link, target, trial=True)
 	except (TimeoutError, UpdateError) as error:
 		recover(link, current)
 		raise UpdateError("Trial failed. Previous application restarted and verified") from error
@@ -230,7 +265,7 @@ class SerialLink:
 		require(self.port.write(b"\n") == 1, "Missing USB line ending")
 
 	def request(self, line, *, transition=False):
-		query = line in ("Q5?", "M115", "STATUS")
+		query = line in ("Q5?", "M115", "STATUS", "CHECK?")
 		for attempt in range(8):
 			self.send(line)
 			rejected_line = False
@@ -259,8 +294,9 @@ class SerialLink:
 				if transition:
 					if row.startswith("OQ5/1 "):
 						return row
-					require(row in (FIRMWARE, LOCKS), "Unexpected handoff text")
-				elif line in ("M115", "STATUS"):
+					require(row == LOCKS or any(row == build.identity for build in RELEASES.values()),
+						"Unexpected handoff text")
+				elif line in ("M115", "STATUS", "CHECK?"):
 					if row == "ok":
 						require(len(lines) == 1, "Invalid application response")
 						return lines[0]
@@ -289,8 +325,9 @@ def main():
 	parser = ArgumentParser(description=__doc__)
 	parser.add_argument("action", choices=("status", "check", "install", "recover"))
 	parser.add_argument("--port", required=True, help="Q5 CH340 port, for example COM7")
+	parser.add_argument("--release", choices=RELEASES, default="usb1", help="Reviewed slot pair for check or install")
 	args = parser.parse_args()
-	slots = load_bundle() if args.action in ("install", "check") else None
+	slots = load_bundle(release=args.release) if args.action in ("install", "check") else None
 	found = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(found) == 1, "Specified Q5 CH340 port not present")
@@ -311,7 +348,7 @@ def main():
 		def progress(n, total):
 			if n == total or n%4096 == 0:
 				print("Transferred", n, "of", total, flush=True)
-		result = update(link, slots, install=args.action == "install", progress=progress)
+		result = update(link, slots, install=args.action == "install", progress=progress, release=args.release)
 		print("Confirmed default" if args.action == "install" else "RAM check passed. Default unchanged.", result)
 
 
