@@ -29,3 +29,11 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 The test accepted one settings record and rejected 31 invalid records. It checked 43 initializations and 3,615 paired samples, including counter wrap, output limits, sensor failures, missed samples, stalled heating, drift, overheating and an external stop. The test also checks the three-sample derivative, integral and on/off hysteresis against known duty values.
 
 A synthetic two-channel model integrated the requested power, heat loss and sensor delay for 240 seconds followed by 20 seconds of cooling. The nozzle reached the ready condition after 95.2 simulated seconds and the bed after 70.0. Their respective peak readings were 201.16 °C and 61.04 °C for 200 °C and 60 °C targets. These figures describe the test model only. The real Q5 has run this calculation with synthetic feedback only. An electrical shutdown, measured timing, independent watchdog supervision and validation against real sensors remain separate requirements.
+
+## Saved settings in the ARM model
+
+The [saved settings test](../reconstruction/native_saved_heat_test.py) creates a synthetic version 16 record with the gains that DEV-04 reported from this Q5. It passes those values through the C decoder. Each run uses the nozzle and the bed together for six simulated minutes. The test checks the power and readiness conditions at 100 ms intervals.
+
+At a 200 °C nozzle target, the saved profile reached the extrusion condition after 88.3 simulated seconds. The nozzle model then stayed between 199.0 and 200.1 °C. With the earlier sample gains, the same model reached 201.2 °C and temporarily lost the required 1 °C band. The [queue test](../reconstruction/native_pulse_queue_test.py) checks that the controller discards a pending extrusion in that case.
+
+The eight pairs of targets used 28,800 sensor samples per channel. From 180 to 240 °C the modeled nozzle held the condition after initial warmup. At a 170 °C target, readings of 169.9 °C blocked extrusion for seven samples. No limit was reduced. The model cannot establish the real heater response or a safe operating temperature.

@@ -19,14 +19,14 @@ SWITCHES = (326, 318, 300)
 
 
 class Runtime:
-	def __init__(self, arm, *, now=0, limit=400, profile=Q5, seed=True):
+	def __init__(self, arm, *, now=0, limit=400, profile=Q5, seed=True, gains=TOOL+BED):
 		self.arm, self.clock = arm, 1000*now
 		self.next_sample = self.clock
 		self.axes, self.steps = [0]*4, [0]*4
 		self.mass, self.probe = [21., 20.], [21., 20.]
 		self.n = self.samples = 0
 		arm.set(MACHINE, machine(profile))
-		arm.set(GAINS, pack("<10i", *TOOL, *BED))
+		arm.set(GAINS, pack("<10i", *gains))
 		arm.set(RUN, b"\xe7"*2048)
 		self.started = self.call("init", MACHINE, GAINS, 0, limit, now)
 		if self.started and seed:

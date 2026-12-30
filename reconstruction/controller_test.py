@@ -11,6 +11,7 @@ from diagnostic_test import GPIOB, VTOR
 from firmware_f103 import CONTROL, images
 from firmware_settings_test import ReadOnlyBus
 from firmware_test import LOCKS, ROOM, Native, profile, touch
+from native_saved_heat_test import profile as saved_heaters
 from usb_f103 import PREFIX, SLOTS
 
 IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-04"
@@ -33,11 +34,7 @@ class Controller(Native):
 		pack_into("<3f", e, 800, 0, 0, 18.5)
 		e[913:925] = e[933:945] = bytes(12)
 		e[1024:1028] = bytes(4)
-		e[216], e[106], e[230], e[120] = 1, 0, 255, 255
-		pack_into("<3f", e, 218, 14.529, .557, 94.802)
-		pack_into("<3f", e, 108, 196, 33.02, 290)
-		e[104] = 0
-		e[104] = sum(e[:1100]) & 255
+		saved_heaters(e)
 
 	def write(self, u, access, addr, width, value, context):
 		if addr == GPIOB+16 and value & 0xc000c0:
@@ -124,7 +121,7 @@ def demo(raw, names):
 	for action in ("PAUSE", "RESUME"):
 		b.expect("SIM "+action, "Error:Simulation state")
 	b.expect("HEATCFG?", "EEPROM CHECKING", "SAVED ONLY / OUTPUTS LOCKED",
-		"TOOL MODE 1 MAX 255 PID X1000 14529 557 94802",
+		"TOOL MODE 1 MAX 255 PID X1000 24000 880 80000",
 		"BED MODE 0 MAX 255 PID X1000 196000 33020 290000", "ok")
 	b.capture("home")
 	touch(b, 223, 222)
