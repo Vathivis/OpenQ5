@@ -1,6 +1,6 @@
 # OpenQ5 F103 USB updates
 
-**Experimental. No hardware update has been tested.** This target is for the Q5 Robin Nano V1.2 with a 512 KiB STM32F103. DIAG-02 Tools has no firmware receiver. A first installation via the working SD route is necessary. Do not copy a raw ELF, raw binary or USB bundle to the card.
+**Experimental. USB programming still needs a hardware test.** This target is for the Q5 Robin Nano V1.2 with a 512 KiB STM32F103. DIAG-02 Tools has no firmware receiver. A first installation via the working SD route is necessary. Do not copy a raw ELF, raw binary or USB bundle to the card.
 
 The [Q5 USB wiring](F103-recovery.md#why-the-usb-socket-is-not-the-fallback) connects the CH340 to USART3. The factory system loader for this F103 uses USART1. The updater runs inside OpenQ5 and leaves the original SD loader in place. It uses no vendor image, SD writes or option byte changes.
 
@@ -19,3 +19,68 @@ The [build](../reconstruction/usb_f103.py) generates three ARM executables under
 The firmware starts with all existing output checks. It uses the two slots to keep the last confirmed application during an upload. Each new application must pass a checksum and vector check and start as a trial. A power cycle before confirmation selects the previous valid build. The host must verify the trial before it requests confirmation.
 
 Use only a trusted PC and a physically controlled USB connection. The CRC detects transmission errors. It cannot authenticate the sender. The firmware does not offer a general memory reader, arbitrary address writer, mass erase command or bootloader replacement. A CPU fault or power loss during an actual flash operation needs a separate hardware review. Keep an independent SD recovery copy.
+
+## One-time SD installation
+
+The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.
+
+1. Build the candidate offline. Check its size and SHA-256 against the table below. The build writes local files only. It never opens a serial port.
+2. Only for an authorized installation, use the SD candidate at the root of the Q5 card as `Robin_nano.bin`. This name starts an automatic update on the next boot. Never overwrite a pending update. Check the copy before use.
+3. After the SD update completes, look for the familiar DIAG-02 Tools menu. The screen and `M115` identity are unchanged. Use USB `status` to identify the new component. Expect `OpenQ5 USB APP A sequence 1 15432 bytes CRC DF8068BB OK` on a first installation. An early query can show `BOOT` during startup.
+4. Run `check` first. It sends the complete other application through the receiver, checks the CRC in RAM and restarts the confirmed application. Verify the default slot and sequence are unchanged before a first write test.
+
+The SD candidate includes the updater and slot A. It does not initialize slot B. If the board previously ran this updater, an existing confirmed B with a higher sequence could still win selection. Check the selected application before proceeding. Reinstalling the bootstrap is not a factory reset.
+
+## PC commands
+
+Run these commands individually at the repository root. Select the Q5 CH340 port explicitly. The client uses 115200 baud, 8N1 with DTR and RTS off. Opening the port can still restart this controller. Stop other serial clients first.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/usb_client.py status --port COM7
+uv run --offline --python 3.15t reconstruction/usb_client.py check --port COM7
+```
+
+The [PC client](../reconstruction/usb_client.py) reads `Q5?` to distinguish the monitor, a confirmed application and a trial. On the old firmware the client reports `USB updater unavailable`. The Q5 returned the original Tools identity and lock report during the first USB check. On USB1 the same `WRITES:OFF` text refers to printer settings and SD writes. The update protocol can program internal flash.
+
+**The `install` command writes to internal flash.** It uses the two reviewed application images in the local ZIP. Do not disconnect power or USB during an update.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/usb_client.py install --port COM7
+```
+
+The PC checks both SHA-256 values, selects the other slot and runs the RAM pass again. It sends 256-byte blocks, then checks the result of the flash readback. The updater writes the header last and starts a trial. The PC must see the expected slot, sequence, length, CRC, diagnostic identity and heater and motion locks before it requests confirmation. It then restarts the selector and verifies the default. Installing the same diagnostic in the other slot tests the update path without changing the displayed version.
+
+If a trial fails a health check, the client tries to start the previous confirmed application. If a reply to confirmation is lost, the client reads the state before it reports success. After any error, run `status` before another action. For a responsive trial or monitor, the command below starts the confirmed default without an erase or a new confirmation.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/usb_client.py recover --port COM7
+```
+
+Recovery does not undo a confirmed update. A reset before confirmation normally selects the old default. If both slots are invalid, the monitor reports `NO VALID SLOT` and refuses USB writes. If the monitor cannot run, use the separate [SD recovery route](F103-recovery.md). A change to the resident updater itself requires SD.
+
+## Reproduce the packages
+
+Use the [diagnostic build environment](F103-diagnostic.md#build-and-test-offline) and the [pinned Klipper utility](F103-recovery.md#repeat-the-offline-check). The client uses pyserial 3.5. Run from the repository root with the dependencies cached locally.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/usb_package.py
+```
+
+The [packager](../reconstruction/usb_package.py) builds twice, compares the program bytes, executables and maps, runs the ARM tests and writes the local outputs under `build/usb-f103/`. The bootstrap check compares the packaged application sections and slot A with the linked program. `review.json` records hashes and the hardware test status.
+
+| Local file | SHA-256 |
+| --- | --- |
+| `OpenQ5-F103-USB1-UNVERIFIED-SD.candidate` (61,000 bytes) | `35fa6b5fc14834b30531232d00257598d428467c2659576e2fd68535107d6a5b` |
+| `OpenQ5-F103-USB1-UNVERIFIED.zip` (USB only) | `eeb439efeac0feb1f6fa765de31f6803b762414b479db59feaf2990ecb3a4c97` |
+
+For a later application, compile both links with `reconstruction/usb_f103.py` in the same build environment. Review the changes, the two image hashes and the expected identity. Update the reviewed pair in `usb_client.py` together. The following build checks that the resident code still matches USB1. It generates the USB ZIP and `review-usb.json` without using the SD utility or replacing the SD candidate.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/usb_package.py --usb-only
+```
+
+## Verification limits
+
+The [offline tests](../reconstruction/usb_test.py) run the PC client against linked ARM code in a [peripheral model](../reconstruction/usb_model.py). They check A to B to A, both display controllers, exact flash contents, damaged headers, bad vectors, invalid ZIPs, lost replies, interruption before confirmation, simulated flash failures and a failed trial. They check all 13 actuator output latches and reject SD access during the transfer.
+
+The model does not execute the factory SD loader. It cannot verify USB bridge timing, real flash programming, brownouts, electrical output levels or actual rollback. The 30 December clean build from `f41c255e` reproduced all nine files. A separate clean build without the SD utility produced the same USB ZIP. The copy on the Q5 card matched the SD candidate by length and SHA-256. These results verify the files only. They do not change the stock reconstruction tracker.
