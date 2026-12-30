@@ -42,6 +42,8 @@ The [DEV-01 hardware record](F103-native.md#first-hardware-result) covers the re
 
 The [DEV-02 test](F103-native.md#dev-02-hardware-result) moved from DEV-01 A to DEV-02 B. Both the RAM check and the flash readback returned CRC `1193B824`. Confirmation, selector restart and an independent connection all reported sequence 4. The monitor stayed in place.
 
+The [DEV-03 test](F103-native.md#dev-03-hardware-result) moved from DEV-02 B to DEV-03 A. The Q5 verified CRC `E1AB8AC2` and reported sequence 5 after confirmation, selector restart and an independent watchdog reset. The original USB1 monitor stayed in place. DEV-02 remains available in B.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.

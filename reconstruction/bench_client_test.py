@@ -16,11 +16,27 @@ class Transport:
 	def advance(self, span):
 		self.now += span
 
-	def reset_input_buffer(self):
-		require(not self.input, "Unexpected bytes at reset")
+	def start(self):
 		self.resets += 1
+		image = self.request("Q5?")
+		rows = [image.replace(" APP ", " BOOT "), usb.RELEASES["dev-03"].identity, usb.LOCKS, image]
+		if self.fail == "no-app":
+			rows.pop()
+		elif self.fail == "wrong-id":
+			rows[1] = usb.RELEASES["dev-02"].identity
+		elif self.fail == "unlock":
+			rows[2] = "UNLOCKED"
+		elif self.fail == "bad-app":
+			rows[3] = image.replace(" OK", " TRIAL")
+		elif self.fail == "silent":
+			return
+		for i, row in enumerate(rows):
+			if i in (0, 1):
+				self.input.extend([b""]*(17 if i == 0 else 11))
+			self.input.extend([row[:1].encode(), b"", (row[1:]+"\r\n").encode()])
 
 	def request(self, cmd):
+		require(not self.input, "PC sent a query during startup")
 		release = usb.RELEASES["dev-03"]
 		if cmd == "Q5?":
 			state = "TRIAL" if self.fail == "trial" else "OK"
@@ -36,8 +52,13 @@ class Transport:
 
 	def read_until(self, sep, limit):
 		require(sep == b"\n" and limit == 156, "Read framing")
-		self.advance(self.timeout if not self.input else .01)
-		return self.input.popleft() if self.input else b""
+		if self.input and self.input[0] is None:
+			require(self.timeout == .25, "Heartbeat timeout still active during reset")
+			self.input.popleft()
+			self.start()
+		block = self.input.popleft() if self.input else b""
+		self.advance(.01 if block else self.timeout)
+		return block
 
 	def send(self, line):
 		require(not self.input, "Command during reply")
@@ -75,6 +96,9 @@ class Transport:
 		for row in rows:
 			self.input.extend([row[:1].encode(), b"", (row[1:]+"\r\n").encode()])
 
+		if rows[-1].endswith(" LOCKED RESET") and self.fail != "short":
+			self.input.append(None)
+
 	def run(self, action):
 		session = Session(self, clock=lambda: self.now, pause=self.advance, report=lambda *args: None)
 		session.run(action)
@@ -87,7 +111,10 @@ def run():
 		require(bool(wire.actions) == (action in TOOLS), action)
 		require(bool(wire.pulses) == (action in ("lower", "nozzle", "bed")), action)
 		require(len(wire.actions) == wire.resets <= 1 and wire.timeout == .25, action)
-	for fail in ("trial", "stop", "changed", "power", "block", "flag", "short", "timeout", "abort", "count", "cancel"):
+		require(not wire.input and (not wire.actions or wire.now > 7), "Incomplete restart")
+	failures = ("trial", "stop", "changed", "power", "block", "flag", "short", "timeout",
+		"abort", "count", "cancel", "no-app", "wrong-id", "unlock", "bad-app", "silent")
+	for fail in failures:
 		wire = Transport(fail)
 		try:
 			wire.run("lower")
@@ -97,7 +124,7 @@ def run():
 				require(not wire.actions, fail)
 		else:
 			raise AssertionError(fail)
-	print("PASS PC checks, six modes, split replies, eleven faults and no repeated action")
+	print("PASS PC checks, six modes, split startup replies,", len(failures), "faults and no repeated action")
 
 
 if __name__ == "__main__":

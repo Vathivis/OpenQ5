@@ -107,10 +107,13 @@ class Session:
 		return row
 
 	def check_reset(self, expected):
-		# Let the watchdog expire, then wait for the SD loader and both
-		# USB1 startup windows. Do not send any data during the reset.
-		self.pause(7)
-		self.link.port.reset_input_buffer()
+		# The Q5 has taken more than seven seconds to reach the application.
+		# Do not query the monitor during its automatic startup window.
+		end = self.clock()+20
+		require(usb.decode(self.read_line(end)) == ("BOOT", expected, "OK"), "Unexpected boot selection")
+		require(self.read_line(end) == usb.RELEASES["dev-03"].identity, "Unexpected firmware at restart")
+		require(self.read_line(end) == usb.LOCKS, "Missing output locks at restart")
+		require(usb.decode(self.read_line(end)) == ("APP", expected, "OK"), "Unexpected restart image")
 		self.identify(expected)
 		flag = self.query("RESET?")
 		self.report("After restart", *flag)

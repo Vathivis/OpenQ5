@@ -41,4 +41,12 @@ The direction check preloads the direction pins while the drivers are disabled. 
 
 The independent watchdog uses 3,600 counts with a divider of 16. The specified 30–60 kHz clock gives a nominal timeout range of 0.96–1.92 s. The controller checks the update flags and the register values before the single counter reload. [ST datasheet, table 26](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf#page=63) and [ST watchdog initialization](https://github.com/STMicroelectronics/stm32f1xx-hal-driver/blob/master/Src/stm32f1xx_hal_iwdg.c#L161-L188)
 
-The [ARM tests](../reconstruction/firmware_bench_test.py) check each GPIO transition, watchdog programming, local confirmation, cancelled requests, missing heartbeats and 17 aborts during modeled operation. The original diagnostic guard runs outside each permitted window. The tests stop after the final report. They do not model watchdog oscillator timing, actual resets, electrical faults or thermal response. The [PC tests](../reconstruction/bench_client_test.py) cover six actions, fragmented replies and eleven failure cases with a scripted transport.
+The [ARM tests](../reconstruction/firmware_bench_test.py) check each GPIO transition, watchdog programming, local confirmation, cancelled requests, missing heartbeats and 17 aborts during modeled operation. The original diagnostic guard runs outside each permitted window. The tests stop after the final report. They do not model watchdog oscillator timing, actual resets, electrical faults or thermal response. The [PC tests](../reconstruction/bench_client_test.py) cover six actions, fragmented replies, slow restarts and 16 failure cases with a scripted transport.
+
+## Watchdog on the Q5
+
+The first timer check returned `DONE TIMER 0 LOCKED RESET`. The PC tried to identify the application after seven seconds. That check failed. A fresh query confirmed the same image, locked outputs and a new watchdog flag. The next locked timer check measured the USB1 greeting after 4.319 seconds and the full DEV-03 greeting after 7.233 seconds, relative to the final timer report.
+
+The PC now waits up to 20 seconds for the correct monitor selection, DEV-03 identity, locks and application selection in order. It sends nothing during that interval. It then requests the identity, health, reset flag and temperature reports. A timeout or mismatch ends the test. The PC never repeats the output request.
+
+A third locked timer test passed with the revised PC tool. The Q5 returned to A, sequence 5, CRC `E1AB8AC2`, with the watchdog flag set. The nozzle and bed readings after restart were 21.4 °C and 20.3 °C. These measurements include the loader and application startup time. They do not measure the delay between watchdog expiry and electrical shutdown.

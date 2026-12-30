@@ -140,6 +140,14 @@ A separate idle test sent `M112`. The board reported `STOPPED`, kept both output
 
 The owner operated the three upper switches with the drives locked. The display showed front left X, front right Y and rear Z. The subsequent USB query showed two hits and two releases on X, two of each on Y and one of each on Z. All three inputs were low and open. The probe stayed high and had no transitions. This check identifies the inputs. It does not measure bounce, travel direction, switch position or stopping distance.
 
+## DEV-03 hardware result
+
+On 30 December 2026 the USB1 monitor accepted 30,300 bytes for A. The RAM check and the flash readback matched CRC `E1AB8AC2`. DEV-03 passed the trial, with the panel and ADC ready and both locks set. After confirmation the monitor and application agreed on A, sequence 5. The update and restart took 393 seconds. A new connection confirmed the same image. B retained DEV-02. There was no interrupted update or forced rollback.
+
+With the printer idle the cold readings were 21.1 °C at the nozzle and 20.3 °C at the bed. The three upper switches and the probe were open. The board checked the pin configuration, the saved profile and the SD card. The UART reported no errors or dropped bytes. The default 10 by 10 `PATH?` calculation returned 100 nodes, 4,182 segments, 149,898 scheduled ticks and 65,931 ms of planned travel. This was a computation on the Q5. No carriage moved and no bed contact was measured.
+
+The [watchdog check](F103-bench.md#watchdog-on-the-q5) restarted the application through the installed loader. The reset flag changed from clear to set. No test has yet established switch stopping distance or hot temperature accuracy.
+
 ## Survey code under test
 
 The [native survey module](../firmware/f103/survey.c) supplies the preview in DEV-02. It computes a circular pattern, keeps two maps in RAM and activates a new map only after the last valid measurement. An interruption discards the draft. The [ARM test](../reconstruction/native_survey_test.py) covers all 18 combinations of grid size and ring position. It checks all 1,578 points, 10,368 interpolation queries, out-of-range samples and an abort after 168 of 169 points. No physical probe movement was involved.
