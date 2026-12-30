@@ -1,0 +1,31 @@
+# Native temperature controller
+
+This controller runs in offline ARM tests. It has no GPIO backend and is absent from DEV-03. Do not use the test settings as calibration data. The [real cold pulses](F103-bench.md#cold-heater-response) have not established the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
+
+## Configuration
+
+The [reader](../firmware/f103/heat_profile.c) checks the version 16 checksum before it reads the tool and bed control modes, PID gains and power limits. The modes start at offsets 216 and 106 respectively. These offsets follow the [reconstructed settings loader](../src/f103/config.c). The decoder converts binary32 values to thousandths. Both limits stay at zero if either channel fails validation. There has been no hardware read of these additional fields.
+
+The controller implements on/off and PID modes. It rejects the other modes. The [reconstructed controller](../src/f103/thermal_control.c) uses a 100 ms integral and a derivative over three sample periods. The native implementation uses fixed point, independent channel timers and a shared shutdown. It limits integral growth and resets the stored error on a new target. For a test example, the nozzle uses coefficients 14.529, 0.557 and 94.802 from the [FLSUN Q5 Klipper profile](https://github.com/Flsun3d/Flsun_Speeder_Pad/blob/bb4bb2dcf55ee68572bbdf0c14a005d1be01e9a8/firmware/Q5-klipper/printer.cfg#L74-L96). The bed test uses the [reconstructed on/off default](../src/f103/thermal_channels.c). The coefficients are inputs to a simulation.
+
+## Shutdown rules under test
+
+The [controller](../firmware/f103/temperature.c) returns a pair of requested duty values. They have no electrical effect. A fault sets both requests and both targets to zero. A new initialization and fresh samples are necessary before either request can rise again. Only the first fault and channel are retained.
+
+- The nominal interval is 100 ms. Reject an interval outside 75–125 ms, a failed acquisition, a stop or a stale pair. Require three initial samples before accepting a positive target.
+- For this model, accept measured values from 5 °C up to but excluding 250 °C for the tool and 110 °C for the bed. The target range is 30–240 °C for the tool and 30–100 °C for the bed. Zero always means off.
+- During warmup require a rise of 2 °C within 20 seconds for the nozzle or 60 seconds for the bed, or arrival within 1 °C of the target. An increased target during warmup preserves the current deadline. Compare the gain checks in [Klipper](https://github.com/Klipper3d/klipper/blob/master/klippy/extras/verify_heater.py#L19-L28). The fault handling here is independent.
+- Stop at an overshoot of 10 °C during active control or after five seconds more than 5 °C from a previously reached target. In the off or cooling state a rise of 10 °C from the lowest reading also stops the controller. A long ambient rise can trip this conservative test.
+- Require three readings within 1 °C before reporting ready. For simulated extrusion require at least 170 °C at both the target and the sensor and a fresh ready state. No command in DEV-03 can request an extrusion.
+
+## Verification
+
+Run the [ARM test](../reconstruction/native_temperature_test.py) with the project interpreter.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_temperature_test.py
+```
+
+The test accepted one settings record and rejected 31 invalid records. It checked 43 initializations and 3,615 paired samples, including counter wrap, output limits, sensor failures, missed samples, stalled heating, drift, overheating and an external stop. The test also checks the three-sample derivative, integral and on/off hysteresis against known duty values.
+
+A synthetic two-channel model integrated the requested power, heat loss and sensor delay for 240 seconds followed by 20 seconds of cooling. The nozzle reached the ready condition after 95.2 simulated seconds and the bed after 70.0. Their respective peak readings were 201.16 °C and 61.04 °C for 200 °C and 60 °C targets. These figures describe the test model only. The real Q5 has not run this controller. An electrical shutdown, measured timing, independent watchdog supervision and validation against real sensors remain separate requirements.
