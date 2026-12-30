@@ -36,6 +36,19 @@ The supported grid sizes are 5 through 13. Omit `rim` for uniform spacing. A rea
 
 The state codes are 0 ready, 1 running, 2 paused, 3 complete, 4 rejected and 5 cancelled. A count of simulated steps is not a measured position. The preview has no clock synchronization with the printer. The preview time does not predict the duration of a print. The model uses fixed sample gains and a simplified thermal response. It cannot verify safe heater operation.
 
+### Check a connected controller
+
+The [preview client](../reconstruction/controller_client.py) verifies the firmware, reads the physical temperature and power reports, and checks the final state. Use the actual Q5 port in place of `COM7`. The two example commands run only the built-in simulations. The client does not select a card file.
+
+```powershell
+uv run --python 3.15t reconstruction/controller_client.py status --port COM7
+uv run --python 3.15t reconstruction/controller_client.py gains --port COM7
+uv run --python 3.15t reconstruction/controller_client.py demo --port COM7
+uv run --python 3.15t reconstruction/controller_client.py grid --port COM7
+```
+
+The client leaves an existing simulation alone. In its own demo it resumes once at the expected `M25`. An unexpected pause ends the PC test. A lost connection can leave the simulation running or paused. Use the touchscreen to check it.
+
 ## Build and check
 
 Run from the root of the repository. Neither command opens a serial port.
@@ -45,7 +58,9 @@ uv run --python 3.15t reconstruction/controller_test.py
 uv run --python 3.15t reconstruction/controller_package.py
 ```
 
-The second command also rebuilds DEV-03, checks the unchanged USB1 monitor, compares two independent DEV-04 builds, runs the board tests, emulates USB update and recovery, and checks both slots in the resulting ZIP. Use `--with-previous` to include the locally saved DEV-02 backup in the simulated starting layout. The [USB client](../reconstruction/usb_client.py) uses `--release dev-04` for this pair. It rejects a mixed pair or a change to an approved image. The local ZIP is for the [USB1 monitor](F103-usb.md). It is not an SD installer.
+To test the PC client without a printer, use `uv run --python 3.15t reconstruction/native_suite.py --controller`. The test uses a simulated cable and divides replies across several reads.
+
+The package command also rebuilds DEV-03, checks the unchanged USB1 monitor, compares two independent DEV-04 builds, runs the board tests, emulates USB update and recovery, and checks both slots in the resulting ZIP. Use `--with-previous` to include the locally saved DEV-02 backup in the simulated starting layout. The [USB client](../reconstruction/usb_client.py) uses `--release dev-04` for this pair. It rejects a mixed pair or a change to an approved image. The local ZIP is for the [USB1 monitor](F103-usb.md). It is not an SD installer.
 
 | Slot | Application address | Bytes | CRC-32 | SHA-256 |
 | --- | --- | ---: | --- | --- |
