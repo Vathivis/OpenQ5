@@ -26,3 +26,15 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 ```
 
 The [test](../reconstruction/native_executor_test.py) ran a synthetic 24-command stream with two homing approaches, temperature waits, a descent, fan settings, extrusion, pause, resume, retraction and shutdown. It checked the carriage positions against a separate geometric calculation and the E coordinate against 367 steps/mm. There were 27,985 scheduled events and 1,051 temperature sample pairs. The test clock crossed the 32-bit millisecond wrap. A separate 38 streams stopped on bad configuration, missing or invalid readings, switch faults, missed deadlines, cancellation, source errors and invalid commands. These tests did not use a physical printer or a vendor image.
+
+## Read a fragmented FAT32 job
+
+The [stream reader](../firmware/f103/program_file.c) takes the mounted FAT32 volume, first cluster and file size from a directory entry. It checks one cluster link per call. The number of links must match the file size and the last cluster must have an end marker. A short chain, a loop or extra clusters stop the program before its first command. These checks assume the card contents remain stable during the job.
+
+After validation, the reader calls the reconstructed [FAT](../src/f103/sd_fat.c) and [file](../src/f103/sd_file.c) code. It reads a maximum of 128 bytes per call and stops consuming data while the interpreter waits. File errors, a changed volume identifier and a removed card stop the job. The stream never requests a write.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_program_file_test.py
+```
+
+The [file test](../reconstruction/native_program_file_test.py) used a mounted volume description and [synthetic sectors](../reconstruction/native_card_fixture.c). It ran the 24-command stream from 1,111 bytes in clusters 5, 9 and 3. Two commands cross cluster boundaries. It produced the same four step totals as the direct stream. A second case used two sectors per cluster. The test rejected or stopped 22 other jobs without any write request. It did not use a physical card or select a real file.

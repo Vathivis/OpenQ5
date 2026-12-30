@@ -5,14 +5,16 @@ from machine import Machine, require
 
 
 class Algorithms:
-	def __init__(self, group, *units):
+	def __init__(self, group, *units, extra=()):
 		work = OUT/group
 		work.mkdir(parents=True, exist_ok=True)
 		objects = []
-		for unit in units:
-			obj = work/(unit+".o")
+		sources = [NATIVE/(unit+".c") for unit in units]
+		for source in (*sources, *extra):
+			obj = work/(source.stem+".o")
+			require(obj not in objects, "Duplicate test object", source)
 			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE",
-				"-c", NATIVE/(unit+".c"), "-o", obj)
+				"-c", source, "-o", obj)
 			objects.append(obj)
 		path = work/"check.elf"
 		build.zig("ld.lld", "--fatal-warnings", "--no-undefined", "--entry=0",
