@@ -27,13 +27,32 @@ class Cable:
 		self.board = board
 		self.pending = deque()
 		self.records = []
+		self.partial = bytearray()
+		self.reject_once = set()
+		self.delays = set()
 		self.after_write = False
 		self.bad_health = False
 		self.lose_confirmation = False
 
+	def client(self):
+		return SerialLink(self, pause=self.delays.add)
+
 	def write(self, data):
-		check(data.endswith(b"\n") and b"\n" not in data[:-1] and not self.pending)
+		check(len(data) == 1 and not self.pending)
+		self.partial.extend(data)
+		if data != b"\n":
+			return 1
+		data = bytes(self.partial)
+		self.partial.clear()
 		self.records.append(data)
+		for prefix in tuple(self.reject_once):
+			if data.startswith(prefix):
+				self.reject_once.remove(prefix)
+				program, erase = self.board.program, self.board.erase
+				rows = self.board.transact(data, errors={0: 8})
+				check(rows == ["ERR LINE"] and (program, erase) == (self.board.program, self.board.erase))
+				self.pending.append((rows[0]+"\r\n").encode())
+				return 1
 		rows = self.board.transact(data)
 		if data.startswith(b"!W"):
 			self.after_write = True
@@ -44,8 +63,9 @@ class Cable:
 			self.board.protected = self.board.get(VTOR)-PREFIX
 			if self.lose_confirmation:
 				self.lose_confirmation = False
-				return
+				return 1
 		self.pending.extend((row+"\r\n").encode() for row in rows)
+		return 1
 
 	def read_until(self, sep, limit):
 		check(sep == b"\n" and limit >= 80)
@@ -104,7 +124,8 @@ def complete(raw, slots, names):
 	first, second = target(slots, "A", 1), target(slots)
 	b = start(raw, names, first, 0x8552)
 	cable = Cable(b)
-	link = SerialLink(cable)
+	cable.reject_once = {b"Q5ENTER", b"!V", b"!D00000000", b"!K"}
+	link = cable.client()
 	check(status(link) == f"OpenQ5 USB APP A sequence 1 {first.length} bytes CRC {first.crc:08X} OK")
 	before = b.cold_image()
 	check(update(link, slots) == first and b.cold_image() == before and not b.erase and not b.program)
@@ -112,6 +133,8 @@ def complete(raw, slots, names):
 	old = b.flash_snapshot("A")
 	result = update(link, slots, install=True)
 	check(result == second and b.flash_snapshot("A") == old)
+	check(not cable.reject_once and {0.0012, 0.0024, 0.13} <= cable.delays)
+	check(sum(data.startswith(b"!K") for data in cable.records) == 2)
 	check(b.get(VTOR) == SLOTS["B"]+PREFIX and b.erase == pages(second.length))
 	check(b.flash_snapshot("B")[:32] == header("B", slots["B"], 2))
 	check(b.flash_snapshot("B")[PREFIX:PREFIX+second.length] == slots["B"])
@@ -122,7 +145,7 @@ def complete(raw, slots, names):
 	old = b.flash_snapshot("B")
 	reply_loss = Cable(b)
 	reply_loss.lose_confirmation = True
-	next_a = update(SerialLink(reply_loss), slots, install=True)
+	next_a = update(reply_loss.client(), slots, install=True)
 	check(not reply_loss.lose_confirmation and sum(r.startswith(b"!K") for r in reply_loss.records) == 1)
 	check(next_a == target(slots, "A", 3) and b.flash_snapshot("B") == old)
 	check(b.flash_snapshot("A")[PREFIX:PREFIX+next_a.length] == slots["A"])
@@ -155,7 +178,7 @@ def damage(ab, slots, names):
 	b = Machine(bytes(bad), names)
 	check(b.transact() == ["OQ5/1 BOOT NO VALID SLOT"])
 	wire = Cable(b)
-	check("NO VALID SLOT" in rejected(status, SerialLink(wire)) and wire.records == [b"Q5?\n"])
+	check("NO VALID SLOT" in rejected(status, wire.client()) and wire.records == [b"Q5?\n"])
 	check(b.request("Q5RUN") == "ERR Q5")
 	rejected(update, b, slots, install=True)
 	check(not b.erase and not b.program)
@@ -224,7 +247,7 @@ def failures(raw, slots, names):
 	b = start(raw, names, old)
 	wire = Cable(b)
 	wire.bad_health = True
-	rejected(update, SerialLink(wire), slots, install=True)
+	rejected(update, wire.client(), slots, install=True)
 	check(not any(line.startswith(b"!K") for line in wire.records))
 	check(info(b) == ("APP", old, "OK"))
 	start(b.cold_image(), names, old)
@@ -264,7 +287,7 @@ def verify():
 	bundles(slots)
 	print("PASS USB archive and five invalid bundles", flush=True)
 	ab = complete(raw, slots, names)
-	print("PASS RAM check, A-B-A, both displays, cold defaults and exact byte comparison", flush=True)
+	print("PASS paced RAM check, rejected lines, A-B-A, both displays, cold defaults and exact byte comparison", flush=True)
 	final_blocks(raw, slots, names)
 	print("PASS page-aligned and four-byte final blocks in RAM and staging", flush=True)
 	damage(ab, slots, names)

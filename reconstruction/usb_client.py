@@ -199,13 +199,24 @@ def update(link, slots, *, install=False, progress=None):
 
 
 class SerialLink:
-	def __init__(self, port):
+	def __init__(self, port, pause=time.sleep):
 		self.port = port
+		self.pause = pause
+
+	def send(self, line):
+		# USB1 polls USART3. Entire CH340 bursts caused ERR LINE on the Q5.
+		# Space the characters but keep the packet and its CRC unchanged.
+		delay = 0.0024 if line.startswith("!") else 0.0012
+		for byte in line.encode("ascii"):
+			require(self.port.write(bytes([byte])) == 1, "Short USB write")
+			self.pause(delay)
+		require(self.port.write(b"\n") == 1, "Missing USB line ending")
 
 	def request(self, line, *, transition=False):
 		query = line in ("Q5?", "M115", "STATUS")
-		for _ in range(4 if query else 1):
-			self.port.write((line+"\n").encode("ascii"))
+		for attempt in range(8):
+			self.send(line)
+			rejected_line = False
 			deadline = time.monotonic()+(5 if transition else 3)
 			lines = []
 			while time.monotonic() < deadline:
@@ -223,7 +234,9 @@ class SerialLink:
 				if not row:
 					continue
 				if row.startswith(("ERR", "Error:")):
-					if (query or line.startswith("!D")) and row in ("ERR LINE", "Error:Invalid line"):
+					if row in ("ERR LINE", "Error:Invalid line"):
+						# The receiver rejected the entire line before dispatch.
+						rejected_line = True
 						break
 					raise UpdateError(row)
 				if transition:
@@ -238,11 +251,18 @@ class SerialLink:
 					require(len(lines) <= 1, "Unsolicited application text")
 				else:
 					return row
-			if query:
-				time.sleep(0.13)
-				self.port.write(b"\n")
-				time.sleep(0.09)
-				self.port.reset_input_buffer()
+			if rejected_line:
+				require(attempt < 7, "Repeated serial line errors")
+				self.pause(0.13)
+				continue
+			# Only read queries are safe to repeat after an uncertain reply.
+			# The transfer code separately handles duplicate data blocks.
+			if not query:
+				break
+			self.pause(0.13)
+			self.port.write(b"\n")
+			self.pause(0.09)
+			self.port.reset_input_buffer()
 		raise TimeoutError("USB response incomplete")
 
 
@@ -262,7 +282,8 @@ def main():
 	port.port = found[0].device
 	with port:
 		link = SerialLink(port)
-		time.sleep(0.2)
+		# Leave time for the startup monitor and diagnostic display.
+		time.sleep(3.2)
 		port.reset_input_buffer()
 		if args.action == "recover":
 			print("Confirmed default", recover(link))
