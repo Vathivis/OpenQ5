@@ -4,7 +4,9 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-07 on the Q5](docs/F103-direction.md#dev-07-hardware-result).** A USB update installed DEV-07 in A and kept DEV-06 in B. [All nine timed circles](docs/F103-timing.md#dev-07-board-result) finished with the outputs off. The controller now reads the sensors during USB transfers. The 125 ms limit is unchanged. The supervised direction check stopped before the first pulse. Tower direction remains unknown. It cannot heat, home or print.
+**[DEV-08 on the Q5](docs/F103-sensing.md#dev-08-hardware-result).** All 480 cold sensor checks passed with the motors off. The owner then saw all three carriages move down and stop during the [first direction check](docs/F103-sensing.md#first-direction-check). Two moves completed. The next request was cancelled before motion. The Q5 reported STOPPED with the heaters and drives locked. Travel distance and homing still need verification. This is a test build with no printing command.
+
+**[Earlier DEV-07 test](docs/F103-direction.md#dev-07-hardware-result).** A USB update installed DEV-07 in A and kept DEV-06 in B. [All nine timed circles](docs/F103-timing.md#dev-07-board-result) finished with the outputs off. The controller now reads the sensors during USB transfers. The 125 ms limit is unchanged. The supervised direction check stopped before the first pulse. It cannot heat, home or print.
 
 **[Earlier DEV-06 test](docs/F103-timing.md#dev-06-board-result).** A USB update installed DEV-06 in B and kept DEV-05 in A. The live step counts agreed and the longest measured timer handler fell from 97 to 83 µs. Both straight paths passed. Two of five circles with 250 ms between status requests stopped at the sensor deadline. The [SD preview](docs/F103-controller.md) now supports XY arcs and changes to speed and flow. DEV-06 cannot operate the motors or heaters.
 

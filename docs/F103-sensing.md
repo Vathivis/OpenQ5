@@ -39,3 +39,29 @@ The [linked ARM tests](../reconstruction/sensing_test.py) put a single count of 
 | B | 55,108 | `F101197D` | `40563ea33e96beb3341acd8e67f7830ed28f4a9005c72f7cd709e17bf2e3f896` |
 
 The local `build/openq5-f103/dev08/OpenQ5-F103-DEV-08.zip` contains 81,684 bytes. Its SHA-256 is `ab3d99152ee42f3be9b478b587fcba8a9d4910313cf01ee37d7debaac0c02de6`. The [package checks](../reconstruction/controller_package.py) reproduced both images twice. They tested the upgrade from DEV-07 A, rejection of all three new bench commands during trial, a lost confirmation reply, a return to DEV-07 and recovery from failed ADC or LCD tests. The PC bench tests checked 61 failure cases across DEV-03, DEV-07 and DEV-08. The ZIP is excluded from Git.
+
+## DEV-08 hardware result
+
+The [USB1 updater](F103-usb.md#native-application-update) verified the 55,108-byte image in RAM and wrote it to slot B. The PC confirmed DEV-08 after a trial and another start through the selector. The CRC was `F101197D`, sequence 10. The full session after preflight took 294.05 seconds. The monitor acknowledged all 432 data records on the first attempt. The previous DEV-07 in A was preserved.
+
+The Q5 ran three `BENCH SENSE` checks with heater and motor outputs locked. Each check used 2,560 pairs of conversions. All checks had zero heater targets and power, open switches and no reported serial errors.
+
+| Run | Complete groups | First pairs rejected by the old rule | Longest ADC and panel check | Largest filtered difference |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 160 | 31 | 2,860 µs | 2.7 °C |
+| 2 | 160 | 15 | 2,860 µs | 2.3 °C |
+| 3 | 160 | 22 | 2,860 µs | 1.8 °C |
+
+The old single-pair rule would have rejected 68 of the 480 first pairs. All 480 groups passed. The measured margin for the ADC and touch check was at least 1,140 µs. This interval excludes the remaining pin checks and any pulse. It does not show how motor current affects the sensor readings.
+
+A separate `BENCH WATCH` test reported `DONE TIMER 0 LOCKED RESET`. The PC read the same confirmed application, the output locks and the watchdog flag after restart. At the final check the nozzle read 21.7 °C and the bed read 20.6 °C. All four inputs were open. The serial error and drop counters were zero.
+
+### First direction check
+
+The owner checked the clearances and requested a total of 10 mm. With at least 4 mm of visible space above each carriage, the initial direction check was limited to the existing 2 mm. After a new local hold and release the Q5 reported `WINDOWS 160 SINGLE 20 MAXUS 2867 D10 22 GUARD OK` and `DONE STEPS 160 LOCKED RESET`. The owner saw all three carriages move down and stop. This confirms the sense of the direction pins for the three towers on this Q5. It does not measure distance or establish a reference position.
+
+The watchdog restarted DEV-08 with all switches open. The final readings were 21.5 °C and 20.8 °C, with both targets and power reports at zero and no reported serial errors.
+
+A second supervised 2 mm request had its own preflight, local hold and release. It reported `WINDOWS 160 SINGLE 22 MAXUS 2868 D10 21 GUARD OK` and another 160 pulses per tower. The confirmed firmware restarted and reported all switches open. The next local request ended with `Error:Bench blocked CANCELLED` before `START`. The owner ended the sequence. No further movement request was sent.
+
+**Final state.** Two completed moves gave 320 requested pulses per tower. At the saved 80 steps/mm this is a nominal 4 mm. Actual displacement was not measured. The next status check reported `STOPPED HEAT:LOCKED MOTION:LOCKED WRITES:OFF` twice, 21.4 °C at the nozzle, 20.4 °C at the bed, zero targets and power, four open inputs and no serial errors. The stop was left in place.

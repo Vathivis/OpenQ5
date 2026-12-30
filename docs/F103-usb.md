@@ -52,6 +52,8 @@ The [DEV-06 test](F103-timing.md#dev-06-board-result) moved from DEV-05 A to DEV
 
 The [DEV-07 update](F103-direction.md#dev-07-hardware-result) used the shorter data delay for the RAM check and for slot A. The 53,968-byte image passed both CRC checks. All 422 data requests completed on the first attempt. The PC confirmed A, sequence 9, after a trial and another start through the selector. The transfer and checks took 273.52 s after preflight. DEV-06 remains in B. The PC did not send a motor command during the update.
 
+The [DEV-08 update](F103-sensing.md#dev-08-hardware-result) moved from A to B. The selector confirmed sequence 10, CRC `F101197D`, after the trial. A second restart using the watchdog also selected DEV-08. Slot A retained DEV-07.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.
