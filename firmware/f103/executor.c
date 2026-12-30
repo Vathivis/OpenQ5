@@ -1,0 +1,295 @@
+// Stream execution for the offline board model. A rejected operation
+// cancels the entire program. Never skip a failed move and continue.
+#include "executor.h"
+
+#define ARG(letter) Q5_ARG(letter)
+#define VALUE(letter) (cmd->argument[(letter)-'A'])
+
+int q5_exec_stop(Q5Executor *x, enum Q5RunFault fault, unsigned detail) {
+	if (x->mode != Q5_RUN_STOP) {
+		x->mode = Q5_RUN_STOP;
+		x->fault = fault;
+		x->detail = detail;
+	}
+	q5_heat_guard(&x->heat, x->heat.at, 1);
+	x->position.located = x->travel.ready = 0;
+	x->feed.travel = 0;
+	x->step = x->positive = x->delay_us = x->fan = 0;
+	return 0;
+}
+
+static int temperature_error(Q5Executor *x) {
+	return q5_exec_stop(x, Q5_RUN_TEMPERATURE, x->heat.fault);
+}
+
+int q5_exec_init(Q5Executor *x, const Q5Machine *m, const Q5HeatGain gain[2],
+		const Q5Survey *survey, unsigned limit, unsigned now) {
+	// No use of the C runtime or uninitialized startup RAM.
+	unsigned char *p = (unsigned char *)x;
+	for (unsigned i = 0; i < sizeof(*x); ++i)
+		p[i] = 0;
+	if (!q5_heat_init(&x->heat, gain, now))
+		return temperature_error(x);
+	if (!q5_delta_setup(&x->delta, m) || !limit || limit > (unsigned)x->delta.height+2*Q5_UNITS ||
+			m->hotend != 1 || m->bed != 1 || m->probe_high ||
+			!q5_home_begin(&x->home, &x->delta, m, limit))
+		return q5_exec_stop(x, Q5_RUN_MACHINE, 0);
+	x->machine = m;
+	x->survey = survey;
+	x->home_limit = limit;
+	x->position.feed = 1800;
+	x->position.acceleration = 300;
+	return 1;
+}
+
+static int live(Q5Executor *x, unsigned now) {
+	if (x->mode == Q5_RUN_STOP || x->mode == Q5_RUN_DONE)
+		return 0;
+	if (!q5_heat_guard(&x->heat, now, 0))
+		return temperature_error(x);
+	if ((x->mode == Q5_RUN_PAUSED && now-x->started >= 60000) ||
+			(x->mode == Q5_RUN_HEAT && now-x->started >= 300000))
+		return q5_exec_stop(x, Q5_RUN_TIMING, x->mode);
+	return 1;
+}
+
+int q5_exec_sample(Q5Executor *x, unsigned now, int tool, int bed, unsigned bad) {
+	if (!live(x, now))
+		return 0;
+	if (!q5_heat_sample(&x->heat, now, tool, bed, bad))
+		return temperature_error(x);
+	if (x->mode == Q5_RUN_FEED && x->travel.extrusion && !q5_extrusion_ready(&x->heat, now))
+		return temperature_error(x);
+	return 1;
+}
+
+static int finish(Q5Executor *x, unsigned now) {
+	x->delay_us = 0;
+	if (x->eof) {
+		if (!q5_heat_set(&x->heat, 0, 0, now) || !q5_heat_set(&x->heat, 1, 0, now))
+			return temperature_error(x);
+		x->position.located = x->fan = 0;
+		x->mode = Q5_RUN_DONE;
+	} else if (x->pause) {
+		x->started = now;
+		x->mode = Q5_RUN_PAUSED;
+	} else {
+		x->mode = Q5_RUN_IDLE;
+	}
+	return 1;
+}
+
+int q5_exec_pause(Q5Executor *x, unsigned now) {
+	if (!live(x, now))
+		return 0;
+	x->pause = 1;
+	if (x->mode == Q5_RUN_IDLE)
+		return finish(x, now);
+	return 1;
+}
+
+int q5_exec_resume(Q5Executor *x, unsigned now) {
+	if (!live(x, now) || x->mode != Q5_RUN_PAUSED)
+		return 0;
+	x->pause = 0;
+	return finish(x, now);
+}
+
+static int rejected(Q5Executor *x, const Q5GCode *cmd) {
+	return q5_exec_stop(x, Q5_RUN_PARAMETER, cmd->code);
+}
+
+static int temperature(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
+	unsigned bed = cmd->code == 140 || cmd->code == 190;
+	int wait = cmd->code == 109 || cmd->code == 190;
+	unsigned allowed = ARG('S') | (bed ? 0 : ARG('T')) | (wait ? ARG('R') : 0);
+	int both = (cmd->present & ARG('R')) != 0;
+	if ((cmd->present & ~allowed) || ((cmd->present & ARG('T')) && VALUE('T')) ||
+			!!(cmd->present & ARG('S')) == both)
+		return rejected(x, cmd);
+	int target = both ? VALUE('R') : VALUE('S');
+	if (target < 0 || target%1000)
+		return rejected(x, cmd);
+	target /= 1000;
+	if (!q5_heat_set(&x->heat, bed, target, now))
+		return temperature_error(x);
+	if (!wait || !target || (!both && x->heat.temperature[bed] > target+10) ||
+			q5_heat_ready(&x->heat, bed, now))
+		return finish(x, now);
+	x->started = now;
+	x->mode = Q5_RUN_HEAT;
+	x->waiting = bed;
+	return 1;
+}
+
+static int controls(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
+	switch (cmd->code) {
+	case 104: case 109: case 140: case 190:
+		return temperature(x, cmd, now);
+	case 0: case 1: case 25:
+		if (cmd->present)
+			return rejected(x, cmd);
+		x->pause = 1;
+		break;
+	case 18: case 84:
+		if (cmd->present)
+			return rejected(x, cmd);
+		x->position.located = 0;
+		break;
+	case 106: case 107: {
+		unsigned allowed = ARG('P') | (cmd->code == 106 ? ARG('S') : 0);
+		if ((cmd->present & ~allowed) || ((cmd->present & ARG('P')) && VALUE('P')))
+			return rejected(x, cmd);
+		int speed = cmd->present & ARG('S') ? VALUE('S') : 255*Q5_SCALE;
+		if (speed < 0 || speed > 255*Q5_SCALE || speed%Q5_SCALE)
+			return rejected(x, cmd);
+		x->fan = cmd->code == 107 ? 0 : speed/Q5_SCALE;
+		break;
+	}
+	case 110:
+		if (cmd->present & ~ARG('N'))
+			return rejected(x, cmd);
+		break;
+	case 117: {
+		unsigned n = 0;
+		while (n < sizeof(x->message)-1 && cmd->text[n]) {
+			x->message[n] = cmd->text[n];
+			++n;
+		}
+		x->message[n] = 0;
+		break;
+	}
+	case 400: // This interpreter already waits for every move.
+		if (cmd->present)
+			return rejected(x, cmd);
+		break;
+	default:
+		return q5_exec_stop(x, Q5_RUN_UNKNOWN, cmd->code);
+	}
+	return finish(x, now);
+}
+
+static int queue(Q5Executor *x, unsigned now) {
+	int rc = q5_feed_next(&x->feed, &x->position, 0, q5_extrusion_ready(&x->heat, now));
+	if (rc < 0)
+		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_LIMIT);
+	if (!rc)
+		return finish(x, now);
+	x->delay_us = x->feed.delay_us;
+	x->mode = Q5_RUN_FEED;
+	return 1;
+}
+
+static int command(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
+	++x->commands;
+	if (cmd->group == 'T')
+		return !cmd->code && !cmd->present ? finish(x, now) : rejected(x, cmd);
+	if (cmd->group == 'M' && cmd->code != 82 && cmd->code != 83)
+		return controls(x, cmd, now);
+	if (cmd->group == 'G' && cmd->code == 4) {
+		if (cmd->present != ARG('S') && cmd->present != ARG('P'))
+			return rejected(x, cmd);
+		int seconds = cmd->present == ARG('S');
+		int n = seconds ? VALUE('S') : VALUE('P');
+		unsigned scale = seconds ? 10 : Q5_SCALE;
+		if (n < 0 || n%scale)
+			return rejected(x, cmd);
+		x->duration = n/scale;
+		x->started = now;
+		x->mode = Q5_RUN_DWELL;
+		return 1;
+	}
+	if (cmd->group == 'G' && cmd->code == 28) {
+		if (cmd->present & ~(ARG('X') | ARG('Y') | ARG('Z')))
+			return rejected(x, cmd);
+		if (!q5_home_begin(&x->home, &x->delta, x->machine, x->home_limit))
+			return q5_exec_stop(x, Q5_RUN_MACHINE, x->home.fault);
+		x->position.located = 0;
+		x->delay_us = x->home.delay_us;
+		x->mode = Q5_RUN_HOME;
+		return 1;
+	}
+	enum Q5Plan result = q5_travel(&x->travel, &x->position, cmd, &x->delta, x->survey,
+		q5_extrusion_ready(&x->heat, now));
+	if (result == Q5_MODAL && q5_commit_travel(&x->position, &x->travel))
+		return finish(x, now);
+	if (result == Q5_LINE && q5_feed_begin(&x->feed, &x->travel))
+		return queue(x, now);
+	if (result == Q5_UNSUPPORTED)
+		return q5_exec_stop(x, Q5_RUN_UNKNOWN, cmd->code);
+	if (result == Q5_FORMAT)
+		return rejected(x, cmd);
+	return q5_exec_stop(x, Q5_RUN_POSITION, result);
+}
+
+int q5_exec_byte(Q5Executor *x, unsigned now, int byte) {
+	if (!live(x, now))
+		return 0;
+	if (x->mode != Q5_RUN_IDLE || x->eof || byte < -1 || byte > 255)
+		return q5_exec_stop(x, Q5_RUN_SOURCE, x->mode);
+	x->step = x->positive = 0;
+	x->eof = byte == -1;
+	enum Q5Input result = q5_read_code(&x->reader, byte);
+	if (result == Q5_HALT)
+		return q5_exec_stop(x, Q5_RUN_CANCEL, x->reader.command.code);
+	if (result == Q5_COMMAND) {
+		if (x->heat.samples < 3)
+			return q5_exec_stop(x, Q5_RUN_TEMPERATURE, Q5_HEAT_INPUT);
+		return command(x, &x->reader.command, now);
+	}
+	if (result == Q5_PENDING || result == Q5_COMMENT)
+		return x->eof ? finish(x, now) : 1;
+	// A file has no serial peer to resend a line. Do not mask a
+	// numbering error, even when it looks like a duplicate packet.
+	return q5_exec_stop(x, Q5_RUN_SYNTAX, result);
+}
+
+static int home(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_us) {
+	enum Q5HomePhase phase = q5_home_tick(&x->home, inputs, elapsed_us);
+	if (phase == Q5_HOME_FAILED)
+		return q5_exec_stop(x, x->home.fault == Q5_HOME_TIME ? Q5_RUN_TIMING : Q5_RUN_SWITCH,
+			x->home.fault);
+	x->step = x->home.step;
+	x->positive = x->home.positive ? 7 : 0;
+	x->delay_us = x->home.delay_us;
+	if (phase != Q5_HOME_DONE)
+		return 1;
+	Q5Point p;
+	Q5Position prior = x->position;
+	if (!q5_home_position(&x->home, &p) || !q5_locate(&x->position, &x->delta, x->machine, &p))
+		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_NOT_HOMED);
+	x->position.e = prior.e;
+	x->position.relative = prior.relative;
+	x->position.relative_e = prior.relative_e;
+	x->position.inches = prior.inches;
+	x->position.feed = prior.feed;
+	return finish(x, now);
+}
+
+int q5_exec_tick(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_us) {
+	x->step = x->positive = 0;
+	if (!live(x, now))
+		return 0;
+	if (inputs & Q5_HOME_CANCEL)
+		return q5_exec_stop(x, Q5_RUN_CANCEL, inputs);
+	if (x->mode == Q5_RUN_HOME)
+		return home(x, now, inputs, elapsed_us);
+	if (inputs)
+		return q5_exec_stop(x, Q5_RUN_SWITCH, inputs);
+	switch (x->mode) {
+	case Q5_RUN_FEED:
+		if (elapsed_us < x->delay_us || elapsed_us-x->delay_us > Q5_MIN_TICK_US)
+			return q5_exec_stop(x, Q5_RUN_TIMING, x->mode);
+		x->step = x->feed.step;
+		x->positive = x->feed.positive;
+		return queue(x, now);
+	case Q5_RUN_HEAT:
+		return q5_heat_ready(&x->heat, x->waiting, now) ? finish(x, now) : 1;
+	case Q5_RUN_DWELL:
+		return now-x->started >= x->duration ? finish(x, now) : 1;
+	case Q5_RUN_PAUSED: case Q5_RUN_IDLE:
+		return 1;
+	default:
+		return q5_exec_stop(x, Q5_RUN_MACHINE, x->mode);
+	}
+}

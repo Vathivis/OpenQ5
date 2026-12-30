@@ -45,3 +45,5 @@ The [feed scheduler](../firmware/f103/feed.c) takes an accepted travel request. 
 The consumer must acknowledge each event before asking for the next one. Completion after the last event commits the modal position. A stop, a switch input, a failed path or loss of the extrusion condition discards the position. A real motion backend would also need to watch the interlocks throughout each interval. The current scheduler uses rest-to-rest moves without lookahead, and extrusion-only speed changes have no acceleration ramp.
 
 The [ARM test](../reconstruction/native_feed_test.py) checked 18 input lines and 5,012 events. An independent calculation checked each interval, mask and direction. The test included retracts, moves with more E steps than tower steps, cold rejection, loss of heat and cancellation on the final acknowledgment. No motor or heater was connected.
+
+The [native interpreter](F103-native-executor.md) uses these components in a synthetic job with simulated switch and temperature feedback.
