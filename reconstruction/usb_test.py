@@ -13,8 +13,8 @@ import zlib
 from diagnostic_f103 import ORIGIN, check
 from diagnostic_gpio import OUTPUTS
 from diagnostic_test import VTOR
-from usb_client import (Image, SerialLink, UpdateError, decode, healthy, monitor,
-	packet, run_default, transfer, update, validate)
+from usb_client import (Image, SerialLink, UpdateError, decode, healthy, info, monitor, recover,
+	packet, transfer, update, validate)
 from usb_f103 import PREFIX, SIZE, SLOTS, header, images
 from usb_model import Machine
 
@@ -27,7 +27,7 @@ class Cable:
 		self.records = []
 		self.after_write = False
 		self.bad_health = False
-		self.drop = False
+		self.lose_confirmation = False
 
 	def write(self, data):
 		check(data.endswith(b"\n") and b"\n" not in data[:-1] and not self.pending)
@@ -35,13 +35,14 @@ class Cable:
 		rows = self.board.transact(data)
 		if data.startswith(b"!W"):
 			self.after_write = True
-		if self.after_write and self.drop and data.startswith(b"!D00000500"):
-			self.drop = False
-			return
 		if self.after_write and self.bad_health and data == b"STATUS\n":
+			self.bad_health = False
 			rows = ["SIMULATED MISSING LOCKS", "ok"]
 		if data.startswith(b"!K") and rows == ["OK K"]:
 			self.board.protected = self.board.get(VTOR)-PREFIX
+			if self.lose_confirmation:
+				self.lose_confirmation = False
+				return
 		self.pending.extend((row+"\r\n").encode() for row in rows)
 
 	def read_until(self, sep, limit):
@@ -92,7 +93,10 @@ def complete(raw, slots, names):
 	b = start(ab, names, second, 0x9341)
 	check(b.panel.reg[0x36] == 0x28)
 	old = b.flash_snapshot("B")
-	next_a = update(SerialLink(Cable(b)), slots, install=True)
+	reply_loss = Cable(b)
+	reply_loss.lose_confirmation = True
+	next_a = update(SerialLink(reply_loss), slots, install=True)
+	check(not reply_loss.lose_confirmation and sum(r.startswith(b"!K") for r in reply_loss.records) == 1)
 	check(next_a == target(slots, "A", 3) and b.flash_snapshot("B") == old)
 	check(b.flash_snapshot("A")[PREFIX:PREFIX+next_a.length] == slots["A"])
 	start(b.cold_image(), names, next_a)
@@ -192,9 +196,10 @@ def failures(raw, slots, names):
 	wire.bad_health = True
 	rejected(update, SerialLink(wire), slots, install=True)
 	check(not any(line.startswith(b"!K") for line in wire.records))
+	check(info(b) == ("APP", old, "OK"))
 	start(b.cold_image(), names, old)
 	monitor(b, old)
-	run_default(b, old)
+	check(recover(b) == old and info(b) == ("APP", old, "OK"))
 	for name in SLOTS:
 		for data in (slots[name][:-4], slots["B" if name == "A" else "A"],
 				slots[name][:-1]+bytes([slots[name][-1]^1])):

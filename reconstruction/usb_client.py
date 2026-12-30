@@ -106,6 +106,24 @@ def run_default(link, expected):
 	healthy(link)
 
 
+def recover(link, previous=None):
+	"""Leave a reachable monitor or unconfirmed trial. Never erase or commit."""
+	mode, item, state = info(link)
+	if mode == "APP" and state == "TRIAL":
+		try:
+			link.request("Q5ENTER", transition=True)
+		except TimeoutError:
+			pass
+		mode, item, state = info(link)
+		require(mode == "BOOT", "Cannot leave trial over USB")
+	require(state == "OK" and (previous is None or item == previous), "Default changed. Check status")
+	if mode == "BOOT":
+		run_default(link, item)
+	else:
+		healthy(link)
+	return item
+
+
 def transfer(link, target, data, write, progress=None):
 	op = "W" if write else "V"
 	require(link.request(packet(op+target.fields())) == "OK "+op, "Transfer not accepted")
@@ -146,10 +164,18 @@ def update(link, slots, *, install=False, progress=None):
 		return current
 	require(info(link) == ("BOOT", current, "OK"), "Default changed during RAM test")
 	transfer(link, target, data, True, progress)
-	link.request(packet("T"+target.fields()), transition=True)
-	require(info(link) == ("APP", target, "TRIAL"), "Wrong trial image")
-	healthy(link)
-	require(link.request(packet("K"+target.fields())) == "OK K", "Confirmation failed")
+	try:
+		link.request(packet("T"+target.fields()), transition=True)
+		require(info(link) == ("APP", target, "TRIAL"), "Wrong trial image")
+		healthy(link)
+	except (TimeoutError, UpdateError) as error:
+		recover(link, current)
+		raise UpdateError("Trial failed. Previous application restarted and verified") from error
+	try:
+		require(link.request(packet("K"+target.fields())) == "OK K", "Confirmation failed")
+	except TimeoutError:
+		# Never repeat an uncertain commit. Read the actual selection below.
+		pass
 	require(info(link) == ("APP", target, "OK"), "Confirmation not observed")
 	# Re-enter the actual selector and start its default, without relying on DTR.
 	monitor(link, target)
@@ -182,7 +208,7 @@ class SerialLink:
 				if not row:
 					continue
 				if row.startswith(("ERR", "Error:")):
-					if query and row in ("ERR LINE", "Error:Invalid line"):
+					if (query or line.startswith("!D")) and row in ("ERR LINE", "Error:Invalid line"):
 						break
 					raise UpdateError(row)
 				if transition:
@@ -209,10 +235,10 @@ def main():
 	import serial
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__)
-	parser.add_argument("action", choices=("status", "check", "install"))
+	parser.add_argument("action", choices=("status", "check", "install", "recover"))
 	parser.add_argument("--port", required=True, help="Q5 CH340 port, for example COM7")
 	args = parser.parse_args()
-	slots = load_bundle() if args.action != "status" else None
+	slots = load_bundle() if args.action in ("install", "check") else None
 	found = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(found) == 1, "Specified Q5 CH340 port not present")
@@ -223,6 +249,9 @@ def main():
 		link = SerialLink(port)
 		time.sleep(0.2)
 		port.reset_input_buffer()
+		if args.action == "recover":
+			print("Confirmed default", recover(link))
+			return
 		if args.action == "status":
 			try:
 				print("OpenQ5 USB", *info(link))
