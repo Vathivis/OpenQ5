@@ -12,7 +12,7 @@ from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
-	"dev-09": ("watch", "reference", "sense")}
+	"dev-09": ("watch", "reference", "sense"), "dev-10": ("watch", "reference", "sense")}
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
@@ -28,7 +28,7 @@ def check_scan(row, windows=160):
 CLEAR = ["X     PA15  LOW   OPEN", "Y     PA12  LOW   OPEN", "Z     PC4   LOW   OPEN", "PROBE PA11  HIGH  OPEN"]
 
 
-def check_reference(rows, result, trims):
+def check_reference(rows, result, trims, release="dev-09"):
 	counts = []
 	for phase, row in zip(("SEEK", "BACK", "REPEAT", "ALIGN"), rows):
 		m = re.fullmatch(phase+r" X:(\d+) Y:(\d+) Z:(\d+)", row)
@@ -36,6 +36,15 @@ def check_reference(rows, result, trims):
 		counts.append(tuple(map(int, m.groups())))
 	require(len(rows) == 5 and len(counts) == 4, "Missing homing report")
 	seek, back, repeat, align = counts
+	if release == "dev-10":
+		require(all(1 <= n <= cap for n, cap in zip(seek, (640, 1280, 320))), "Independent approach outside limits")
+		require(back == (800,)*3 and repeat == align == (0,)*3, "Expected one common 10 mm descent")
+		groups = max(seek)+800
+		require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
+		# Three clear samples, three confirming the last contact, one final release check.
+		check_scan(rows[4], groups+7)
+		return
+	require(release == "dev-09", "Unknown reference cycle")
 	require(min(seek) >= 1 and max(seek) <= 640 and max(seek)-min(seek) <= 80, "First contact outside limits")
 	require(back == (160,)*3 and min(repeat) >= 140 and max(repeat) <= 180, "Unexpected second contact")
 	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
@@ -121,7 +130,7 @@ class Session:
 		if test in ("timer", "watch"):
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
-		if self.release in ("dev-08", "dev-09"):
+		if self.release in ("dev-08", "dev-09", "dev-10"):
 			require(row == "SAMPLING LOCKED", "Missing locked sampling check")
 			row = self.read_line(end)
 			if row.startswith("WINDOWS "):
@@ -227,7 +236,7 @@ class Session:
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
 			require(row.startswith("DONE "), "Homing stopped. Check all four phases and the guard before another request")
-			check_reference(self.phases, row, trims)
+			check_reference(self.phases, row, trims, self.release)
 			require(inputs == CLEAR, "Check the final switch states")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in ("nozzle", "bed"):

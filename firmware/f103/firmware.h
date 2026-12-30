@@ -4,7 +4,10 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#if defined(OPENQ5_REFERENCE)
+#if OPENQ5_REVISION >= 10
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-10"
+#define Q5_SCREEN_ID "DEV 10"
+#elif defined(OPENQ5_REFERENCE)
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-09"
 #define Q5_SCREEN_ID "DEV 09"
 #elif OPENQ5_REVISION >= 8

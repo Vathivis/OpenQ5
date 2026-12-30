@@ -188,7 +188,7 @@ def slot_b(raw, data):
 	return raw.ljust(SLOTS["B"]-ORIGIN, b"\xff")+header("B", data, 2).ljust(PREFIX, b"\xff")+data
 
 
-def checked(b, reason="OK"):
+def checked(b, reason="OK", *, back_us=15000):
 	rows = b.send()
 	check(rows[:3] == ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL"] and rows[5] == "START", rows)
 	check(b.watch == (WATCHDOG[:4] if b.fault == "watchdog" else WATCHDOG))
@@ -203,16 +203,16 @@ def checked(b, reason="OK"):
 	for (stage, start, _, prior), (after, end, _, current) in zip(b.groups, b.groups[1:]):
 		check(current-prior >= 32)
 		if stage == after:
-			period = 5000 if not stage else 15000
+			period = 5000 if not stage else back_us if stage == 1 else 15000
 			check(period <= end-start <= period+2000, b.fault, stage, start, end)
 	return rows
 
 
-def host_checks(raw, names):
+def host_checks(raw, names, release="dev-09"):
 	# The motor fixture models both the I2C bus and the idle pin levels
 	# read by BENCH?. Run the real client against its ARM serial replies.
 	b = fixture(raw, names)
-	session = Session(Cable(b).client(), release="dev-09", report=lambda *args: None)
+	session = Session(Cable(b).client(), release=release, report=lambda *args: None)
 	session.run("check")
 	check(session.reference_profile() == (26, 18, 0) and session.query("M119") == CLEAR)
 	check(not b.watch and not b.edges and not b.enabled and not b.heat)
@@ -291,7 +291,7 @@ def blocked(raw, names):
 	print("PASS", len(cases)+7, "refusals before arming, including saved step offsets and approach rate", flush=True)
 
 
-def faults(raw, names):
+def active_stops(raw, names):
 	cases = (("watchdog", "WATCHDOG"), ("direction up", "DIRECTION"), ("lost", "LINK"), ("stop", "LINK"),
 		("probe", "PROBE"), ("touch", "PANEL"), ("rail", "ADC RAIL"), ("warm", "ADC HOT"),
 		("difference", "ADC DIFFERENCE"), ("high", "STEP HIGH"), ("low", "STEP LOW"), ("late", "DEADLINE"),
@@ -310,6 +310,10 @@ def faults(raw, names):
 		if fault in expected:
 			check(len(b.groups) == expected[fault], fault, b.counts)
 	print("PASS", len(cases), "armed stops on the timer, link, touch, probe, ADC and driver pins", flush=True)
+
+
+def faults(raw, names):
+	active_stops(raw, names)
 	cases = (("missing", "TOWER SPREAD", 0, [56, 48, 128]), ("stuck", "NO RELEASE", 1, [160]*3),
 		("lost contact", "LOST CONTACT", 0, [38, 38, 30]), ("recontact", "RECONTACT", 1, [12]*3),
 		("early", "REPEAT ERROR", 2, [139, 141, 141]), ("late repeat", "NO CONTACT", 2, [180, 160, 160]),

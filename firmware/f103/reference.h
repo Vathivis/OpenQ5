@@ -3,6 +3,13 @@
 
 #include "homing.h"
 
+#if OPENQ5_REVISION >= 10
+// One supervised setup. First-pass limits are independent because the
+// three unreferenced carriages can start at different heights.
+enum { Q5_SEEK_X = 8*Q5_UNITS, Q5_SEEK_Y = 16*Q5_UNITS, Q5_SEEK_Z = 4*Q5_UNITS };
+enum { Q5_PARK = 10*Q5_UNITS };
+#endif
+
 // One short cold reference cycle. The caller owns the watchdog, link,
 // power checks, ADC, touch and unconditional stop on return.
 typedef struct {

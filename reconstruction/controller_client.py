@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Check the output-locked examples on DEV-04 through DEV-09. No file or print command."""
+"""Check the output-locked examples on DEV-04 through DEV-10. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 import re
@@ -116,11 +116,11 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 		request = f"SIM PROFILE grid={grid}"+(" rim=89" if rim else "")
 	mode, image, state = usb.info(link)
 	release = usb.identify(image)
-	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05", "dev-06", "dev-07", "dev-08", "dev-09"),
-		"Expected confirmed DEV-04 through DEV-09")
+	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05", "dev-06", "dev-07", "dev-08", "dev-09", "dev-10"),
+		"Expected confirmed DEV-04 through DEV-10")
 	require(release != "dev-04" or (grid is None and action not in ("path", "fast", "arc")),
 		"Select DEV-05 or later for this check")
-	require(action != "arc" or release in ("dev-06", "dev-07", "dev-08", "dev-09"), "Select DEV-06 or later for this check")
+	require(action != "arc" or release in ("dev-06", "dev-07", "dev-08", "dev-09", "dev-10"), "Select DEV-06 or later for this check")
 	usb.healthy(link, image, trial=True)
 	report(release.upper(), image.fields())
 	reader = Session(link, clock=clock, pause=pause)
@@ -148,7 +148,7 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	if action == "status" and release != "dev-04":
 		last = timing(command("TIMING?"))
 		report(last)
-		if release in ("dev-07", "dev-08", "dev-09"):
+		if release in ("dev-07", "dev-08", "dev-09", "dev-10"):
 			report(*command("TIMING AGE?"))
 		if last.status == "RUNNING":
 			current = last
@@ -158,8 +158,8 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	if action != "status":
 		require(current.state not in (1, 2), "A preview is already in progress")
 	if action in ("path", "fast", "arc"):
-		current = measure(command, action, report, clock, pause, coherent=release in ("dev-06", "dev-07", "dev-08", "dev-09"))
-		if release in ("dev-07", "dev-08", "dev-09"):
+		current = measure(command, action, report, clock, pause, coherent=release in ("dev-06", "dev-07", "dev-08", "dev-09", "dev-10"))
+		if release in ("dev-07", "dev-08", "dev-09", "dev-10"):
 			ages = command("TIMING AGE?")
 			report(*ages)
 			require(len(ages) == 1, "Missing sample time report")

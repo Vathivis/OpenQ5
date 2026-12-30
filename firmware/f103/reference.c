@@ -3,7 +3,12 @@
 #include "reference.h"
 #include "bench.h"
 
-enum { APPROACH = 8*Q5_UNITS, SKEW = Q5_UNITS, PERIOD = 5000 };
+#if OPENQ5_REVISION >= 10
+enum { APPROACH = Q5_SEEK_Y };
+#else
+enum { APPROACH = 8*Q5_UNITS };
+#endif
+enum { SKEW = Q5_UNITS, PERIOD = 5000 };
 
 int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 	if (m->home[2] != 30000 || !q5_home_begin(&r->home, d, m, APPROACH))
@@ -98,6 +103,7 @@ static const char *fault(unsigned code) {
 	}
 }
 
+#if OPENQ5_REVISION < 10
 static int skew(const unsigned moved[3]) {
 	unsigned low = moved[0], high = low;
 	for (unsigned i = 1; i < 3; ++i) {
@@ -108,6 +114,7 @@ static int skew(const unsigned moved[3]) {
 	}
 	return high-low > SKEW;
 }
+#endif
 
 static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	unsigned e = (mask & 1 ? BIT(3) : 0) | (mask & 2 ? BIT(0) : 0);
@@ -138,6 +145,36 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	return q5_reference_poll(r);
 }
 
+#if OPENQ5_REVISION >= 10
+// The three towers now have a common reference. Count the same number
+// of downward edges from each switch. Do not apply calibration offsets
+// or start the second seek used by the normal calibrated home cycle.
+static const char *park(Q5Reference *r, unsigned raw, unsigned *pulses) {
+	Q5Home *h = &r->home;
+	unsigned down = r->counts[Q5_HOME_BACK-Q5_HOME_SEEK][0];
+	if (r->up || h->positive)
+		return "DIRECTION";
+	for (unsigned i = 0; i < 3; ++i) {
+		unsigned bit = 1u << i;
+		if (raw & bit) {
+			if (h->stable & bit)
+				return "RECONTACT";
+			h->same[i] = 0;
+		} else if (++h->same[i] >= 3) {
+			h->stable |= bit;
+		}
+	}
+	if (down >= 2*Q5_UNITS && h->stable != 7)
+		return "NO RELEASE";
+	if (down == Q5_PARK) {
+		h->phase = Q5_HOME_DONE;
+		h->delay_us = 0;
+		return 0;
+	}
+	return pulse(r, 7, pulses);
+}
+#endif
+
 const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pulses) {
 	Q5Home *h = &r->home;
 	unsigned prior = h->phase, raw = inputs();
@@ -149,12 +186,32 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 	// toward the three successive confirmations.
 	if (r->up && (r->contact & ~raw))
 		return "UNSTABLE";
+#if OPENQ5_REVISION >= 10
+	if (prior == Q5_HOME_BACK)
+		return park(r, raw, pulses);
+	// Permit contact on the last allowed edge. Stop the whole group
+	// before issuing an extra edge on any tower with no contact.
+	if (h->phase == Q5_HOME_SEEK) {
+		if (!(raw & 1) && h->moved[0] >= Q5_SEEK_X)
+			return "X LIMIT";
+		if (!(raw & 2) && h->moved[1] >= Q5_SEEK_Y)
+			return "Y LIMIT";
+		if (!(raw & 4) && h->moved[2] >= Q5_SEEK_Z)
+			return "Z LIMIT";
+	}
+#endif
 	r->contact = 0;
 	if (q5_home_tick(h, raw, elapsed_us) == Q5_HOME_FAILED)
 		return fault(h->fault);
 	if (h->phase == Q5_HOME_DONE)
 		return inputs() ? "FINAL INPUT" : 0;
 	if (prior != h->phase) {
+#if OPENQ5_REVISION >= 10
+		if (h->phase == Q5_HOME_BACK)
+			h->delay_us = PERIOD;
+		else if (h->phase != Q5_HOME_SEEK)
+			return "PHASE";
+#endif
 		if (h->step)
 			return "PHASE";
 		if (r->up != h->positive && !set_direction(r, h->positive, 0))
@@ -165,8 +222,10 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 		return 0;
 	if (h->phase < Q5_HOME_SEEK || h->phase > Q5_HOME_ALIGN || h->step > 7 || r->up != h->positive)
 		return "STEP PLAN";
+#if OPENQ5_REVISION < 10
 	if (skew(h->moved))
 		return "TOWER SPREAD";
+#endif
 	return pulse(r, h->step, pulses);
 }
 

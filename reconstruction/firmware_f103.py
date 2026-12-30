@@ -21,6 +21,7 @@ NEXT = OUT/"dev06"
 DESCENT = OUT/"dev07"
 SENSING = OUT/"dev08"
 REFERENCE = OUT/"dev09"
+INDEPENDENT = OUT/"dev10"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -51,6 +52,7 @@ TARGETS = {
 	7: (DESCENT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 	8: (SENSING, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 	9: (REFERENCE, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
+	10: (INDEPENDENT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 }
 
 
@@ -121,6 +123,7 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check(bench <= syms.keys() and b"BENCH WATCH\0" in data)
 					check((b"BENCH DESCEND\0" in data) == (revision in (7, 8)))
 					check((b"BENCH REFERENCE\0" in data) == (revision >= 9))
+					check((b"MAX UP MM   X 8   Y 16   Z 4\0" in data) == (revision == 10))
 					for name_ref in ("q5_reference_start", "q5_reference_tick", "q5_reference_report"):
 						check((name_ref in syms) == (revision >= 9))
 					check(all(word not in data for word in (b"BENCH LOWER", b"BENCH NOZZLE", b"BENCH BED", b"HEAT US")))

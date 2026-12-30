@@ -1,5 +1,7 @@
 # DEV-09 tower homing test
 
+The [DEV-10 test](F103-park.md) uses one approach and a common 10 mm descent. This page describes the earlier DEV-09 test.
+
 **Development test for one supervised Q5.** This application contains F103 motor output code. It permits a short tower test with local confirmation. It has no printing, extrusion or heater command. USB installation is limited to the reviewed pair. The [previous direction check](F103-sensing.md#first-direction-check) used DEV-08.
 
 ## What the test does
