@@ -1,0 +1,244 @@
+# /// script
+# requires-python = ">=3.15"
+# dependencies = ["pyserial==3.5"]
+# ///
+"""PC side of the OpenQ5 USB diagnostic update. No device action on import."""
+from argparse import ArgumentParser
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+import re
+from struct import unpack_from
+import time
+from zipfile import ZipFile
+from zlib import crc32
+
+FIRMWARE = "FIRMWARE_NAME:OpenQ5 F103 DIAG-02 TOOLS UNVERIFIED"
+LOCKS = "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
+BASE = {"A": 0x08012200, "B": 0x08046200}
+MAX_SIZE = 0x33e00
+BUNDLE = Path("build/usb-f103/OpenQ5-F103-USB1-UNVERIFIED.zip")
+# Only reviewed, matched pairs. No command-line override for an arbitrary binary.
+APPROVED = {
+	"A": "df92dd1bf9c86ff6819bfe4d4c98462ec3619247dbddf02a665d372e36096229",
+	"B": "666126e48d4970f5293a38742780a4d586dfbe3762a28bc71148676893885c0b",
+}
+
+
+class UpdateError(Exception):
+	pass
+
+
+def require(condition, reason):
+	if not condition:
+		raise UpdateError(reason)
+
+
+def validate(slot, data):
+	require(516 <= len(data) <= MAX_SIZE and len(data)%4 == 0, "Invalid application length")
+	v = unpack_from("<78I", data)
+	start = BASE[slot]
+	require(v[0] == 0x2000f690 and v[1] == start+513 and v[76:] == (0x31513546, start),
+		"Wrong Q5 ABI or slot")
+	for i in range(1, 76):
+		if i in (7, 8, 9, 10, 13):
+			require(v[i] == 0, "Nonzero reserved vector")
+		else:
+			require(v[i] & 1 and start+512 <= v[i] < start+len(data), "Vector outside executable")
+	require(sha256(data).hexdigest() == APPROVED[slot], "Application has not passed this release review")
+
+
+def load_bundle(path=BUNDLE):
+	with ZipFile(path) as archive:
+		require(sorted(archive.namelist()) == ["A.slot", "B.slot"], "Expected exactly two Q5 slots")
+		require(all(516 <= entry.file_size <= MAX_SIZE for entry in archive.infolist()), "Invalid slot size")
+		slots = {slot: archive.read(slot+".slot") for slot in BASE}
+	for slot, data in slots.items():
+		validate(slot, data)
+	return slots
+
+
+@dataclass(frozen=True)
+class Image:
+	slot: str
+	sequence: int
+	length: int
+	crc: int
+
+	def fields(self):
+		return f"{self.slot}{self.sequence:08X}{self.length:08X}{self.crc:08X}"
+
+
+def packet(body):
+	return "!"+body+f"{crc32(body.encode('ascii')):08X}"
+
+
+def decode(text):
+	match = re.fullmatch(r"OQ5/1 (BOOT|APP) ([AB]) ([0-9A-F]{8}) ([0-9A-F]{8}) ([0-9A-F]{8}) (OK|TRIAL)", text)
+	require(match, "Unknown USB updater or no valid confirmed slot")
+	mode, slot, seq, length, crc, state = match.groups()
+	item = Image(slot, int(seq, 16), int(length, 16), int(crc, 16))
+	require(0 < item.sequence and 516 <= item.length <= MAX_SIZE and item.length%4 == 0, "Invalid metadata")
+	return mode, item, state
+
+
+def info(link):
+	return decode(link.request("Q5?"))
+
+
+def healthy(link):
+	require(link.request("M115") == FIRMWARE, "Unexpected application identity")
+	require(link.request("STATUS") == LOCKS, "Diagnostic lock report missing")
+
+
+def monitor(link, current):
+	try:
+		link.request("Q5ENTER", transition=True)
+	except TimeoutError:
+		# A transition can lose its greeting. Query state before proceeding.
+		pass
+	require(info(link) == ("BOOT", current, "OK"), "Updater did not select the expected default")
+
+
+def run_default(link, expected):
+	link.request("Q5RUN", transition=True)
+	require(info(link) == ("APP", expected, "OK"), "Default application did not start")
+	healthy(link)
+
+
+def transfer(link, target, data, write, progress=None):
+	op = "W" if write else "V"
+	require(link.request(packet(op+target.fields())) == "OK "+op, "Transfer not accepted")
+	for offset in range(0, len(data), 256):
+		part = data[offset:offset+256]
+		line = packet(f"D{offset:08X}"+part.hex().upper())
+		end = offset+len(part)
+		for attempt in range(3):
+			try:
+				reply = link.request(line)
+			except TimeoutError:
+				if attempt == 2:
+					raise
+				continue
+			require(reply == f"OK D {end:08X}", "Wrong block acknowledgement")
+			break
+		if progress:
+			progress(end, len(data))
+	expected = ("STAGED " if write else "CHECKED ")+f"{target.crc:08X}"
+	require(link.request(packet("F"+target.fields())) == expected, "Final checksum mismatch")
+
+
+def update(link, slots, *, install=False, progress=None):
+	# A RAM pass exercises the whole transport before any erase or program command.
+	for slot in BASE:
+		validate(slot, slots[slot])
+	mode, current, state = info(link)
+	require(state == "OK" and current.sequence < 0xffffffff, "Unconfirmed application or exhausted counter")
+	if mode == "APP":
+		healthy(link)
+		monitor(link, current)
+	other = "B" if current.slot == "A" else "A"
+	data = slots[other]
+	target = Image(other, current.sequence+1, len(data), crc32(data))
+	transfer(link, target, data, False, progress)
+	if not install:
+		run_default(link, current)
+		return current
+	require(info(link) == ("BOOT", current, "OK"), "Default changed during RAM test")
+	transfer(link, target, data, True, progress)
+	link.request(packet("T"+target.fields()), transition=True)
+	require(info(link) == ("APP", target, "TRIAL"), "Wrong trial image")
+	healthy(link)
+	require(link.request(packet("K"+target.fields())) == "OK K", "Confirmation failed")
+	require(info(link) == ("APP", target, "OK"), "Confirmation not observed")
+	# Re-enter the actual selector and start its default, without relying on DTR.
+	monitor(link, target)
+	run_default(link, target)
+	return target
+
+
+class SerialLink:
+	def __init__(self, port):
+		self.port = port
+
+	def request(self, line, *, transition=False):
+		query = line in ("Q5?", "M115", "STATUS")
+		for _ in range(4 if query else 1):
+			self.port.write((line+"\n").encode("ascii"))
+			deadline = time.monotonic()+(5 if transition else 3)
+			lines = []
+			while time.monotonic() < deadline:
+				raw = self.port.read_until(b"\n", 156)
+				if not raw:
+					if query:
+						break
+					continue
+				try:
+					row = raw.decode("ascii").strip()
+				except UnicodeDecodeError as error:
+					raise UpdateError("Unexpected USB encoding") from error
+				if not raw.endswith(b"\n"):
+					break
+				if not row:
+					continue
+				if row.startswith(("ERR", "Error:")):
+					if query and row in ("ERR LINE", "Error:Invalid line"):
+						break
+					raise UpdateError(row)
+				if transition:
+					if row.startswith("OQ5/1 "):
+						return row
+					require(row in (FIRMWARE, LOCKS), "Unexpected handoff text")
+				elif line in ("M115", "STATUS"):
+					if row == "ok":
+						require(len(lines) == 1, "Invalid application response")
+						return lines[0]
+					lines.append(row)
+					require(len(lines) <= 1, "Unsolicited application text")
+				else:
+					return row
+			if query:
+				time.sleep(0.13)
+				self.port.write(b"\n")
+				time.sleep(0.09)
+				self.port.reset_input_buffer()
+		raise TimeoutError("USB response incomplete")
+
+
+def main():
+	import serial
+	from serial.tools.list_ports import comports
+	parser = ArgumentParser(description=__doc__)
+	parser.add_argument("action", choices=("status", "check", "install"))
+	parser.add_argument("--port", required=True, help="Q5 CH340 port, for example COM7")
+	args = parser.parse_args()
+	slots = load_bundle() if args.action != "status" else None
+	found = [p for p in comports() if p.device.casefold() == args.port.casefold()
+		and (p.vid, p.pid) == (0x1a86, 0x7523)]
+	require(len(found) == 1, "Specified Q5 CH340 port not present")
+	port = serial.Serial(port=None, baudrate=115200, timeout=0.25, write_timeout=2)
+	port.dtr = port.rts = False
+	port.port = found[0].device
+	with port:
+		link = SerialLink(port)
+		time.sleep(0.2)
+		port.reset_input_buffer()
+		if args.action == "status":
+			try:
+				print("OpenQ5 USB", *info(link))
+			except (UpdateError, TimeoutError):
+				healthy(link)
+				print("DIAG-02 Tools is online. USB updater unavailable. One SD bootstrap is required.")
+			return
+		def progress(n, total):
+			if n == total or n%4096 == 0:
+				print("Transferred", n, "of", total, flush=True)
+		result = update(link, slots, install=args.action == "install", progress=progress)
+		print("Confirmed default" if args.action == "install" else "RAM check passed. Default unchanged.", result)
+
+
+if __name__ == "__main__":
+	try:
+		main()
+	except (UpdateError, OSError) as exc:
+		raise SystemExit(f"Stopped. Check status before retrying. {exc}") from exc
