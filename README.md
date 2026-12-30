@@ -6,7 +6,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **[DEV-14 runs on the Q5](docs/F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, sensor scan and watchdog reset passed. Heat and motion stayed locked during these checks. The [17 critical path reviews](docs/F103-critical-review.md) cover [clocks](docs/F103-clocks.md), homing, sensors, USB recovery, timer events and file handling.
 
-**[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. The current native controller uses virtual contacts.
+**[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. [DEV-14 calculated 81 virtual contacts](docs/F103-grid-editor.md#dev-14-temporary-grid-on-the-q5) from the example profile on the Q5. The card profile stayed at its 10 × 10 default.
 
 **[Check a G-code file on your PC](docs/F103-job-preview.md)** with the DEV-14 interpreter. It checks extruder resets before homing, corrected travel limits and [temperature changes](docs/F103-native-temperature.md#dev-14-target-changes). Select `--revision 13` to compare earlier behavior. The preview reports the first error or pause, the source line and the simulated steps. You can also apply a virtual survey from `Q5.CFG`. No printer connection is needed.
 

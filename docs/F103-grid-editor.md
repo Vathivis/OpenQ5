@@ -41,6 +41,20 @@ The client validates the bytes before it looks for the adapter. It constructs on
 
 On DEV-09 and later, a completed survey replaces the [simulated map in RAM](F103-reference.md#use-a-completed-grid-in-a-file-preview) and switches correction off for the next preview. `SIM MAP?` reports that map. `M503` still reports the card settings. Neither command changes the physical calibration.
 
+## DEV-14 temporary grid on the Q5
+
+The [repository example](../Q5.CFG) selects `grid=9` and `rim=89`. The PC read this file and sent the two settings to DEV-14 in slot A. The Q5 calculated 81 virtual contacts in 30.1 seconds. The following results matched the linked ARM program in the emulator.
+
+| Report | Result |
+| --- | --- |
+| Virtual job | 2 commands, 8 bytes, 214,179 ticks |
+| Simulated elapsed time | 268,579 ms |
+| Simulated X, Y, Z and extruder steps | 170,906 / 164,366 / 134,760 / 0 |
+| Profile before and after | `Q5 grid=10 rim=0 source=DEFAULT` |
+| Model map after the run | `SIM GRID 9X9 RIM 89 NEXT OFF FILE NONE` |
+
+The map was in RAM with correction off. The Q5 reported both targets and both power readings at zero, no serial errors or dropped bytes, and no new switch contacts. The test did not read an actual `Q5.CFG` from the printer card, move a tower or measure the bed. The model step totals describe a simulated path only.
+
 ## Offline verification
 
 The following command needs Node.js and the project Python packages. It does not open a serial port, use a physical SD card or contact the printer.

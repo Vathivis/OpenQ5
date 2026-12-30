@@ -163,6 +163,24 @@ def compare_client(model, raw, names, profiles, pairs):
 	b.expect("SIM MAP?", "SIM GRID 13X13 RIM 89 NEXT OFF FILE NONE", "ok")
 	b.idle()
 	print("PASS PC file check, split serial reads, 169 temporary contacts, unchanged card profile", flush=True)
+	if model is PrehomeBoard:
+		# The real DEV-14 board used the default card profile and an
+		# editor file with a different point count and second ring.
+		b = model(raw, names, 0x8552).boot()
+		b.expect("M503", board.DEFAULT, "ok")
+		b.expect("SIM MAP?", "SIM GRID NONE", "ok")
+		cable = SplitCable(b)
+		starts = b.card.starts
+		grid, rim = client.grid_profile(next(bytes(d) for n, r, d, _ in profiles if (n, r) == (9, 89)))
+		result = client.run(cable.client(), "grid", grid=grid, rim=rim, pause=advance, report=lambda *args: None)
+		require(result == client.Result("GRID 9X9 RIM 89", "COMPLETE", 3, 2, 214179, 268579, 81, 8,
+			(170906, 164366, 134760, 0), 0, 0), result)
+		require(b.card.starts == starts and [s for s in cable.records if s.startswith(b"SIM ")] ==
+			[b"SIM PROFILE grid=9 rim=89\n"])
+		b.expect("M503", board.DEFAULT, "ok")
+		b.expect("SIM MAP?", "SIM GRID 9X9 RIM 89 NEXT OFF FILE NONE", "ok")
+		b.idle()
+		print("PASS DEV-14 Q5 hardware report, 81 modeled contacts with unchanged defaults", flush=True)
 
 
 def run():
