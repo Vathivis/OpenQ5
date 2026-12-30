@@ -15,7 +15,7 @@ from diagnostic_f103 import ORIGIN, check
 from diagnostic_gpio import OUTPUTS
 from diagnostic_package import archive
 from diagnostic_test import VTOR
-from usb_client import (Image, SerialLink, UpdateError, decode, healthy, info, load_bundle, monitor, recover,
+from usb_client import (Image, SerialLink, UpdateError, confirm_trial, decode, healthy, info, load_bundle, monitor, recover,
 	packet, status, transfer, update, validate)
 from usb_f103 import PREFIX, SIZE, SLOTS, header, images
 from usb_model import Machine
@@ -33,6 +33,7 @@ class Cable:
 		self.after_write = False
 		self.bad_health = False
 		self.lose_confirmation = False
+		self.lose_request = False
 
 	def client(self):
 		return SerialLink(self, pause=self.delays.add)
@@ -53,6 +54,9 @@ class Cable:
 				check(rows == ["ERR LINE"] and (program, erase) == (self.board.program, self.board.erase))
 				self.pending.append((rows[0]+"\r\n").encode())
 				return 1
+		if data.startswith(b"!K") and self.lose_request:
+			self.lose_request = False
+			return 1
 		rows = self.board.transact(data)
 		if data.startswith(b"!W"):
 			self.after_write = True
@@ -131,10 +135,13 @@ def complete(raw, slots, names):
 	check(update(link, slots) == first and b.cold_image() == before and not b.erase and not b.program)
 	check(b.panel.png() and not b.card.starts and b.panel.reg[0x36] == 0x64)
 	old = b.flash_snapshot("A")
+	cable.lose_request = True
 	result = update(link, slots, install=True)
 	check(result == second and b.flash_snapshot("A") == old)
-	check(not cable.reject_once and {0.0012, 0.0024, 0.13} <= cable.delays)
-	check(sum(data.startswith(b"!K") for data in cable.records) == 2)
+	check(not cable.reject_once and not cable.lose_request and {0.00065, 0.0012, 0.0024, 0.13} <= cable.delays)
+	attempts = [i for i, data in enumerate(cable.records) if data.startswith(b"!K")]
+	check(len(attempts) == 3)
+	check(cable.records[attempts[1]+1:attempts[2]] == [b"Q5?\n", b"M115\n", b"STATUS\n", b"Q5?\n"])
 	check(b.get(VTOR) == SLOTS["B"]+PREFIX and b.erase == pages(second.length))
 	check(b.flash_snapshot("B")[:32] == header("B", slots["B"], 2))
 	check(b.flash_snapshot("B")[PREFIX:PREFIX+second.length] == slots["B"])
@@ -241,6 +248,13 @@ def failures(raw, slots, names):
 	start(b.cold_image(), names, old)
 	check(b.request(packet("K"+old.fields())) == "ERR Q5")
 	check(b.request(packet("K"+replace(new, crc=new.crc ^ 1).fields())) == "ERR Q5")
+	# A missed confirmation plus a subsequent lock failure must leave B a trial.
+	wire = Cable(b)
+	wire.lose_request = wire.after_write = wire.bad_health = True
+	before = b.cold_image()
+	rejected(confirm_trial, wire.client(), new)
+	check(sum(line.startswith(b"!K") for line in wire.records) == 1)
+	check(before == b.cold_image() and info(b) == ("APP", new, "TRIAL"))
 	b.failed = "unlock"
 	check(b.request(packet("K"+new.fields())) == "ERR Q5")
 	start(b.cold_image(), names, old)
@@ -293,7 +307,7 @@ def verify():
 	damage(ab, slots, names)
 	print("PASS 12 damaged slots, six incorrect contracts with correct CRC and no valid slot", flush=True)
 	failures(raw, slots, names)
-	print("PASS flash failures, interrupted uploads, lost replies, malformed blocks and failed trial", flush=True)
+	print("PASS flash failures, interrupted uploads, lost confirmation request and reply, lock failure and failed trial", flush=True)
 	safety(raw, slots, names)
 	print("PASS all 13 actuator fault checks and no SD access", flush=True)
 

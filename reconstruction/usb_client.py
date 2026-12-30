@@ -161,6 +161,24 @@ def transfer(link, target, data, write, progress=None):
 	require(link.request(packet("F"+target.fields())) == expected, "Final checksum mismatch")
 
 
+def confirm_trial(link, target):
+	# A missing reply can mean either a lost request or a finished write.
+	# Retry once only after the same trial and its lock report are verified.
+	for attempt in range(2):
+		try:
+			require(link.request(packet("K"+target.fields())) == "OK K", "Confirmation failed")
+		except TimeoutError:
+			observed = info(link)
+			if observed == ("APP", target, "OK"):
+				return
+			require(not attempt and observed == ("APP", target, "TRIAL"), "Confirmation not observed")
+			healthy(link)
+			require(info(link) == observed, "Trial changed before confirmation retry")
+			continue
+		require(info(link) == ("APP", target, "OK"), "Confirmation not observed")
+		return
+
+
 def update(link, slots, *, install=False, progress=None):
 	# A RAM pass exercises the whole transport before any erase or program command.
 	for slot in BASE:
@@ -186,12 +204,7 @@ def update(link, slots, *, install=False, progress=None):
 	except (TimeoutError, UpdateError) as error:
 		recover(link, current)
 		raise UpdateError("Trial failed. Previous application restarted and verified") from error
-	try:
-		require(link.request(packet("K"+target.fields())) == "OK K", "Confirmation failed")
-	except TimeoutError:
-		# Never repeat an uncertain commit. Read the actual selection below.
-		pass
-	require(info(link) == ("APP", target, "OK"), "Confirmation not observed")
+	confirm_trial(link, target)
 	# Re-enter the actual selector and start its default, without relying on DTR.
 	monitor(link, target)
 	run_default(link, target)
@@ -207,6 +220,10 @@ class SerialLink:
 		# USB1 polls USART3. Entire CH340 bursts caused ERR LINE on the Q5.
 		# Space the characters but keep the packet and its CRC unchanged.
 		delay = 0.0024 if line.startswith("!") else 0.0012
+		# The short confirmation goes to the running touch application.
+		# Its first 2.4 ms transfer timed out. A 0.65 ms interval succeeded.
+		if line.startswith("!K"):
+			delay = 0.00065
 		for byte in line.encode("ascii"):
 			require(self.port.write(bytes([byte])) == 1, "Short USB write")
 			self.pause(delay)
