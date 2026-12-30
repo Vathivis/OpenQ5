@@ -1,0 +1,232 @@
+# /// script
+# requires-python = ">=3.15"
+# dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
+# ///
+"""Exercise the actual USB client, ARM monitor and slot applications entirely offline."""
+from collections import deque
+from unicorn import arm_const as arm
+from dataclasses import replace
+from struct import pack_into
+import sys
+import zlib
+
+from diagnostic_f103 import ORIGIN, check
+from diagnostic_gpio import OUTPUTS
+from diagnostic_test import VTOR
+from usb_client import (Image, SerialLink, UpdateError, decode, healthy, monitor,
+	packet, run_default, transfer, update, validate)
+from usb_f103 import PREFIX, SIZE, SLOTS, header, images
+from usb_model import Machine
+
+
+class Cable:
+	"""The same byte framing as pyserial. Firmware provides every reply."""
+	def __init__(self, board):
+		self.board = board
+		self.pending = deque()
+		self.records = []
+		self.after_write = False
+		self.bad_health = False
+		self.drop = False
+
+	def write(self, data):
+		check(data.endswith(b"\n") and b"\n" not in data[:-1] and not self.pending)
+		self.records.append(data)
+		rows = self.board.transact(data)
+		if data.startswith(b"!W"):
+			self.after_write = True
+		if self.after_write and self.drop and data.startswith(b"!D00000500"):
+			self.drop = False
+			return
+		if self.after_write and self.bad_health and data == b"STATUS\n":
+			rows = ["SIMULATED MISSING LOCKS", "ok"]
+		if data.startswith(b"!K") and rows == ["OK K"]:
+			self.board.protected = self.board.get(VTOR)-PREFIX
+		self.pending.extend((row+"\r\n").encode() for row in rows)
+
+	def read_until(self, sep, limit):
+		check(sep == b"\n" and limit >= 80)
+		return self.pending.popleft() if self.pending else b""
+
+	def reset_input_buffer(self):
+		self.pending.clear()
+
+
+def rejected(function, *args, **kwargs):
+	try:
+		function(*args, **kwargs)
+	except UpdateError:
+		return
+	raise AssertionError("Expected the PC client to stop")
+
+
+def target(slots, slot="B", seq=2):
+	return Image(slot, seq, len(slots[slot]), zlib.crc32(slots[slot]))
+
+
+def start(raw, names, expected, lcd=0xffff):
+	b = Machine(raw, names, lcd)
+	check(decode(b.transact()[-1]) == ("BOOT", expected, "OK"))
+	b.protected = SLOTS[expected.slot]
+	check(decode(b.auto()[-1]) == ("APP", expected, "OK"))
+	healthy(b)
+	return b
+
+
+def complete(raw, slots, names):
+	first, second = target(slots, "A", 1), target(slots)
+	b = start(raw, names, first, 0x8552)
+	cable = Cable(b)
+	link = SerialLink(cable)
+	before = b.cold_image()
+	check(update(link, slots) == first and b.cold_image() == before and not b.erase and not b.program)
+	check(b.panel.png() and not b.card.starts and b.panel.reg[0x36] == 0x64)
+	old = b.flash_snapshot("A")
+	result = update(link, slots, install=True)
+	check(result == second and b.flash_snapshot("A") == old)
+	check(b.get(VTOR) == SLOTS["B"]+PREFIX and b.erase == 8)
+	check(b.flash_snapshot("B")[:32] == header("B", slots["B"], 2))
+	check(b.flash_snapshot("B")[PREFIX:PREFIX+second.length] == slots["B"])
+	check(b.cold_image()[:SLOTS["A"]-ORIGIN] == before[:SLOTS["A"]-ORIGIN])
+	ab = b.cold_image()
+	b = start(ab, names, second, 0x9341)
+	check(b.panel.reg[0x36] == 0x28)
+	old = b.flash_snapshot("B")
+	next_a = update(SerialLink(Cable(b)), slots, install=True)
+	check(next_a == target(slots, "A", 3) and b.flash_snapshot("B") == old)
+	check(b.flash_snapshot("A")[PREFIX:PREFIX+next_a.length] == slots["A"])
+	start(b.cold_image(), names, next_a)
+	check(b.erase == 8)
+	return ab
+
+
+def damage(ab, slots, names):
+	# A broken candidate, torn header or partly programmed confirmation must
+	# never win selection. Do not repair or erase the broken slot during boot.
+	for offset in (0, 4, 8, 12, 16, 20, 24, 28, 30, PREFIX, PREFIX+305, PREFIX+1024):
+		bad = bytearray(ab)
+		bad[SLOTS["B"]-ORIGIN+offset] ^= 0x40
+		b = start(bytes(bad), names, target(slots, "A", 1))
+		check(not b.erase and not b.program)
+	for offset, value in ((0, 0), (4, SLOTS["A"]+513), (8, ORIGIN+1), (28, 1),
+			(304, 0), (308, SLOTS["A"]+PREFIX)):
+		# Coherent CRC over intentionally invalid vectors or contract.
+		bad = bytearray(ab)
+		payload = bytearray(slots["B"])
+		pack_into("<I", payload, offset, value)
+		base = SLOTS["B"]-ORIGIN
+		bad[base:base+32] = header("B", payload, 2)
+		bad[base+PREFIX:base+PREFIX+len(payload)] = payload
+		start(bytes(bad), names, target(slots, "A", 1))
+	bad = bytearray(ab)
+	for slot in SLOTS.values():
+		bad[slot-ORIGIN] = 0
+	b = Machine(bytes(bad), names)
+	check(b.transact() == ["OQ5/1 BOOT NO VALID SLOT"])
+	check(b.request("Q5RUN") == "ERR Q5")
+	rejected(update, b, slots, install=True)
+	check(not b.erase and not b.program)
+
+
+def blocks(b, image, data, count):
+	check(b.request(packet("W"+image.fields())) == "OK W")
+	for offset in range(0, count*256, 256):
+		part = data[offset:offset+256]
+		line = packet(f"D{offset:08X}"+part.hex().upper())
+		check(b.request(line) == f"OK D {offset+len(part):08X}")
+
+
+def failures(raw, slots, names):
+	old, new = target(slots, "A", 1), target(slots)
+	for fault in ("unlock", "erase", "program", "density"):
+		b = start(raw, names, old)
+		b.failed = fault
+		if fault == "density":
+			b.put(0x1ffff7e0, 256, 2)
+		monitor(b, old)
+		rejected(transfer, b, new, slots["B"], True)
+		check(b.locked and not b.card.starts)
+		start(b.cold_image(), names, old)
+	b = start(raw, names, old)
+	monitor(b, old)
+	for item in (old, replace(new, slot="A"), replace(new, sequence=0), replace(new, sequence=3),
+			replace(new, length=0), replace(new, length=SIZE), replace(new, length=517)):
+		check(b.request(packet("W"+item.fields())) == "ERR Q5")
+	for line in ("!", "!X", "A"*550, packet("F"+new.fields()), packet("T"+new.fields()),
+			packet("K"+new.fields()), packet("D00000000FFFFFFFF"), "!W"+new.fields()+"00000000"):
+		check(b.request(line).startswith("ERR"))
+	for mask in (1, 2, 4, 8):
+		data = (packet("W"+new.fields())+"\n").encode()
+		check(b.transact(data, errors={5: mask}) == ["ERR LINE"])
+	check(not b.erase and not b.program)
+	blocks(b, new, slots["B"], 1)
+	for offset in (0, 512, 0xffffff00):
+		check(b.request(packet(f"D{offset:08X}"+"AB"*256)) == "ERR Q5")
+	check(b.request(packet("F"+new.fields())) == "ERR Q5")
+	check(not b.erase and not b.program)
+	check(decode(b.auto(12000001)[-1]) == ("APP", old, "OK"))
+	monitor(b, old)
+	rejected(transfer, b, replace(new, crc=new.crc ^ 1), slots["B"], True)
+	start(b.cold_image(), names, old)
+	for count in (1, 6, 32, 61):
+		b = start(raw, names, old)
+		monitor(b, old)
+		blocks(b, new, slots["B"], count)
+		start(b.cold_image(), names, old)
+	b = start(raw, names, old)
+	monitor(b, old)
+	b.dropped = {"00000000", "00000500", "00003C00"}
+	transfer(b, new, slots["B"], True)
+	check(not b.dropped and b.erase == 8)
+	start(b.cold_image(), names, old)
+	check(b.request(packet("T"+replace(new, sequence=4).fields())) == "ERR Q5")
+	check(decode(b.request(packet("T"+new.fields()), transition=True)) == ("APP", new, "TRIAL"))
+	start(b.cold_image(), names, old)
+	check(b.request(packet("K"+old.fields())) == "ERR Q5")
+	check(b.request(packet("K"+replace(new, crc=new.crc ^ 1).fields())) == "ERR Q5")
+	b.failed = "unlock"
+	check(b.request(packet("K"+new.fields())) == "ERR Q5")
+	start(b.cold_image(), names, old)
+	b = start(raw, names, old)
+	wire = Cable(b)
+	wire.bad_health = True
+	rejected(update, SerialLink(wire), slots, install=True)
+	check(not any(line.startswith(b"!K") for line in wire.records))
+	start(b.cold_image(), names, old)
+	monitor(b, old)
+	run_default(b, old)
+	for name in SLOTS:
+		for data in (slots[name][:-4], slots["B" if name == "A" else "A"],
+				slots[name][:-1]+bytes([slots[name][-1]^1])):
+			rejected(validate, name, data)
+
+
+def safety(raw, slots, names):
+	for port, pin, high in OUTPUTS:
+		b = Machine(raw, names)
+		b.transact()
+		b.put(port+12, (b.get(port+12) & ~(1 << pin)) | ((1-high) << pin), 4)
+		b.rx.extend((byte, 0) for byte in (packet("W"+target(slots).fields())+"\n").encode())
+		b.tx.clear()
+		b.u.emu_start(b.u.reg_read(arm.UC_ARM_REG_PC) | 1, 0, count=4200)
+		check(not b.tx and not b.program and not b.erase and b.get(VTOR) == ORIGIN)
+		b.guard.check_idle()
+
+
+def verify():
+	raw, slots, names = images()
+	for slot in slots:
+		validate(slot, slots[slot])
+	ab = complete(raw, slots, names)
+	print("PASS RAM check, A-B-A, both displays, cold defaults and exact byte comparison", flush=True)
+	damage(ab, slots, names)
+	print("PASS 12 damaged slots, six incorrect contracts with correct CRC and no valid slot", flush=True)
+	failures(raw, slots, names)
+	print("PASS flash failures, interrupted uploads, lost replies, malformed blocks and failed trial", flush=True)
+	safety(raw, slots, names)
+	print("PASS all 13 actuator fault checks and no SD access", flush=True)
+
+
+if __name__ == "__main__":
+	check(len(sys.argv) == 1)
+	verify()
