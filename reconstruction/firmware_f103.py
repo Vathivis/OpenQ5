@@ -25,6 +25,7 @@ INDEPENDENT = OUT/"dev10"
 FULL_HOME = OUT/"dev11"
 CONTACT = OUT/"dev12"
 TWO_PASS = OUT/"dev13"
+PREHOME = OUT/"dev14"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -59,6 +60,7 @@ TARGETS = {
 	11: (FULL_HOME, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	12: (CONTACT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	13: (TWO_PASS, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
+	14: (PREHOME, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 }
 
 

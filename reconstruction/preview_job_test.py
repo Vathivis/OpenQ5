@@ -2,21 +2,24 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Compare the PC job preview with the complete DEV-13 ARM images. No physical I/O."""
+"""Compare the PC job preview with the complete DEV-13 and DEV-14 ARM images. No physical I/O."""
 import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from controller_test import fixture, open_job, reach
-from firmware_f103 import images
+from firmware_f103 import images, PREHOME
 from firmware_test import touch
 from machine import require
 from native_program_file_test import example
 from native_slicer_test import ABSOLUTE, RELATIVE, END
 import preview_job as pc
+import reference_test as ref
 from reference_test import slot_b
 from two_pass_test import TwoPassBoard
+from usb_client import LOCKS
 
 
 def snapshot(b, state):
@@ -74,6 +77,46 @@ def compare(model, folder, raw, slots, names):
 	print(f"PASS {len(cases)} full PC/ARM reports, both slots and displays, 169 contacts, pauses and errors", flush=True)
 
 
+def prehome(model, folder, raw, slots, names):
+	path = folder/"PLATE000.GCO"
+	file = (pc.ROOT/"fixtures/moves.gcode").read_bytes()
+	# The repository fixture intentionally starts without a home.
+	# Its first travel command must stay blocked after the E reset.
+	travel = file.index(b"G1 Z0.20")
+	active = b"G92 E1.25\nG28\nM109 S200\nG1 E1.5 F320\nM104 S0\nM84\n"
+	cases = (
+		(b"G92 E0\n", "COMPLETE", (0, 0, 0, 0)),
+		(file, "POSITION UNKNOWN", (0, 0, 0, 0)),
+		(b"G92 E0 Z0\n", "POSITION UNKNOWN", (0, 0, 0, 0)),
+		(b"G92 E1.25\nG28\nG1 E1.5 F320\n", "COLD EXTRUSION", (832, 816, 780, 0)),
+		(active, "COMPLETE", (832, 816, 780, 92)),
+		(b"M83\n"+active, "COMPLETE", (832, 816, 780, 551)),
+	)
+	identity = "FIRMWARE_NAME:OpenQ5 F103 DEV-14"
+	for i, (job, status, steps) in enumerate(cases):
+		path.write_bytes(job)
+		result = pc.preview(path, binary=model)["job"]
+		require(result["status"] == status and result["steps"] == steps, i, result)
+		if job == file:
+			require(result["location"] == f"LINE 6 OFFSET {travel} G1" and result["commands"] == 5, result)
+		with patch.object(ref, "IDENTITY", identity), patch.object(ref, "REFERENCE", PREHOME):
+			b = (ref.ReferenceBoard(slot_b(raw, slots["B"]), names, 0x9341).boot("B") if i%2 else
+				ref.ReferenceBoard(raw, names, 0x8552).boot())
+		fixture(b, job)
+		touch(b, 85, 140)
+		touch(b, 77, 66)
+		open_job(b)
+		expected = snapshot(b, 3 if status == "COMPLETE" else 4)
+		require(result == expected, i, expected, result)
+		b.expect("M115", identity, "ok")
+		b.expect("G92 E0", "Error:Command disabled")
+		b.expect("M114", "Position unknown. Not homed.", "ok")
+		b.expect("STATUS", LOCKS, "ok")
+		b.idle()
+		require(not b.erase and not b.program)
+	print(f"PASS {len(cases)} DEV-14 PC/ARM reports, no live E reset, no writes, both slots and displays", flush=True)
+
+
 def large(model, folder):
 	path = folder/"long file.gcode"
 	# Cross 128-byte buffers, data sectors and FAT sectors many times.
@@ -125,6 +168,7 @@ def run():
 		inputs(model, folder)
 		large(model, folder)
 		compare(model, folder, *images(True, revision=13))
+		prehome(pc.compile_model(14), folder, *images(True, revision=14))
 
 
 if __name__ == "__main__":

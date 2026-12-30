@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["ziglang==0.14.1"]
 # ///
-"""Run a local G-code file through the OpenQ5 DEV-13 interpreter. No printer connection."""
+"""Run a local G-code file through a selected OpenQ5 interpreter. No printer connection."""
 from argparse import ArgumentParser
 from dataclasses import asdict
 import json
@@ -22,15 +22,16 @@ SOURCES = [f"firmware/f103/{s}.c" for s in UNITS]+["src/f103/sd_file.c", "src/f1
 	"diagnostic/f103/sensors.c", "tools/q5-preview.c"]
 
 
-def compile_model():
+def compile_model(revision=13):
+	require(revision in (13, 14), "Unsupported interpreter revision")
 	# wasm32 uses the same pointer size and file layouts as the Cortex-M3.
 	# Keep the firmware's static layout and atomic-access assertions enabled.
 	OUT.mkdir(parents=True, exist_ok=True)
-	path = OUT/"q5-preview.wasm"
+	path = OUT/f"q5-preview-dev{revision}.wasm"
 	subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "wasm32-freestanding",
 		"-std=c11", "-O2", "-g0", "-matomics", "-mbulk-memory", "-Wall", "-Wextra", "-Werror",
 		"-fno-builtin", "-ffreestanding", "-nostdlib", "-ffunction-sections", "-fdata-sections",
-		"-Wl,--no-entry", "-Wl,--export-memory", "-Wl,--gc-sections", "-DOPENQ5_REVISION=13",
+		"-Wl,--no-entry", "-Wl,--export-memory", "-Wl,--gc-sections", f"-DOPENQ5_REVISION={revision}",
 		"-DOPENQ5_OVERRIDES", "-DOPENQ5_BUFFERED", "-DOPENQ5_ARCS", "-DOPENQ5_NATIVE",
 		"-DOPENQ5_CONTROLLER", "-DOPENQ5_TIMED", *SOURCES, "-o", path], cwd=ROOT, check=True)
 	return path
@@ -41,7 +42,7 @@ def report(rows):
 	return dict(asdict(result(rows[:4])), location=rows[5], grid=rows[7], queue=rows[9])
 
 
-def preview(path, *, profile=None, correct=False, resume=False, binary=None):
+def preview(path, *, profile=None, correct=False, resume=False, binary=None, revision=13):
 	require(path.is_file() and 0 < path.stat().st_size <= 0xffffffff, "Select a nonempty FAT32-size G-code file")
 	require(not correct or profile is not None, "--correct needs a survey profile")
 	config = b""
@@ -51,7 +52,7 @@ def preview(path, *, profile=None, correct=False, resume=False, binary=None):
 			config = src.read(129)
 		grid, rim = grid_profile(config)
 	if binary is None:
-		binary = compile_model()
+		binary = compile_model(revision)
 	with path.open("rb") as job:
 		proc = subprocess.run(["node", ROOT/"tools/q5-preview.mjs", binary, config.hex(),
 			str(int(correct)), str(int(resume))], stdin=job, stdout=subprocess.PIPE, check=True)
@@ -74,17 +75,20 @@ def preview(path, *, profile=None, correct=False, resume=False, binary=None):
 def main(argv=None):
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("file", type=Path)
+	parser.add_argument("--revision", type=int, choices=(13, 14), default=13,
+		help="Select DEV-13 (default) or the experimental DEV-14 file interpreter")
 	parser.add_argument("--profile", type=Path, help="Build a simulated survey from Q5.CFG before the file")
 	parser.add_argument("--correct", action="store_true", help="Start with the simulated grid enabled")
 	parser.add_argument("--resume-pauses", action="store_true", help="Resume virtual job pauses in this run")
 	parser.add_argument("--json", action="store_true", help="Print the model reports as JSON")
 	args = parser.parse_args(argv)
-	data = preview(args.file, profile=args.profile, correct=args.correct, resume=args.resume_pauses)
+	data = preview(args.file, profile=args.profile, correct=args.correct, resume=args.resume_pauses,
+		revision=args.revision)
 	job = data["job"]
 	if args.json:
-		print(json.dumps(data))
+		print(json.dumps(dict(data, revision=args.revision)))
 	else:
-		print("OpenQ5 DEV-13 simulation only. No printer connection.")
+		print(f"OpenQ5 DEV-{args.revision} simulation only. No printer connection.")
 		if data["survey"]:
 			print(f'{data["survey"]["contacts"]} virtual contacts. {job["grid"]}')
 		print(job["name"], job["status"], job["location"])

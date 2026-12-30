@@ -158,6 +158,12 @@ static enum Q5Plan plan(Q5Travel *travel, const Q5Position *p, const Q5GCode *cm
 	default:
 		return Q5_UNSUPPORTED;
 	}
+#if OPENQ5_REVISION >= 14
+	// An E datum does not depend on the tower position. Leave XYZ
+	// unknown and reject all travel until homing establishes it.
+	if (!p->located && cmd->code == 92 && cmd->present == E)
+		return set_axes(travel, p, cmd, 1, extruder_ready);
+#endif
 	if (!p->located)
 		return Q5_NOT_HOMED;
 	int reset = cmd->code == 92;

@@ -1,4 +1,4 @@
-// PC-only adapter for the unmodified DEV-13 survey and file interpreter.
+// PC-only adapter for the selected OpenQ5 survey and file interpreter.
 // The only host operations are a read from the selected file and a report.
 #ifndef __wasm32__
 #error This adapter belongs to the offline 32-bit WebAssembly target

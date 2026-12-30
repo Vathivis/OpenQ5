@@ -180,6 +180,20 @@ def startup(raw, sections, entries, imports, offsets, evidence):
 	return cases
 
 
+def extruder_origin(raw, sections, entries, imports, offsets, single):
+	"""Check the planned E coordinate before the first G28 on a fresh machine."""
+	group = machines(raw, single, (sections, entries, imports, offsets))
+	# The Q5 uses 367 steps/mm and truncates each requested E position.
+	for line, e in (("M83", 0), ("G92 E0", 0), ("G92 E1.25", 458), ("G92 E-1.25", -458),
+			("G20", -458), ("G92 E1.0", 9321), ("G21", 9321), ("G92 E0", 0)):
+		for c in group:
+			xyz = c.read(D+0x8c, "3i"), c.read(D+0xf0, "3f")
+			c.dispatch(line)
+			require((c.read(D+0x8c, "3i"), c.read(D+0xf0, "3f")) == xyz, line, "XYZ changed")
+			require(c.read(D+0x98, "i") == (e,) and not c.queue and not c.segments, line, "E reset")
+		compare_step(group, line)
+
+
 def drive(raw, sections, entries, imports, offsets, single, evidence):
 	group = machines(raw, single, (sections, entries, imports, offsets))
 	b = group[-1]
@@ -250,6 +264,8 @@ def verify(raw, sections, entries, imports, offsets, update=False):
 	evidence = Evidence()
 	args = raw, sections, entries, imports, offsets
 	cases = startup(*args, evidence)
+	for single in (False, True):
+		extruder_origin(*args, single)
 	flows = [drive(*args, single, evidence) for single in (False, True)]
 	evidence.check(update, raw is not None)
 	return cases, flows

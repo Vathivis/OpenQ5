@@ -19,7 +19,8 @@ uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profi
 - `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
 - `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
 - The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
-- `--json` returns the complete survey and job reports plus the number of pauses resumed.
+- `--revision 14` selects the experimental DEV-14 interpreter. The default stays at DEV-13.
+- `--json` returns the selected revision, the complete survey and job reports and the number of pauses resumed.
 
 ## Read the result
 
@@ -39,6 +40,14 @@ uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gco
 
 DEV-13 reports `POSITION UNKNOWN` on line 5 at `G92 E0`, with zero steps. The fixture normally runs after an earlier homing command in the reconstruction tests. The standalone preview starts with an unknown position. It does not insert homing, heating or any other command.
 
+To check the same file with the DEV-14 interpreter, run this command.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode --revision 14
+```
+
+DEV-14 accepts `G92 E0` before homing and after `M84`. This changes only the extruder coordinate. The next line is `G1 Z0.20 F1200`. The interpreter stops there, on line 6, with `POSITION UNKNOWN` and zero steps. A reset that also specifies X, Y, Z or feed still fails before homing. The live USB command remains disabled.
+
 ## What runs
 
 The [Python launcher](../reconstruction/preview_job.py) compiles the firmware C sources for 32-bit WebAssembly. The [adapter](../tools/q5-preview.c) supplies a fixed Q5 machine profile, simulated heater settings and a single file on a virtual FAT32 volume. It uses a contiguous cluster chain and reads one sector at a time. The [Node runner](../tools/q5-preview.mjs) supplies only two operations to WebAssembly. It reads from the selected input file and receives report lines.
@@ -51,4 +60,6 @@ The controller, file reader, command parser, travel planner, temperature model a
 uv run --offline --python 3.15t reconstruction/preview_job_test.py
 ```
 
-The [test](../reconstruction/preview_job_test.py) compares 12 complete job reports across both linked DEV-13 ARM slots. It runs the ARM controller with emulated peripherals and selects each file by touch. It compares all reported counters, line positions, errors, grid state and queue results. Cases include two slicer patterns, four pauses in one file, 169 virtual contacts, cold extrusion, missing homing, a stop command, and CRLF across a sector boundary. A separate PC check reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.
+The [test](../reconstruction/preview_job_test.py) compares 12 complete job reports across both linked DEV-13 ARM slots. It runs the ARM controller with emulated peripherals and selects each file by touch. It compares all reported counters, line positions, errors, grid state and queue results. Cases include two slicer patterns, four pauses in one file, 169 virtual contacts, cold extrusion, missing homing, a stop command, and CRLF across a sector boundary. Six more reports compare the PC and the DEV-14 ARM code. The tests cover the reset alone, the fixture, a mixed-axis reset, cold extrusion after homing and two heated simulations. From `G92 E1.25`, the virtual move `G1 E1.5` gives 92 steps in absolute mode and 551 in relative mode at 367 steps/mm. The controller truncates each endpoint separately.
+
+A separate PC check reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.

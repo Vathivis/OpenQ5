@@ -2,7 +2,9 @@
 
 The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence and four-axis scheduler](F103-native-input.md) to the [two-channel temperature controller](F103-native-temperature.md). It runs in the ARM emulator and in [DEV-04](F103-controller.md). It can calculate motor steps and heater duty. It cannot change a pin. DEV-03 does not contain the interpreter.
 
-Use the [PC job preview](F103-job-preview.md) to run a local file through the DEV-13 interpreter and find the exact line of a pause or error.
+Use the [PC job preview](F103-job-preview.md) to run a local file through the DEV-13 or DEV-14 interpreter and find the exact line of a pause or error.
+
+DEV-14 permits an E-only `G92` before homing in the file model. The [recovered handler](../src/f103/dispatch_g.c) changes the planned E coordinate without inserting a move. The [native interpreter test](../reconstruction/native_extruder_origin_test.py) checks this rule in metric and inch modes, the transition through `G28`, and loss of position at `M84`. Both travel and extrusion still require a known position. No USB motion command is enabled.
 
 ## Command handling
 
