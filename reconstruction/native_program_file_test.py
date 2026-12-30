@@ -147,11 +147,61 @@ def failures(a):
 	print("PASS", total+1, "rejected or interrupted FAT32 jobs, no write requests")
 
 
+def final_pauses(a):
+	for index, op in enumerate((b"M0", b"M1", b"M25", b"M400 U1")):
+		for end in (b"", b"\n", b"\r", b"\r\n"):
+			r = Runtime(a)
+			r.line("G28")
+			r.line("M104 S60")
+			r.line("M140 S50")
+			r.line("M106")
+			require(r.advance(100000) and all(r.heat()[6:]))
+			# Put the command across either a read block or a cluster.
+			data = padded(b"", (127, 511)[index%2])+op+end
+			require(install(a, data, (5, 9) if len(data) > 512 else (5,)))
+			for _ in range(12):
+				rc = pump(r)
+				if rc == WAIT:
+					break
+				require(rc in (CHAIN, READ))
+			require(r.state()[0] == PAUSE and r.state()[6] == 5, op, end, r.state())
+			require(bool(r.state()[12]) == (not end))
+			if end:
+				require(r.position()[10] and r.state()[7] and all(r.heat()[6:]))
+			else:
+				require(not r.position()[10] and not r.state()[7] and r.heat()[6:] == (0,)*4)
+			before, reads = a.memory(STREAM, 800), disk(a)
+			require(pump(r) == WAIT and before == a.memory(STREAM, 800) and reads == disk(a))
+			require(r.call("resume", r.now))
+			if end == b"\r\n":
+				require(pump(r) == READ)
+			require(pump(r) == END and r.state()[0] == DONE and r.state()[6] == 5)
+			require(not r.position()[10] and not r.state()[7] and r.heat()[6:] == (0,)*4)
+			require(unpack("<I", a.memory(STREAM, 4))[0] == len(data) and not disk(a)[3])
+			before = a.memory(STREAM, 800)
+			require(not r.call("resume", r.now) and pump(r) == END and before == a.memory(STREAM, 800))
+
+	# A pause requested during the final move must preserve its last
+	# event. Resume must finish without a second dispatch or more steps.
+	r = Runtime(a)
+	for line in ("G28", "M104 S60", "M140 S50", "M106"):
+		r.line(line)
+	require(r.submit("G1 X1 F300", end=False) and r.call("byte", r.now, -1))
+	require(r.tick() and r.call("pause", r.now))
+	r.idle(allow_pause=True)
+	require(r.state()[0] == PAUSE and r.steps == [872, 855, 781, 0])
+	require(not r.position()[10] and not r.state()[7] and r.heat()[6:] == (0,)*4)
+	require(r.call("resume", r.now) and r.state()[0] == DONE and r.state()[6] == 5)
+	require(not r.call("resume", r.now) and not r.call("tick", r.now, 0, 1000) and not r.state()[4])
+	print("PASS 16 final pauses across FAT32 boundaries and final move with one resume, no replay")
+
+
 def run():
-	arm = Algorithms("program-file", *UNITS, "program_file",
-		extra=(SRC/"sd_file.c", SRC/"sd_fat.c", Path(__file__).with_name("native_card_fixture.c")))
+	card = (SRC/"sd_file.c", SRC/"sd_fat.c", Path(__file__).with_name("native_card_fixture.c"))
+	arm = Algorithms("program-file", *UNITS, "program_file", extra=card)
 	successful(arm)
 	failures(arm)
+	final_pauses(Algorithms("program-file-pauses", *UNITS, "program_file", extra=card, revision=14))
 
 
 if __name__ == "__main__":

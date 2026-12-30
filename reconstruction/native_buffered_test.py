@@ -9,7 +9,7 @@ from struct import pack, unpack, iter_unpack
 from build import SRC
 from machine import SRAM, require
 from native_delta_test import MACHINE, Q5, machine
-from native_executor_test import UNITS, FEED, DONE, STOP, TIMING, CANCEL, SWITCH, TEMPERATURE
+from native_executor_test import UNITS, FEED, PAUSE, DONE, STOP, TIMING, CANCEL, SWITCH, TEMPERATURE
 from native_model import Algorithms
 from native_preview_test import VIEW, FILE, RUNNING, HELD, FINISHED, REJECTED, CANCELLED
 from native_program_file_test import STREAM, disk, install, example
@@ -129,10 +129,48 @@ def faults(p):
 	print("PASS no next step on starvation, closed limit, missed compare, direction error or cancel", flush=True)
 
 
+def final_move(p):
+	job = b"G28\nG1 Z200 F600"
+	# A preview hold freezes the queue immediately. A raw pause waits
+	# for the last event to be acknowledged before entering HELD.
+	for action in ("none", "hold", "raw"):
+		p.start(job)
+		trace = bytearray()
+		sent = False
+		for _ in range(24):
+			trace += p.frames()
+			s = p.status()
+			if s[0] != RUNNING:
+				break
+			if not sent and s[1] == FEED and s[9] and s[15] > 1:
+				if action == "raw":
+					require(p.a.call("frame_pause", VIEW))
+				elif action == "hold":
+					p.pause()
+				sent = True
+		require(sent and s[9] == 1322 and not s[4] and not s[5] and not s[13] and not s[15], s)
+		if action == "raw":
+			require(s[:3] == (HELD, PAUSE, 0) and not p.frames(), s)
+			require(p.a.call("preview_continue", VIEW) and not p.frames())
+			s = p.status()
+		require(s[:3] == (FINISHED, DONE, 0) and s[6] == len(job) and not disk(p.a)[3], s)
+		require(not p.a.call("preview_continue", VIEW) and not p.frames())
+		# Only the final mode byte differs on the last recorded event.
+		mode = len(trace)-FRAME+9
+		require(trace[mode] == (PAUSE if action == "raw" else DONE))
+		observed = trace[:mode], trace[mode+1:], s
+		if action == "none":
+			control = observed
+		else:
+			require(observed == control, action, s, control[2])
+	print("PASS final buffered move, 1322 events unchanged after preview hold and raw pause")
+
+
 def run():
 	direct, queued = Player(False), Player(True)
 	compare(direct, queued)
 	faults(queued)
+	final_move(Player(True, revision=14))
 
 
 if __name__ == "__main__":

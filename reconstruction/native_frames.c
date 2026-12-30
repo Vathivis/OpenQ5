@@ -61,6 +61,11 @@ unsigned q5_frame_status(Q5Preview *v, unsigned *out) {
 
 #ifdef OPENQ5_BUFFERED
 int q5_frame_fault(Q5Preview *v, unsigned which);
+int q5_frame_pause(Q5Preview *v);
+
+int q5_frame_pause(Q5Preview *v) {
+	return q5_exec_pause(&v->exec, v->total_ms+v->sub_us/1000);
+}
 
 int q5_frame_fault(Q5Preview *v, unsigned which) {
 	Q5PulseQueue *q = &v->queue;

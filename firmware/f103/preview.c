@@ -273,6 +273,14 @@ void q5_preview_step(Q5Preview *v) {
 		return;
 	Q5Executor *x = &v->exec;
 	int ok;
+#if OPENQ5_REVISION >= 14
+	// Resuming a final pause can complete the interpreter. Finish
+	// inside the service loop so the normal owner closes the file.
+	if (x->mode == Q5_RUN_DONE) {
+		v->state = Q5_FINISHED;
+		return;
+	}
+#endif
 	if (x->mode == Q5_RUN_IDLE)
 		ok = read_source(v);
 	else if (x->mode == Q5_RUN_REMOVE)

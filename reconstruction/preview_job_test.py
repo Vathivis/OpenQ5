@@ -9,7 +9,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from controller_test import fixture, open_job, reach
+from unicorn import UC_HOOK_CODE
+from controller_test import AHB, fixture, open_job, reach
 from firmware_f103 import images, PREHOME
 from firmware_test import touch
 from machine import require
@@ -20,6 +21,7 @@ import reference_test as ref
 from reference_test import slot_b
 from two_pass_test import TwoPassBoard
 from usb_client import LOCKS
+from usb_f103 import unpack_slot
 
 
 def snapshot(b, state):
@@ -141,6 +143,57 @@ def candidate(model, folder, raw, slots, names):
 		b.idle()
 		require(not b.erase and not b.program)
 	print(f"PASS {len(cases)} DEV-14 PC/ARM reports, no live E reset, no writes, both slots and displays", flush=True)
+	final_pauses(model, folder, raw, slots, names)
+
+
+def final_pauses(model, folder, raw, slots, names):
+	path = folder/"PLATE000.GCO"
+	cases = (
+		(b"G21\nM0", 1), (b"G21\nM1 ;hold", 1), (b"G21\nM25", 1), (b"G21\nM400 U1", 1),
+		(b"M25\r\nM25", 2), (b"G21\nM25\r\n", 1), (b"G21\nM0 ;cancel", None),
+		(b"M25 X1", 0), (b"M400 U2", 0)
+	)
+	for i, (job, resumes) in enumerate(cases):
+		path.write_bytes(job)
+		paused = pc.preview(path, binary=model)
+		first = paused["job"]
+		require(not paused["resumed"] and first["status"] == ("BAD PARAMETER" if resumes == 0 else "PAUSED"), first)
+		slot = "B" if i%2 else "A"
+		_, syms = unpack_slot((PREHOME/(slot+".elf")).read_bytes(), slot)
+		record = raw if slot == "A" else slot_b(raw, slots["B"])
+		with patch.object(ref, "IDENTITY", "FIRMWARE_NAME:OpenQ5 F103 DEV-14"), patch.object(ref, "REFERENCE", PREHOME):
+			b = ref.ReferenceBoard(record, names, 0x8552 if slot == "A" else 0x9341)
+			b.boot(slot)
+		fixture(b, job)
+		touch(b, 85, 140)
+		touch(b, 77, 66)
+		# Count the actual file and SD session boundaries after directory selection.
+		calls = []
+		for name in ("q5_job_open", "q5_job_close", "q5_read_end"):
+			addr = syms[name] & ~1
+			b.u.hook_add(UC_HOOK_CODE, lambda u, pc, size, fn: calls.append(fn), user_data=name, begin=addr, end=addr)
+		open_job(b)
+		require(snapshot(b, first["state"]) == first, job)
+		if resumes != 0:
+			require(calls == ["q5_job_open"] and b.get(AHB) & 0x400, calls)
+			if resumes is None:
+				b.expect("SIM CANCEL", "ok")
+				b.summary("CANCELLED")
+			else:
+				done = pc.preview(path, binary=model, resume=True)
+				require(done["resumed"] == resumes and done["job"]["status"] == "COMPLETE", done)
+				for n in range(resumes):
+					if n:
+						reach(b, 2)
+						require(calls == ["q5_job_open"] and b.get(AHB) & 0x400, calls)
+					b.expect("SIM RESUME", "ok")
+				require(snapshot(b, 3) == done["job"] and done["job"]["consumed"] == len(job), job)
+		b.expect("SIM RESUME", "Error:Simulation state")
+		b.idle()
+		b.closed()
+		require(calls == ["q5_job_open", "q5_job_close", "q5_read_end"], calls)
+		require(not b.erase and not b.program and not b.get(AHB) & 0x400)
+	print(f"PASS {len(cases)} DEV-14 PC/ARM final pause cases, one file close on resume, cancel or error", flush=True)
 
 
 def large(model, folder):

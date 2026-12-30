@@ -102,6 +102,11 @@ int q5_exec_sample(Q5Executor *x, unsigned now, int tool, int bed, unsigned bad)
 	return 1;
 }
 
+static void wait_for_resume(Q5Executor *x, unsigned now) {
+	x->started = now;
+	x->mode = Q5_RUN_PAUSED;
+}
+
 static int finish(Q5Executor *x, unsigned now) {
 #if OPENQ5_REVISION >= 9
 	if (x->mode == Q5_RUN_HOME || x->mode == Q5_RUN_FEED ||
@@ -114,9 +119,14 @@ static int finish(Q5Executor *x, unsigned now) {
 			return temperature_error(x);
 		x->position.located = x->fan = 0;
 		x->mode = Q5_RUN_DONE;
+#if OPENQ5_REVISION >= 14
+		// An unterminated final pause still needs one resume.
+		// The end-of-file shutdown above takes effect immediately.
+		if (x->pause)
+			wait_for_resume(x, now);
+#endif
 	} else if (x->pause) {
-		x->started = now;
-		x->mode = Q5_RUN_PAUSED;
+		wait_for_resume(x, now);
 	} else {
 		x->mode = Q5_RUN_IDLE;
 	}

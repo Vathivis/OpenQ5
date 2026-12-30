@@ -48,6 +48,12 @@ uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gco
 
 DEV-14 accepts `G92 E0` before homing and after `M84`. This changes only the extruder coordinate. The next line is `G1 Z0.20 F1200`. The interpreter stops there, on line 6, with `POSITION UNKNOWN` and zero steps. A reset that also specifies X, Y, Z or feed still fails before homing. The live USB command remains disabled.
 
+## Check a pause on the last line
+
+With `--revision 14`, a final `M0`, `M1`, `M25` or `M400 U1` pauses even if the file ends without a newline. Add `--resume-pauses` to complete that file. The report counts one resume for each pause. With the default DEV-13 interpreter, a final pause without a newline is skipped.
+
+When the interpreter already knows the file has ended, it clears the simulated heater targets, power, fan and position before it waits. With a line ending, it reads the end of the file after resume. In both cases the preview clock stops during the pause. Resume does not repeat the last command.
+
 ## Check a move at the rim
 
 DEV-14 keeps the 105 mm radius. The following file has two valid endpoints. DEV-13 rounds the middle of the last line to X74.25 Y74.25, outside the bed. The preview stops on line 4.
@@ -99,5 +105,7 @@ uv run --offline --python 3.15t reconstruction/preview_job_test.py
 ```
 
 The [test](../reconstruction/preview_job_test.py) compares 12 complete job reports across both linked DEV-13 ARM slots. It runs the ARM controller with emulated peripherals and selects each file by touch. It compares all reported counters, line positions, errors, grid state and queue results. Cases include two slicer patterns, four pauses in one file, 169 virtual contacts, cold extrusion, missing homing, a stop command, and CRLF across a sector boundary. Fifteen more reports compare the PC and the DEV-14 ARM code. Two compare the cooling waits above. Seven check rim travel, grid changes and the corrected tower limits. Six cover the reset alone, the fixture, a mixed-axis reset, cold extrusion after homing and two heated simulations. From `G92 E1.25`, the virtual move `G1 E1.5` gives 92 steps in absolute mode and 551 in relative mode at 367 steps/mm. The controller truncates each endpoint separately.
+
+Nine additional DEV-14 cases check final pauses, a comment, two pauses, CRLF, cancellation and invalid parameters. The test records the ARM calls that open the file, close it and end the SD session. The session must stay open while paused. Each exit must close it once.
 
 A separate PC check reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.

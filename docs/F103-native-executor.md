@@ -27,6 +27,12 @@ This table describes the supported forms only. The interpreter stops on unsuppor
 
 The caller supplies the current clock, fresh sensor pairs and switch inputs. It also acknowledges step events. These inputs represent a simulated printer. They are separate from the settings, command decisions, heater control and movement calculations that the compiled code supplies.
 
+### A pause at end of file
+
+From DEV-14, a pause request and end of file can take effect together. The executor shuts down its virtual outputs and clears the position. It then waits for one resume. The preview stays active until its next service call so the controller can close the file. A controller pause during a move freezes the preview immediately. A pause requested directly from the executor takes effect at the command boundary.
+
+The [FAT32 test](../reconstruction/native_program_file_test.py) covers four pause commands with no line ending, LF, CR and CRLF across read or cluster boundaries. The [buffered test](../reconstruction/native_buffered_test.py) checks all 1,322 events in the last move against an uninterrupted run. The [PC and ARM test](../reconstruction/preview_job_test.py) counts file and card close calls after resume, cancel and rejection. See [final pauses](F103-job-preview.md#check-a-pause-on-the-last-line) for the DEV-13 difference.
+
 ## Speed and flow
 
 The [native model](../firmware/f103/override.c) implements the percentage ranges in the [reconstructed Q5 code](../src/f103/extruder.c). `M220 S75` selects 75 percent of the programmed feed. `M221 S80` selects 80 percent of the calculated E steps. Each command without `S` resets its own value to 100. The speed range is 25 through 500 and the flow range is 25 through 200. Values outside those ranges select the nearest limit. Only integer percentages and the single tool T0 are supported. These options require `OPENQ5_OVERRIDES`. DEV-06 enables them for previews. DEV-04 and DEV-05 keep their original interpreter.
