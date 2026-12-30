@@ -13,6 +13,8 @@ END = SLOTS["B"]+SIZE
 
 
 class Machine(Board):
+	allow_card_reads = False
+
 	def __init__(self, raw, names, lcd=0xffff):
 		self.busy = self.flags = self.keys = 0
 		self.locked = True
@@ -95,7 +97,10 @@ class Machine(Board):
 		check(self.get(VTOR) in (ORIGIN, START+PREFIX, SLOTS["B"]+PREFIX))
 		check(self.locked and not self.busy and self.u.reg_read(arm.UC_ARM_REG_PRIMASK) == 1)
 		self.guard.check_idle()
-		check(not self.card.starts)
+		if self.allow_card_reads:
+			check(not self.card.reading and not self.get(0x40021014) & 0x400)
+		else:
+			check(not self.card.starts)
 		return bytes(self.tx).decode("ascii").splitlines()
 
 	def request(self, line, *, transition=False):

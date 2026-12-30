@@ -1,0 +1,72 @@
+# /// script
+# requires-python = ">=3.15"
+# dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
+# ///
+"""Link the native OpenQ5 application for the two installed USB1 slots.
+
+Only the emulator starts the monitor built here. No SD installer is made.
+"""
+from pathlib import Path
+import sys
+import zlib
+
+import build
+from diagnostic_f103 import RAM, SOURCE, STACK, check, digest, inspect
+import usb_f103 as usb
+
+OUT = Path("build/openq5-f103")
+NATIVE = Path("firmware/f103")
+MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
+SOURCES = (
+	*(s for s in usb.COMMON if s.name != "port.c"),
+	SOURCE/"monitor.c", SOURCE/"card.c",
+	*(NATIVE/name for name in ("main.c", "adc.c", "display.c", "commands.c", "storage.c", "profile.c")),
+	*(build.SRC/name for name in ("sd_file.c", "sd_list.c", "sd_fat.c", "sd_name.c")),
+)
+
+
+def application():
+	objects = []
+	for path in SOURCES:
+		obj = OUT/("native-"+path.stem+".o")
+		flags = build.FLAGS[:4] if path.suffix == ".S" else (
+			*build.FLAGS, "-mllvm", "-enable-machine-outliner=never",
+			"-mno-unaligned-access", "-ffunction-sections", "-fdata-sections", "-fstack-usage",
+			"-DOPENQ5_NATIVE", "-DOPENQ5_FILE_PANEL")
+		build.zig("clang", *flags, "-c", path, "-o", obj)
+		objects.append(obj)
+	return objects
+
+
+def images(rebuild=False):
+	original = usb.OUT
+	try:
+		usb.OUT = OUT
+		if rebuild:
+			OUT.mkdir(parents=True, exist_ok=True)
+			usb.link("boot", usb.compile_objects("boot", usb.COMMON))
+			objects = application()
+			for name in usb.SLOTS:
+				usb.link(name, objects)
+		boot, _, _ = inspect((OUT/"boot.elf").read_bytes())
+		check(digest(boot) == MONITOR, "Monitor differs from USB1")
+		raw, slots, names = usb.images()
+		for name, data in slots.items():
+			_, syms = usb.unpack_slot((OUT/(name+".elf")).read_bytes(), name)
+			check({"q5_file_read", "openq5_next_entry", "q5_sense", "q5_request", "q5_stop"} <= syms.keys())
+			check(not {"q5_file_write", "diag02_main", "diag02_temperatures"} & syms.keys())
+			# The recovered FAT reader can flush a dirty window. The only
+			# linked implementation must be "movs r0, #4; bx lr" (protected).
+			offset = (syms["q5_disk_write"] & ~1) - usb.SLOTS[name] - usb.PREFIX
+			check(data[offset:offset+4] == bytes.fromhex("04207047"), "Unexpected SD write implementation")
+			print(f"{name}: {len(data)}/{usb.SIZE-usb.PREFIX} bytes, "
+				f"{syms['__bss_end']-RAM} BSS, {STACK-syms['__bss_end']} stack space, "
+				f"CRC {zlib.crc32(data):08X}, SHA-256 {digest(data)}", flush=True)
+		return raw, slots, names
+	finally:
+		usb.OUT = original
+
+
+if __name__ == "__main__":
+	check(len(sys.argv) == 1)
+	images(True)

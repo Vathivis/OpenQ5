@@ -1,0 +1,136 @@
+// Keep the DIAG-02 image reproducible. Reuse its touch driver, formatting,
+// ADC conversion and type 1 table. Only this application calibrates ADC1.
+#define diag_temperatures diag02_temperatures
+#include "../../diagnostic/f103/sensors.c"
+#undef diag_temperatures
+#include "firmware.h"
+
+static const char *fault;
+
+static void power_up(void) {
+	REG32(RCC + 0x0c) = BIT(9);
+	REG32(RCC + 0x0c) = 0;
+	APB2 |= BIT(9);
+	(void)APB2;
+	REG32(ADC1 + 0x0c) = 63;
+	ADC_CR2 = ADC_MODE;
+	// HSI 8 MHz with PCLK2 / 2. Wait for stabilization and at least
+	// two ADC clock cycles before calibration (RM0008 sections 11.3-4).
+	diag_delay_us(10);
+}
+
+static int calibrate(unsigned bit) {
+	ADC_CR2 = ADC_MODE | bit;
+	for (unsigned i = 0; i < 8192; ++i)
+		if (!(ADC_CR2 & bit))
+			return 1;
+	ADC_CR2 = 0;
+	return 0;
+}
+
+static const char *calibration(void) {
+	if (!calibrate(BIT(3)))
+		return "ADC RESET TIMEOUT";
+	if (!calibrate(BIT(2)))
+		return "ADC CAL TIMEOUT";
+	return 0;
+}
+
+const char *q5_adc_start(void) {
+	power_up();
+	fault = calibration();
+	return fault;
+}
+
+static const char *acquire(Q5Sample *out, unsigned timing) {
+	unsigned sums[2] = {0, 0};
+	out->minimum[0] = out->minimum[1] = 4095;
+	out->maximum[0] = out->maximum[1] = out->rail = 0;
+	out->value[0] = out->value[1] = 0;
+	REG32(ADC1 + 0x0c) = timing | (timing << 3);
+	for (unsigned i = 0; i < 64; ++i) {
+		for (unsigned j = 0; j < 2; ++j) {
+			int v = sample(11-j);
+			if (v < 0) {
+				ADC_CR2 = 0;
+				out->rail = 3;
+				return "ADC READ TIMEOUT";
+			}
+			if (v < 4 || v >= 4092)
+				out->rail |= 1u << j;
+			if (v < out->minimum[j])
+				out->minimum[j] = v;
+			if (v > out->maximum[j])
+				out->maximum[j] = v;
+			// Match the stock 64-sample filter before interpolation.
+			sums[j] += (unsigned)v >> 2;
+		}
+	}
+	for (unsigned i = 0; i < 2; ++i)
+		out->value[i] = sums[i] >> 4;
+	return 0;
+}
+
+// ADC1 channel 17 sees the chip reference. Report its raw 12-bit mean,
+// with no adjustment to either thermistor. The reference has part spread.
+static const char *reference(unsigned *mean) {
+	REG32(ADC1+0x0c) = 63 | (7u << 21);
+	ADC_CR2 = ADC_MODE | BIT(23);
+	diag_delay_us(50);
+	unsigned sum = 0;
+	for (unsigned i = 0; i <= 32; ++i) {
+		ADC_SR = 0;
+		REG32(ADC1+0x34) = 17;
+		ADC_CR2 = ADC_MODE | BIT(23) | BIT(22);
+		unsigned budget = 2048;
+		while (!(ADC_SR & BIT(1))) {
+			if (!--budget) {
+				ADC_CR2 = 0;
+				return "ADC REF TIMEOUT";
+			}
+		}
+		unsigned v = REG32(ADC1+0x4c) & 4095;
+		if (i)
+			sum += v;
+	}
+	ADC_CR2 = ADC_MODE;
+	*mean = (sum+16)/32;
+	return 0;
+}
+
+const char *q5_adc_compare(Q5Comparison *result) {
+	// Test only with all outputs inhibited. No uncalibrated measurement
+	// is published to the live temperature state.
+	if (!usb_safe())
+		return "OUTPUT LOCK ERROR";
+	power_up();
+	// First take the same 239.5-cycle readings as DIAG-02. Repeat at
+	// that timing and at the stock 55.5-cycle sample time after CAL.
+	fault = acquire(&result->raw, 7);
+	if (!fault)
+		fault = calibration();
+	if (!fault)
+		fault = acquire(&result->calibrated, 7);
+	if (!fault)
+		fault = acquire(&result->shorter, 5);
+	if (!fault)
+		fault = reference(&result->reference);
+	REG32(ADC1 + 0x0c) = 63;
+	return fault;
+}
+
+void q5_sense(Q5State *app) {
+	DiagReadings *r = &app->io;
+	Q5Sample *s = &app->adc;
+	if (!fault)
+		fault = acquire(s, 7);
+	if (fault) {
+		s->rail = 3;
+		r->temperature[0] = r->temperature[1] = INVALID_TEMP;
+		append(append(r->tool, "TOOL "), fault);
+		append(append(r->bed, "BED  "), fault);
+		return;
+	}
+	r->temperature[0] = format_reading(r->tool, "TOOL ", s->value[0], s->rail & 1);
+	r->temperature[1] = format_reading(r->bed, "BED  ", s->value[1], s->rail & 2);
+}

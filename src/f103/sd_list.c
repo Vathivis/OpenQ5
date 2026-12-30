@@ -184,3 +184,23 @@ unsigned q5_directory_read(Q5FatDirectory *dir, Q5FileInfo *info) {
 	}
 	return status;
 }
+
+#ifdef OPENQ5_NATIVE
+// Caller owns the long-name buffer on the physical board. Capture the
+// cluster while this entry is still in the sector window.
+unsigned openq5_next_entry(Q5FatDirectory *dir, Q5FileInfo *info, uint32_t *cluster) {
+	if (!dir->sector)
+		return 4;
+	unsigned status = scan_entry(dir);
+	if (status)
+		return status;
+	q5_fat_file_info(dir, info);
+	*cluster = q5_fat_entry_cluster(dir->volume, dir->entry);
+	status = q5_fat_dir_next(dir);
+	if (status == 4) {
+		dir->sector = 0;
+		return 0;
+	}
+	return status;
+}
+#endif

@@ -1,0 +1,55 @@
+#ifndef OPENQ5_F103_FIRMWARE_H
+#define OPENQ5_F103_FIRMWARE_H
+
+#include "../../diagnostic/f103/diagnostic.h"
+#include "../../diagnostic/f103/usb/slots.h"
+
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-01"
+#define Q5_LOCKS "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
+
+typedef struct {
+	uint16_t value[2], minimum[2], maximum[2];
+	uint8_t rail;
+} Q5Sample;
+
+typedef struct {
+	Q5Sample raw, calibrated, shorter;
+	unsigned reference;
+} Q5Comparison;
+
+typedef struct {
+	unsigned grid, rim;
+	const char *source;
+} Q5Profile;
+
+enum { Q5_FILES = 32 };
+
+typedef struct {
+	char name[64], alias[13];
+	uint32_t cluster, bytes;
+} Q5Job;
+
+typedef struct {
+	DiagReadings io;
+	Q5Sample adc;
+	Q5Profile profile;
+	Q5Job jobs[Q5_FILES];
+	unsigned files, more, slot, sequence;
+	int trial, stopped;
+} Q5State;
+
+const char *q5_adc_start(void);
+const char *q5_adc_compare(Q5Comparison *result);
+void q5_sense(Q5State *app);
+int q5_parse(Q5Profile *profile, const uint8_t *text, unsigned length);
+void q5_card(Q5State *app);
+void q5_ui_start(Q5State *app);
+void q5_ui_update(Q5State *app);
+void q5_ui_touch(Q5State *app);
+int q5_ready(Q5State *app);
+void q5_stop(Q5State *app);
+void q5_request(Q5State *app, const char *line);
+void q5_line(const char *text);
+int q5_equal(const char *a, const char *b);
+
+#endif

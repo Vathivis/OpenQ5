@@ -18,4 +18,8 @@ void q5_fat_file_info(const Q5FatDirectory *dir, Q5FileInfo *info);
 unsigned q5_directory_open(Q5FatDirectory *dir, const char *path);
 unsigned q5_directory_read(Q5FatDirectory *dir, Q5FileInfo *info);
 
+#ifdef OPENQ5_NATIVE
+unsigned openq5_next_entry(Q5FatDirectory *dir, Q5FileInfo *info, uint32_t *cluster);
+#endif
+
 #endif

@@ -1,0 +1,359 @@
+// The same FSMC wiring and panel setup as the installed DIAG-02.
+// Keep its source intact so both recovery slots stay reproducible.
+#include "firmware.h"
+#include "../../diagnostic/f103/touch.c"
+#include "../../src/independent/home_font.h"
+
+#define COMMAND REG16(0x6001fffe)
+#define DATA REG16(0x60020000)
+#define BCR REG32(0xa0000000)
+#define BTR REG32(0xa0000004)
+
+enum {
+	BACKGROUND = 0x08e4, HEADER = 0x11a7, LINE = 0x222b,
+	WHITE = 0xf7de, MUTED = 0x9df8, MINT = 0x572f, AMBER = 0xfe8a
+};
+
+static unsigned display;
+static char identification[5];
+
+static void bus_pins(uint32_t port, uint16_t pins) {
+	for (unsigned pin = 0; pin < 16; ++pin)
+		if (pins & BIT(pin))
+			pin_mode(port, pin, 11);
+}
+
+static unsigned read_id(unsigned command) {
+	COMMAND = command;
+	(void)DATA;
+	(void)DATA;
+	unsigned high = DATA & 255;
+	return (high << 8) | (DATA & 255);
+}
+
+static void coordinate(unsigned n) {
+	DATA = n >> 8;
+	DATA = n & 255;
+}
+
+static void window(unsigned x, unsigned y, unsigned w, unsigned h) {
+	COMMAND = 0x2a;
+	coordinate(x);
+	coordinate(x+w-1);
+	COMMAND = 0x2b;
+	coordinate(y);
+	coordinate(y+h-1);
+	COMMAND = 0x2c;
+}
+
+static void box(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t color) {
+	window(x, y, w, h);
+	for (unsigned left = w*h; left; --left)
+		DATA = color;
+}
+
+static void label(unsigned x, unsigned y, unsigned size, const char *text, uint16_t ink, uint16_t bg) {
+	while (*text && x+size*6 <= 320) {
+		unsigned c = (uint8_t)*text++;
+		if (c >= 'a' && c <= 'z')
+			c -= 'a'-'A';
+		if (c < ' ' || c > 'Z')
+			c = '?';
+		window(x, y, 6*size, 7*size);
+		for (unsigned i = 0; i < 7; ++i) {
+			uint8_t row = home_glyphs[c-' '][i];
+			for (unsigned sy = 0; sy < size; ++sy)
+				for (unsigned j = 0; j < 6; ++j)
+					for (unsigned sx = 0; sx < size; ++sx)
+						DATA = row & (0x80 >> j) ? ink : bg;
+		}
+		x += size*6;
+	}
+}
+
+const char *diag_panel_start(void) {
+	AHB |= BIT(8);
+	(void)AHB;
+	BSRR(GPIOD) = BIT(13+16);  // backlight off
+	BSRR(GPIOC) = BIT(6+16);
+	pin_mode(GPIOD, 13, 2);
+	pin_mode(GPIOC, 6, 2);
+	BCR = 0;
+	// FSMC D0..15, A16, NOE, NWE and NE1. Exclude every motor pin.
+	bus_pins(GPIOD, 0xcfb3);
+	bus_pins(GPIOE, 0xff80);  // D4..D12. Leave PE5 and PE6 unchanged.
+	// Nine nominal 8 MHz cycles. The mapped 72 MHz build uses 75.
+	BTR = (7u << 8) | 2u;
+	BCR = BIT(12) | BIT(4) | BIT(0);  // 16-bit SRAM bus, asynchronous, no WAIT
+	diag_delay_us(10000);
+	BSRR(GPIOC) = BIT(6);
+	diag_delay_us(120000);
+	display = read_id(0xd3);
+	if (display != 0x9341)
+		display = read_id(4);
+	static const char hex[] = "0123456789ABCDEF";
+	for (unsigned i = 0; i < 4; ++i)
+		identification[i] = hex[(display >> (12-4*i)) & 15];
+	diag_touch_init(display);
+	if (display != 0x9341 && display != 0x8552) {
+		display = 0;
+		BCR = 0;
+		return identification;
+	}
+	COMMAND = 0x11;  // leave sleep
+	diag_delay_us(120000);
+	// Use the Q5's reversed landscape setting on both controllers.
+	// Change both address directions and keep the original color order.
+	COMMAND = 0x36;
+	DATA = display == 0x9341 ? 0x28 : 0x64;
+	COMMAND = 0x3a;
+	DATA = display == 0x9341 ? 0x55 : 5;
+	COMMAND = 0x29;
+
+	return identification;
+}
+
+int diag_panel_present(void) {
+	return display != 0;
+}
+
+static uint16_t colors[12];
+static char previous[12][48];
+
+static void field(unsigned row, unsigned x, unsigned y, unsigned size, unsigned cells,
+		const char *text, uint16_t color, uint16_t bg) {
+	for (unsigned i = 0; i < cells; ++i) {
+		char c = *text ? *text++ : ' ';
+		if (previous[row][i] != c || color != colors[row]) {
+			char glyph[] = {c, 0};
+			label(x+i*6*size, y, size, glyph, color, bg);
+			previous[row][i] = c;
+		}
+	}
+	colors[row] = color;
+}
+
+enum Page { HOME, THERMAL, MEDIA, SWITCHES, SURVEY, SYSTEM, ALIGN };
+enum { DANGER = 0xfaca, ACCENT = 0x4e39, DARK = 0x1126 };
+static enum Page page;
+static unsigned first_file;
+static int redraw, was_stopped;
+
+static void button(unsigned x, unsigned y, const char *name) {
+	box(x, y, 147, 38, HEADER);
+	box(x, y, 3, 38, ACCENT);
+	label(x+13, y+12, 2, name, WHITE, HEADER);
+}
+
+static void target_mark(void) {
+	Point p = diag_target();
+	box(p.x-14, p.y-1, 29, 3, MINT);
+	box(p.x-1, p.y-14, 3, 29, MINT);
+	box(p.x-2, p.y-2, 5, 5, WHITE);
+	char text[16];
+	append(number(append(text, "TAP "), diag_target_number()), " / 5");
+	label(112, 74, 2, text, WHITE, BACKGROUND);
+}
+
+static void frame(Q5State *app) {
+	static const char *const titles[] = {
+		"OPENQ5", "TEMPERATURE", "SD FILES", "ENDSTOPS", "BED PROFILE", "CONTROLLER"
+	};
+	for (unsigned i = 0; i < 12; ++i)
+		previous[i][0] = 0, colors[i] = 0;
+	box(0, 0, 320, 240, BACKGROUND);
+	if (page == ALIGN) {
+		target_mark();
+		return;
+	}
+	box(0, 0, 320, 34, DARK);
+	box(0, 0, 4, 34, MINT);
+	label(12, 10, 2, titles[page], WHITE, DARK);
+	if (page == HOME) {
+		label(96, 14, 1, "DEV 01", ACCENT, DARK);
+		for (unsigned i = 0; i < 2; ++i) {
+			unsigned x = i ? 164 : 9;
+			box(x, 43, 147, 72, HEADER);
+			box(x, 43, 147, 3, i ? ACCENT : AMBER);
+			label(x+12, 55, 2, i ? "BED" : "NOZZLE", MUTED, HEADER);
+			label(x+123, 80, 2, "C", WHITE, HEADER);
+		}
+		button(9, 123, "SD FILES");
+		button(164, 123, "ENDSTOPS");
+		button(9, 168, "PROFILE");
+		button(164, 168, "SYSTEM");
+	} else {
+		label(236, 10, 2, "< HOME", MINT, DARK);
+		if (page == MEDIA) {
+			button(9, 168, "RESCAN");
+			button(164, 168, "NEXT");
+		} else if (page == SYSTEM) {
+			button(9, 168, "ALIGN");
+			button(164, 168, "STOP");
+		} else if (page == THERMAL) {
+			label(12, 48, 1, "HOT END   /   PC1", AMBER, BACKGROUND);
+			label(12, 123, 1, "BED   /   PC0", ACCENT, BACKGROUND);
+		}
+	}
+	box(0, 213, 320, 27, DARK);
+	label(10, 223, 1, app->stopped ? "STOPPED   RESET REQUIRED" : "HEAT AND MOTION LOCKED",
+		app->stopped ? DANGER : AMBER, DARK);
+	label(256, 223, 1, "READ ONLY", MUTED, DARK);
+}
+
+static void thermal(Q5State *app) {
+	for (unsigned i = 0; i < 2; ++i) {
+		unsigned y = i ? 140 : 65;
+		field(2*i, 12, y, 2, 25, i ? app->io.bed : app->io.tool,
+			app->io.temperature[i] == INVALID_TEMP ? DANGER : WHITE, BACKGROUND);
+		field(2*i+1, 12, y+25, 1, 36, app->io.history[i].range, MUTED, BACKGROUND);
+	}
+}
+
+static void overview(Q5State *app) {
+	for (unsigned i = 0; i < 2; ++i) {
+		int t = app->io.temperature[i];
+		char text[16];
+		if (t == INVALID_TEMP)
+			append(text, "FAULT");
+		else
+			decimal(text, t);
+		field(i, i ? 176 : 21, 78, 3, 6, text, t == INVALID_TEMP ? DANGER : WHITE, HEADER);
+	}
+	field(2, 204, 10, 2, 9, app->io.time, WHITE, DARK);
+	field(3, 150, 14, 1, 7, app->trial ? "TRIAL" : app->slot == SLOT_A ? "SLOT A" : "SLOT B",
+		app->trial ? AMBER : MINT, DARK);
+}
+
+static void files(Q5State *app) {
+	if (first_file >= app->files)
+		first_file = 0;
+	field(0, 12, 44, 1, 46, app->io.card.status, ACCENT, BACKGROUND);
+	for (unsigned i = 0; i < 4; ++i) {
+		unsigned n = first_file+i;
+		const char *name = n < app->files ? app->jobs[n].name :
+			i || app->files ? "" : "NO GCODE FILES";
+		field(i+1, 12, 62+i*24, 2, 25, name, WHITE, BACKGROUND);
+	}
+}
+
+static void survey(Q5State *app) {
+	Q5Profile *config = &app->profile;
+	char grid[24], ring[24];
+	if (config->grid) {
+		char *end = number(append(grid, "GRID "), config->grid);
+		number(append(end, " X "), config->grid);
+	} else {
+		append(grid, "NO PROFILE");
+	}
+	if (config->rim)
+		append(number(append(ring, "RING "), config->rim), " MM");
+	else
+		append(ring, "RING OFF");
+	field(0, 12, 55, 2, 23, config->source, MINT, BACKGROUND);
+	field(1, 12, 86, 2, 23, grid, WHITE, BACKGROUND);
+	field(2, 12, 117, 2, 23, ring, WHITE, BACKGROUND);
+	field(3, 12, 155, 1, 44, app->io.card.status, MUTED, BACKGROUND);
+	field(4, 12, 179, 1, 44, "RESCAN SD FILES TO RELOAD Q5.CFG", MUTED, BACKGROUND);
+}
+
+void q5_ui_update(Q5State *app) {
+	if (!display)
+		return;
+	if (redraw || app->stopped != was_stopped) {
+		redraw = 0;
+		was_stopped = app->stopped;
+		frame(app);
+	}
+	switch (page) {
+	case HOME:
+		overview(app);
+		break;
+	case MEDIA:
+		files(app);
+		break;
+	case THERMAL:
+		thermal(app);
+		break;
+	case SWITCHES:
+		for (unsigned i = 0; i < 4; ++i)
+			field(i, 12, 57+37*i, 2, 25, app->io.input[i], WHITE, BACKGROUND);
+		break;
+	case SURVEY:
+		survey(app);
+		break;
+	case SYSTEM:
+		field(0, 12, 48, 2, 25, app->io.chip, WHITE, BACKGROUND);
+		field(1, 12, 72, 2, 25, app->io.lcd, WHITE, BACKGROUND);
+		field(2, 12, 96, 2, 25, app->io.flash, WHITE, BACKGROUND);
+		field(3, 12, 123, 1, 44, diag_mapping(), MUTED, BACKGROUND);
+		field(4, 12, 143, 1, 44, diag_alignment(), MINT, BACKGROUND);
+		break;
+	case ALIGN:
+		break;
+	}
+}
+
+void q5_ui_start(Q5State *app) {
+	const char *lcd = diag_panel_start();
+	diag_identify(&app->io, lcd);
+	if (!display)
+		return;
+	// The five-target check on this Q5 found transposed touch wiring.
+	current.swap = display == 0x8552;
+	describe();
+	redraw = 1;
+	q5_ui_update(app);
+	BSRR(GPIOD) = BIT(13);
+}
+
+static void show(enum Page next) {
+	page = next;
+	redraw = 1;
+}
+
+void q5_ui_touch(Q5State *app) {
+	Point p;
+	unsigned event = diag_gesture(&app->io, &p);
+	if (page == ALIGN) {
+		if (event == TIMED_OUT || (event == TAP && diag_next_target(app->io.seconds)))
+			show(SYSTEM);
+		else if (event == TAP)
+			redraw = 1;
+		return;
+	}
+	if (event == HOLD) {
+		diag_begin_targets(app->io.seconds);
+		show(ALIGN);
+		return;
+	}
+	if (event != TAP || (unsigned)p.x > 319 || (unsigned)p.y > 239)
+		return;
+	if (page != HOME && p.y < 40 && p.x >= 215) {
+		show(HOME);
+		return;
+	}
+	if (p.x < 9 || p.x >= 311 || (p.x >= 156 && p.x < 164))
+		return;
+	int right = p.x >= 164;
+	if (page == HOME && p.y >= 43 && p.y < 115) {
+		show(THERMAL);
+	} else if (page == HOME && p.y >= 123 && p.y < 161) {
+		show(right ? SWITCHES : MEDIA);
+		if (!right && !app->stopped)
+			q5_card(app);
+	} else if (p.y >= 168 && p.y < 206) {
+		if (page == HOME) {
+			show(right ? SYSTEM : SURVEY);
+		} else if (page == MEDIA && right && app->files > 4) {
+			first_file += 4;
+		} else if (page == MEDIA && !right && !app->stopped) {
+			q5_card(app);
+		} else if (page == SYSTEM && right) {
+			q5_stop(app);
+		} else if (page == SYSTEM && !right) {
+			diag_begin_targets(app->io.seconds);
+			show(ALIGN);
+		}
+	}
+}
