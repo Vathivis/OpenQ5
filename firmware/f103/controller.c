@@ -42,8 +42,27 @@ const char *q5_sim_status(void) {
 		case Q5_RUN_SYNTAX: return "BAD LINE";
 		case Q5_RUN_UNKNOWN: return "UNKNOWN COMMAND";
 		case Q5_RUN_PARAMETER: return "BAD PARAMETER";
+#if OPENQ5_REVISION >= 9
+		case Q5_RUN_POSITION:
+			switch (view.exec.detail) {
+			case Q5_COLD: return "COLD EXTRUSION";
+			case Q5_NOT_HOMED: return "POSITION UNKNOWN";
+			case Q5_LIMIT: return "MOVE LIMIT";
+			default: return "MOVE REJECTED";
+			}
+		case Q5_RUN_TEMPERATURE:
+			switch (view.exec.detail) {
+			case Q5_HEAT_OK: return "EXTRUSION TEMP LOST";
+			case Q5_HEAT_LIMIT: return "MODEL TEMP LIMIT";
+			case Q5_HEAT_SLOW: return "MODEL HEAT TOO SLOW";
+			case Q5_HEAT_LOST: return "MODEL TEMP LOST";
+			case Q5_HEAT_HIGH: return "MODEL TEMP HIGH";
+			default: return "MODEL TEMP FAULT";
+			}
+#else
 		case Q5_RUN_POSITION: return "MOVE REJECTED";
 		case Q5_RUN_TEMPERATURE: return "MODEL TEMP FAULT";
+#endif
 		case Q5_RUN_SWITCH: return "MODEL LIMIT";
 		case Q5_RUN_TIMING: return "MODEL TIMEOUT";
 		case Q5_RUN_CANCEL: return "STOP COMMAND";
@@ -63,6 +82,28 @@ const char *q5_sim_status(void) {
 	default: return "READY";
 	}
 }
+
+#if OPENQ5_REVISION >= 9
+int q5_sim_line(char text[48]) {
+	if (view.source != Q5_FILE || !view.file || pending)
+		return 0;
+	const Q5Stream *s = view.file;
+	if (view.exec.fault == Q5_RUN_SOURCE) {
+		number(append(text, "FILE OFFSET "), s->consumed);
+		return 1;
+	}
+	if (!s->line)
+		return 0;
+	char *p = number(append(text, "LINE "), s->line);
+	p = number(append(p, " OFFSET "), s->first_byte);
+	if (s->group) {
+		*p++ = ' ';
+		*p++ = s->group;
+		number(p, s->code);
+	}
+	return 1;
+}
+#endif
 
 unsigned q5_sim_progress(void) {
 	if (pending || view.state == Q5_UNUSED)
@@ -273,6 +314,11 @@ int q5_sim_command(Q5State *app, const char *line) {
 #endif
 	if (q5_equal(line, "SIM?")) {
 		summary();
+#if OPENQ5_REVISION >= 9
+	} else if (q5_equal(line, "SIM LINE?")) {
+		char location[48];
+		q5_line(q5_sim_line(location) ? location : "NO SD LINE");
+#endif
 	} else if (q5_equal(line, "SIM DEMO") || q5_equal(line, "SIM GRID")) {
 		if (!q5_sim_start(app, line[4] == 'G' ? Q5_GRID : Q5_DEMO, 0)) {
 			q5_line("Error:Simulation unavailable");

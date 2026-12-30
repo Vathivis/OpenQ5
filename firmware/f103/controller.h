@@ -26,5 +26,8 @@ const Q5Preview *q5_sim_view(void);
 const char *q5_sim_title(void);
 const char *q5_sim_status(void);
 unsigned q5_sim_progress(void);
+#if OPENQ5_REVISION >= 9
+int q5_sim_line(char text[48]);
+#endif
 
 #endif

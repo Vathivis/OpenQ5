@@ -351,6 +351,66 @@ def sd_jobs(raw, names):
 	print("PASS two sector-split arcs, one pause, two returns to home and invalid saved power cap", flush=True)
 
 
+def locations(raw, names):
+	from controller_test import fixture as card, open_job, reach, select_job, touch
+	from native_gcode_test import numbered
+
+	# A physical line is independent of N, comments and 128-byte reads.
+	# CR and LF on opposite sides of a FAT sector still end just one line.
+	for lcd, edge in ((0x8552, 128), (0x9341, 512)):
+		prefix = b";"+b" "*(edge-2)+b"\r\n\n; comment\rG21\n"
+		pause = numbered(1, "M25")+b"\r\n"
+		end = b"G90\rM107 T0"
+		b = ReferenceBoard(raw, names, lcd).boot()
+		b.expect("SIM LINE?", "NO SD LINE", "ok")
+		card(b, prefix+pause+end)
+		select_job(b)
+		open_job(b)
+		reach(b, 2)
+		line = f"LINE 5 OFFSET {len(prefix)} M25"
+		prior = b.summary()
+		b.expect("SIM LINE?", line, "ok")
+		check(prior == b.summary())
+		touch(b, 68, 182)
+		reach(b, 3)
+		b.expect("SIM LINE?", f"LINE 7 OFFSET {len(prefix+pause)+4} M107", "ok")
+		b.idle()
+		b.expect("SIM DEMO", "SIM ONLY QUEUED", "ok")
+		b.expect("SIM LINE?", "NO SD LINE", "ok")
+		b.expect("SIM CANCEL", "ok")
+		b.idle()
+
+	cases = ((b"; header\r\nG21\n", b"G999", "UNKNOWN COMMAND", " G999"),
+		(b"G21\r\n", b"G1 X2\n", "POSITION UNKNOWN", " G1"),
+		(b"G28\nM104 S0\n", b"G1 E-1 F320\r\n", "COLD EXTRUSION", " G1"),
+		(b"G28\n", b"G1 X190 Y80 Z15", "MOVE LIMIT", " G1"),
+		(b"M107\n", b"G1 X2 X4\n", "BAD LINE", ""),
+		(b"M107\n", b"N3 G0 X0\n", "BAD LINE", ""),
+		(b"G21\n", b"M112", "STOP COMMAND", " M112"))
+	for prefix, last, error, code in cases:
+		b = ReferenceBoard(raw, names, 0x8552).boot()
+		card(b, prefix+last)
+		select_job(b)
+		open_job(b)
+		r = reach(b, 4)
+		check(r[0].endswith(" / "+error), last, r)
+		b.expect("SIM LINE?", f"LINE {len(prefix.splitlines())+1} OFFSET {len(prefix)}"+code, "ok")
+		if error == "COLD EXTRUSION":
+			b.tick_us(250000)
+			(REFERENCE/"file-error.png").write_bytes(b.panel.png())
+		b.idle()
+	b = ReferenceBoard(raw, names, 0x8552).boot()
+	_, sector = card(b, b"M107\n;"+b" "*508+b"\nM107\n")
+	select_job(b)
+	b.card.fail_lba = sector+1
+	open_job(b)
+	r = reach(b, 4)
+	check(r[0].endswith(" / FILE ERROR") and r[1].endswith(" BYTES 512"), r)
+	b.expect("SIM LINE?", "FILE OFFSET 512", "ok")
+	b.idle()
+	print("PASS line numbers across CRLF, pause, EOF, seven command errors and one SD error", flush=True)
+
+
 def verify(raw, slots, names, *, common=True):
 	with patch.object(descent, "Descent", ReferenceBoard):
 		descent.serial_sampling(raw, names)
@@ -361,6 +421,7 @@ def verify(raw, slots, names, *, common=True):
 	blocked(raw, names)
 	faults(raw, names)
 	sd_jobs(raw, names)
+	locations(raw, names)
 	if common:
 		with patch.object(dev, "IDENTITY", IDENTITY), patch.object(dev, "NEXT", REFERENCE):
 			dev.verify(raw, slots, names, saved_heat=True)

@@ -11,6 +11,12 @@ typedef struct {
 	unsigned offset, length;
 	Q5File file;
 	uint8_t block[128];
+#if OPENQ5_REVISION >= 9
+	uint32_t line, first_byte;
+	uint16_t code;
+	char group;
+	uint8_t previous;
+#endif
 } Q5Stream;
 
 // Supply an entry from the current validated FAT32 directory. Read one

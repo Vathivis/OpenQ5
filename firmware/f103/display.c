@@ -204,8 +204,13 @@ static void simulation(Q5State *app) {
 		p = number(append(p, "    TIME "), v->total_ms/1000);
 		append(p, " S");
 		field(3, 12, 109, 1, 46, text, WHITE, BACKGROUND);
-		p = number(append(text, "EVENTS "), v->ticks);
-		number(append(p, "    CONTACTS "), v->contacts);
+#if OPENQ5_REVISION >= 9
+		if (!q5_sim_line(text))
+#endif
+		{
+			p = number(append(text, "EVENTS "), v->ticks);
+			number(append(p, "    CONTACTS "), v->contacts);
+		}
 		field(4, 12, 128, 1, 46, text, WHITE, BACKGROUND);
 		if (v->state == Q5_REJECTED) {
 			p = number(append(text, "FAULT "), v->exec.fault);

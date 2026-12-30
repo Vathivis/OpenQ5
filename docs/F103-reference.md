@@ -52,3 +52,11 @@ Two issues appeared in the first emulated build. A delay before a rising edge co
 ## File preview
 
 DEV-09 also runs the [Q5 slicer examples](F103-native-executor.md) on the linked board. A simulated card puts the arc command across a sector boundary. The two programs use absolute and relative extrusion. The second pauses before its final commands. They finish after 27 and 20 commands with all physical outputs disabled. An invalid heater power limit in a record with a valid checksum blocks the file before the first command. The demo retains its original model settings so that earlier tests remain reproducible.
+
+### Find an error in a file
+
+The SD preview page and `SIM LINE?` show the physical line, its starting byte offset and the parsed command. For example, `LINE 3 OFFSET 12 G1` identifies the move on the third line. The first line is 1. Its offset is 0. Comments and empty lines count. The optional G-code `N` field has no effect on these numbers. A CR and LF together end one line even across an SD sector boundary. A final line needs no terminator.
+
+If the command is malformed, the report omits the command name. If a sector read fails, the report gives only the first unread offset. `NO SD LINE` means that no file line is available. The location stays available at a pause or rejection and clears for a new job. `SIM?` retains the full event count and fault details.
+
+`COLD EXTRUSION` means the model rejected an E move because the nozzle was not ready. This can occur after `M104 S0`. `EXTRUSION TEMP LOST` means the model lost its required temperature during a move. The preview stops in both cases. It never silently skips the move.
