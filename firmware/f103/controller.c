@@ -1,0 +1,232 @@
+// Board boundary for the RAM-only interpreter. This module has no motor,
+// fan or heater writes. The real temperature display remains independent.
+#include "controller.h"
+
+static Q5Preview view;
+static Q5Machine machine;
+static Q5Stream stream;
+static const char *error;
+static unsigned pending, selected;
+static char title[32];
+
+const Q5Preview *q5_sim_view(void) {
+	return &view;
+}
+
+int q5_sim_active(void) {
+	return pending || view.state == Q5_RUNNING || view.state == Q5_HELD;
+}
+
+const char *q5_sim_title(void) {
+	return *title ? title : "PROGRAM PREVIEW";
+}
+
+const char *q5_sim_status(void) {
+	if (pending)
+		return "READING SETTINGS";
+	if (error)
+		return error;
+	switch (view.state) {
+	case Q5_HELD:
+		return "PAUSED";
+	case Q5_FINISHED:
+		return "COMPLETE";
+	case Q5_CANCELLED:
+		return "CANCELLED";
+	case Q5_REJECTED:
+		switch (view.exec.fault) {
+		case Q5_RUN_MACHINE: return "CHECK GEOMETRY";
+		case Q5_RUN_SYNTAX: return "BAD LINE";
+		case Q5_RUN_UNKNOWN: return "UNKNOWN COMMAND";
+		case Q5_RUN_PARAMETER: return "BAD PARAMETER";
+		case Q5_RUN_POSITION: return "MOVE REJECTED";
+		case Q5_RUN_TEMPERATURE: return "MODEL TEMP FAULT";
+		case Q5_RUN_SWITCH: return "MODEL LIMIT";
+		case Q5_RUN_TIMING: return "MODEL TIMEOUT";
+		case Q5_RUN_CANCEL: return "STOP COMMAND";
+		case Q5_RUN_SOURCE: return "FILE ERROR";
+		case Q5_RUN_PROBE: return "PROBE REQUIRED";
+		default: return "INVALID PROFILE";
+		}
+	case Q5_RUNNING:
+		switch (view.exec.mode) {
+		case Q5_RUN_HOME: return "HOMING MODEL";
+		case Q5_RUN_FEED: return "TRACING PATH";
+		case Q5_RUN_HEAT: return "MODELING HEAT";
+		case Q5_RUN_DWELL: return "DWELL";
+		case Q5_RUN_LEVEL: return "MODELING GRID";
+		default: return "READING PROGRAM";
+		}
+	default: return "READY";
+	}
+}
+
+unsigned q5_sim_progress(void) {
+	if (pending || view.state == Q5_UNUSED)
+		return 0;
+	if (view.state == Q5_FINISHED)
+		return 100;
+	unsigned done = view.exec.commands, total = 24;
+	if (view.source == Q5_GRID) {
+		done = view.contacts;
+		total = view.grid*view.grid;
+	} else if (view.source == Q5_FILE) {
+		done = view.cursor;
+		total = stream.file.size;
+	}
+	if (!total)
+		return 0;
+	if (total > UINT32_MAX/100) {
+		done /= 100;
+		total /= 100;
+	}
+	unsigned percent = done*100/total;
+	return percent >= 100 ? 99 : percent;
+}
+
+void q5_sim_stop(void) {
+	if (pending) {
+		pending = 0;
+		view.state = Q5_CANCELLED;
+	} else {
+		q5_preview_cancel(&view);
+	}
+	q5_job_close();
+}
+
+void q5_sim_toggle(void) {
+	if (!pending && view.state == Q5_HELD) {
+		if (!q5_preview_continue(&view))
+			q5_job_close();
+	} else if (!pending) {
+		q5_preview_pause(&view);
+	}
+}
+
+int q5_sim_start(Q5State *app, enum Q5PreviewSource source, unsigned file) {
+	if (app->stopped || app->trial || !usb_safe() || q5_sim_active() ||
+			(source == Q5_FILE && file >= app->files))
+		return 0;
+	unsigned char *bytes = (unsigned char *)&view;
+	for (unsigned i = 0; i < sizeof(view); ++i)
+		bytes[i] = 0;
+	view.source = source;
+	selected = file;
+	error = 0;
+	append(title, source == Q5_FILE ? app->jobs[file].alias :
+		source == Q5_GRID ? "G33 SURVEY" : "DEMO JOB");
+	pending = 1;
+	return 1;
+}
+
+static void start(Q5State *app) {
+	pending = 0;
+	error = q5_inspect_settings(&machine);
+	if (!error && view.source == Q5_GRID)
+		q5_card(app);
+	if (!error && view.source == Q5_FILE)
+		error = q5_job_open(app, &stream, selected);
+	if (error) {
+		view.state = Q5_REJECTED;
+		return;
+	}
+	if (!q5_preview_begin(&view, &machine, view.source, app->profile.grid, app->profile.rim,
+			view.source == Q5_FILE ? &stream : 0))
+		q5_job_close();
+}
+
+void q5_sim_service(Q5State *app) {
+	if (!q5_sim_active())
+		return;
+	if (app->stopped || app->trial || !usb_safe()) {
+		q5_sim_stop();
+		return;
+	}
+	if (pending) {
+		start(app);
+		return;
+	}
+	// Bound work per main-loop pass. Return to serial input and the
+	// physical ADC after a single line, FAT operation or motion batch.
+	for (unsigned i = 0; i < 16 && view.state == Q5_RUNNING; ++i) {
+		unsigned mode = view.exec.mode;
+		q5_preview_step(&view);
+		if (mode == Q5_RUN_IDLE || view.exec.mode == Q5_RUN_IDLE)
+			break;
+	}
+	if (!q5_sim_active())
+		q5_job_close();
+}
+
+static void summary(void) {
+	char text[116];
+	char *p = append(append(text, "SIM ONLY "), q5_sim_title());
+	append(append(p, " / "), q5_sim_status());
+	q5_line(text);
+	p = number(append(text, "STATE "), view.state);
+	p = number(append(p, " COMMANDS "), view.exec.commands);
+	p = number(append(p, " TICKS "), view.ticks);
+	p = number(append(p, " MS "), view.total_ms+view.sub_us/1000);
+	p = number(append(p, " CONTACTS "), view.contacts);
+	number(append(p, " BYTES "), view.cursor);
+	q5_line(text);
+	p = append(text, "SIM STEPS XYZE");
+	for (unsigned i = 0; i < 4; ++i)
+		p = number(append(p, " "), view.steps[i]);
+	q5_line(text);
+	p = number(append(text, "FAULT "), view.exec.fault);
+	number(append(p, " DETAIL "), view.exec.detail);
+	q5_line(text);
+}
+
+static void gains(const Q5HeatGain gain[2]) {
+	for (unsigned i = 0; i < 2; ++i) {
+		const Q5HeatGain *g = gain+i;
+		char line[110];
+		char *p = number(append(line, i ? "BED MODE " : "TOOL MODE "), g->mode);
+		p = number(append(p, " MAX "), g->maximum);
+		p = number(append(p, " PID X1000 "), g->kp);
+		p = number(append(p, " "), g->ki);
+		number(append(p, " "), g->kd);
+		q5_line(line);
+	}
+}
+
+int q5_sim_command(Q5State *app, const char *line) {
+	if (q5_equal(line, "SIM?")) {
+		summary();
+	} else if (q5_equal(line, "SIM DEMO") || q5_equal(line, "SIM GRID")) {
+		if (!q5_sim_start(app, line[4] == 'G' ? Q5_GRID : Q5_DEMO, 0)) {
+			q5_line("Error:Simulation unavailable");
+			return 1;
+		}
+		q5_line("SIM ONLY QUEUED");
+	} else if (q5_equal(line, "SIM CANCEL")) {
+		q5_sim_stop();
+	} else if (q5_equal(line, "SIM PAUSE") || q5_equal(line, "SIM RESUME")) {
+		if (pending || view.state != (line[4] == 'P' ? Q5_RUNNING : Q5_HELD)) {
+			q5_line("Error:Simulation state");
+			return 1;
+		}
+		q5_sim_toggle();
+	} else if (q5_equal(line, "HEATCFG?")) {
+		if (app->trial || q5_sim_active()) {
+			q5_line("Error:Settings busy");
+			return 1;
+		}
+		q5_line("EEPROM CHECKING");
+		Q5HeatGain pair[2];
+		const char *issue = q5_inspect_heat(pair);
+		if (issue) {
+			q5_line(issue);
+			q5_line("Error:Heater settings unavailable");
+			return 1;
+		}
+		q5_line("SAVED ONLY / OUTPUTS LOCKED");
+		gains(pair);
+	} else {
+		return 0;
+	}
+	q5_line("ok");
+	return 1;
+}

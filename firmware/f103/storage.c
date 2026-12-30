@@ -1,6 +1,9 @@
 // The board uses the reconstructed FAT reader and file listing code with
 // a bounded SDIO adapter. No code in this target can transmit an SD block.
 #include "firmware.h"
+#ifdef OPENQ5_CONTROLLER
+#include "controller.h"
+#endif
 #include "../../src/f103/sd_list.h"
 #include "../../src/f103/sd_file.h"
 
@@ -199,6 +202,10 @@ const char *diag_volume(DiagCard *summary, uint32_t *buffer) {
 }
 
 void q5_card(Q5State *app) {
+#ifdef OPENQ5_CONTROLLER
+	if (session || app->trial || app->stopped)
+		return;
+#endif
 	DiagCard *card = &app->io.card;
 	app->files = app->more = 0;
 	app->update_pending = 0;
@@ -218,3 +225,49 @@ void q5_card(Q5State *app) {
 	}
 	q5_ui_update(app);
 }
+
+#ifdef OPENQ5_CONTROLLER
+void q5_job_close(void) {
+	if (session) {
+		q5_read_end();
+		session = 0;
+		remaining = 0;
+	}
+}
+
+const char *q5_job_open(Q5State *app, Q5Stream *stream, unsigned index) {
+	if (session || app->stopped || app->trial || !usb_safe() || index >= app->files)
+		return "FILE UNAVAILABLE";
+	// Keep the identity seen when the operator selected the row. The
+	// same row number on a newly inserted card is not enough.
+	const Q5Job *entry = app->jobs+index;
+	char alias[13], name[64];
+	append(alias, entry->alias);
+	append(name, entry->name);
+	uint32_t cluster = entry->cluster, bytes = entry->bytes;
+	app->files = app->more = 0;
+	app->update_pending = 0;
+	DiagCard *card = &app->io.card;
+	card->root[0] = card->file[0] = card->sample[0] = 0;
+	remaining = 128;
+	session = app;
+	card->status = q5_read_start(card);
+	if (!q5_equal(card->status, "SD READY")) {
+		app->profile = (Q5Profile){0, 0, "UNAVAILABLE"};
+		q5_job_close();
+		return card->status;
+	}
+	if (q5_equal(card->file, "Q5.CFG ABSENT"))
+		app->profile = (Q5Profile){10, 0, "DEFAULT"};
+	if (index >= app->files || !q5_equal(alias, entry->alias) || !q5_equal(name, entry->name) ||
+			cluster != entry->cluster || bytes != entry->bytes ||
+			!q5_stream_open(stream, &volume, cluster, bytes)) {
+		q5_job_close();
+		return "FILE CHANGED";
+	}
+	// One data read and at most two FAT reads per sector, including
+	// verification. No more directory lookups until the preview ends.
+	remaining = 3*(1+(bytes-1)/512);
+	return 0;
+}
+#endif

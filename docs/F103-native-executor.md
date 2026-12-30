@@ -1,6 +1,6 @@
 # Native G-code interpreter
 
-The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence and four-axis scheduler](F103-native-input.md) to the [two-channel temperature controller](F103-native-temperature.md). It is an offline ARM program. It can calculate motor steps and heater duty. It cannot change a pin. DEV-03 does not contain the interpreter.
+The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence and four-axis scheduler](F103-native-input.md) to the [two-channel temperature controller](F103-native-temperature.md). It runs in the ARM emulator and in [DEV-04](F103-controller.md). It can calculate motor steps and heater duty. It cannot change a pin. DEV-03 does not contain the interpreter.
 
 ## Command handling
 

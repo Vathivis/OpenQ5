@@ -1,4 +1,7 @@
 #include "firmware.h"
+#ifdef OPENQ5_CONTROLLER
+#include "controller.h"
+#endif
 #include "serial.h"
 #include "machine_profile.h"
 #include "survey.h"
@@ -176,11 +179,23 @@ void q5_request(Q5State *app, const char *line) {
 	} else if (app->stopped) {
 		q5_line("Error:Stopped. Reset required.");
 		return;
+#ifdef OPENQ5_CONTROLLER
+	} else if (q5_sim_command(app, line)) {
+		return;
+	} else if (app->trial && (q5_equal(line, "M20") || q5_equal(line, "M21") ||
+			q5_equal(line, "FILES?") || q5_equal(line, "SD?"))) {
+		q5_line("Error:Trial active");
+		return;
+	} else if (q5_sim_active() && !(q5_equal(line, "GRID?") || q5_equal(line, "RESET?"))) {
+		q5_line("Error:Simulation busy");
+		return;
+#endif
 	} else if (q5_equal(line, "RESET?")) {
 		q5_reset_report();
 	} else if (q5_equal(line, "BENCH?") || q5_equal(line, "PATH?")) {
 		q5_bench_check(app, *line == 'P');
 		return;
+#ifndef OPENQ5_CONTROLLER
 	} else if (q5_equal(line, "BENCH TIMER")) {
 		q5_bench_request(app, TIMER);
 		return;
@@ -193,6 +208,7 @@ void q5_request(Q5State *app, const char *line) {
 	} else if (q5_equal(line, "BENCH BED")) {
 		q5_bench_request(app, BED);
 		return;
+#endif
 	} else if (q5_equal(line, "GRID?")) {
 		preview(&app->profile);
 	} else if (q5_equal(line, "SETTINGS?")) {

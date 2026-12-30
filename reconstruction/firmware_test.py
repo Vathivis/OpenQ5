@@ -408,8 +408,7 @@ def uart(raw, names):
 	print("PASS USART3 vector, concurrent ADC, FIFO wrap, overrun and truncated command rejection", flush=True)
 
 
-def verify(raw, slots, names):
-	from firmware_bench_test import verify as bench_tests
+def common(raw, names):
 	from firmware_settings_test import number_tests, settings_tests
 	number_tests()
 	settings_tests(Native, raw, names)
@@ -420,6 +419,11 @@ def verify(raw, slots, names):
 	storage_tests(raw, names)
 	commands(raw, names)
 	panel_tests(raw, names)
+
+
+def verify(raw, slots, names):
+	from firmware_bench_test import verify as bench_tests
+	common(raw, names)
 	bench_tests(raw, names)
 
 

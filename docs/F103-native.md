@@ -1,5 +1,7 @@
 # OpenQ5 F103 native application
 
+[DEV-04](F103-controller.md) adds an on-board simulation of a job or survey. It has no heater or motor test commands. The following DEV-03 build instructions reproduce the earlier application.
+
 **DEV-03 is a development build for an idle Q5 with the USB1 monitor.** It starts with heat and motion locked. It has [three supervised output checks](F103-bench.md) and a separate locked watchdog test. It has no printing, homing, extrusion, probe movement or settings write. The planned first release is 2.6.
 
 The application links C source into each of the two [USB1 slots](F103-usb.md). It starts at its own vector table. It needs no copy of stock flash, assembly fragments from the vendor, PC service replies or address map from the emulator. The SD loader and the installed USB1 monitor stay in place. The code at [src/f103](../src/f103) still serves as the comparison build for the [962 tracked functions](F103.csv). The native application uses only the components that have a board interface. The full emulator executable has a different memory map and must stay off the printer.

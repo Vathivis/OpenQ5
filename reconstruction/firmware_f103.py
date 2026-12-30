@@ -15,6 +15,7 @@ from diagnostic_f103 import RAM, SOURCE, STACK, check, digest, inspect
 import usb_f103 as usb
 
 OUT = Path("build/openq5-f103")
+CONTROL = OUT/"controller"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -26,36 +27,53 @@ SOURCES = (
 	*(build.SRC/name for name in ("sd_file.c", "sd_list.c", "sd_fat.c", "sd_name.c")),
 )
 
+# Keep the USB1 monitor and the reviewed DEV-03 application reproducible.
+# DEV-04 includes the interpreter but has no supervised output routine.
+CONTROL_SOURCES = tuple(p for p in SOURCES if p.name != "card.c")+tuple(
+	NATIVE/(name+".c") for name in ("card_session", "controller", "preview", "executor",
+		"program_file", "gcode", "travel", "feed", "homing", "level", "heat_profile", "temperature"))
 
-def application():
+
+def application(controller=False):
 	objects = []
-	for path in SOURCES:
-		obj = OUT/("native-"+path.stem+".o")
+	for path in (CONTROL_SOURCES if controller else SOURCES):
+		obj = (CONTROL if controller else OUT)/("native-"+path.stem+".o")
 		flags = build.FLAGS[:4] if path.suffix == ".S" else (
 			*build.FLAGS, "-mllvm", "-enable-machine-outliner=never",
 			"-mno-unaligned-access", "-ffunction-sections", "-fdata-sections", "-fstack-usage",
 			"-DOPENQ5_NATIVE", "-DOPENQ5_FILE_PANEL")
+		if controller:
+			flags = (*flags, "-DOPENQ5_CONTROLLER")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
 	return objects
 
 
-def images(rebuild=False):
+def images(rebuild=False, *, controller=False):
+	directory = CONTROL if controller else OUT
 	original = usb.OUT
 	try:
-		usb.OUT = OUT
+		usb.OUT = directory
 		if rebuild:
-			OUT.mkdir(parents=True, exist_ok=True)
+			directory.mkdir(parents=True, exist_ok=True)
 			usb.link("boot", usb.compile_objects("boot", usb.COMMON))
-			objects = application()
+			objects = application(controller)
 			for name in usb.SLOTS:
 				usb.link(name, objects)
-		boot, _, _ = inspect((OUT/"boot.elf").read_bytes())
+		boot, _, _ = inspect((directory/"boot.elf").read_bytes())
 		check(digest(boot) == MONITOR, "Monitor differs from USB1")
 		raw, slots, names = usb.images()
 		for name, data in slots.items():
-			_, syms = usb.unpack_slot((OUT/(name+".elf")).read_bytes(), name)
-			check({"q5_bench_request", "q5_delta_setup", "q5_path_next", "q5_dda_next",
+			_, syms = usb.unpack_slot((directory/(name+".elf")).read_bytes(), name)
+			if controller:
+				check({"q5_exec_tick", "q5_level_tick", "q5_home_tick", "q5_feed_next",
+					"q5_heat_settings", "q5_heat_sample", "q5_stream_pump", "q5_preview_step",
+					"q5_job_open", "q5_sim_command"} <= syms.keys(), "Missing controller service")
+				check(not {"q5_bench_request", "q5_bench_screen", "q5_bench_prompt",
+					"q5_bench_running", "q5_bench_exit"} & syms.keys(), "Output test present")
+			else:
+				check("q5_bench_request" in syms)
+			check({"q5_delta_setup", "q5_path_next", "q5_dda_next",
 				"q5_decode_settings", "q5_grid_point", "q5_usart3_irq", "q5_file_read", "openq5_next_entry", "q5_sense", "q5_request", "q5_stop"} <= syms.keys())
 			check(not {"q5_file_write", "diag02_main", "diag02_temperatures"} & syms.keys())
 			# The recovered FAT reader can flush a dirty window. The only

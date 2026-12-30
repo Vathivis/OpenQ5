@@ -4,6 +4,9 @@
 #include "../../diagnostic/f103/board.c"
 #undef diag_main
 #include "firmware.h"
+#ifdef OPENQ5_CONTROLLER
+#include "controller.h"
+#endif
 #include "serial.h"
 
 _Noreturn void diag_main(void);
@@ -38,6 +41,9 @@ int q5_ready(Q5State *state) {
 }
 
 void q5_stop(Q5State *state) {
+#ifdef OPENQ5_CONTROLLER
+	q5_sim_stop();
+#endif
 	mask_irqs();
 	if (!diag_inhibit())
 		diag_fault();
@@ -56,6 +62,9 @@ static void dispatch(void) {
 	if (matches(line, "Q5?")) {
 		usb_hello(app.slot);
 	} else if (matches(line, "Q5ENTER")) {
+#ifdef OPENQ5_CONTROLLER
+		q5_sim_stop();
+#endif
 		mask_irqs();
 		if (!diag_inhibit())
 			diag_fault();
@@ -125,6 +134,9 @@ static void service(unsigned now) {
 			q5_ui_update(&app);
 		}
 	}
+#ifdef OPENQ5_CONTROLLER
+	q5_sim_service(&app);
+#endif
 }
 
 _Noreturn void diag_main(void) {

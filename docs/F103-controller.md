@@ -1,0 +1,64 @@
+# OpenQ5 F103 DEV-04
+
+DEV-04 runs the [Q5 interpreter](F103-native-executor.md) on the controller. It can preview a job and simulate bed leveling. It keeps the motors, heaters and fan outputs off. There is no print command. A preview uses a virtual clock, four step counts, a synthetic bed surface and a model of two temperature sensors. The home screen and `M105` still show the measured temperatures.
+
+## Use the touchscreen
+
+1. On the home screen tap **SIMULATE**. Choose **DEMO JOB** or **GRID TEST**.
+2. The demo pauses at command 16. Tap **RESUME** to run the last eight commands. **CANCEL** ends the preview and discards the remaining commands.
+3. For an SD job, open **SD FILES**. Tap the file and check the short name and size. Tap **SIMULATE**. A file can request a pause with `M25`. A file cannot start a real print.
+4. Use **HOME** to see the physical readings. Return to **SIMULATE** to check progress. **SYSTEM** then **STOP** cancels the preview and locks the application until reset.
+
+The reader accepts up to 32 G-code files in the FAT32 root. A rescan cancels an open file selection. The card reader checks the name, alias, first cluster and size again before it opens a file. It checks the chain before it sends the first line to the interpreter. These checks do not detect a change of content with identical metadata. Read errors, invalid lines and unsupported commands stop the preview. It does not write to the card.
+
+### Set the grid
+
+Put a small text file named `Q5.CFG` in the root of the card. This example selects 169 points. The outer ring is 95 mm from the center. The next ring is 89 mm from the center.
+
+```ini
+grid=13
+rim=89
+```
+
+The supported grid sizes are 5 through 13. Omit `rim` for uniform spacing. A readable card with no configuration uses a 10 by 10 grid. An invalid profile or an unreadable card prevents the grid test. The virtual survey does not read the probe, move a carriage or replace the printer calibration.
+
+## Serial controls
+
+| Request | Result |
+| --- | --- |
+| `SIM DEMO` | Queue the 24-command example. |
+| `SIM GRID` | Read the profile and simulate homing and a survey. |
+| `SIM?` | Show the source, state, command count, event count, virtual time, contacts, byte count, step totals and fault. |
+| `SIM PAUSE`, `SIM RESUME`, `SIM CANCEL` | Control only the preview. Pausing freezes the model clock. |
+| `HEATCFG?` | Read both saved heater modes, output limits and PID gains in thousandths. These values do not control the model or the physical heaters. |
+| `M105`, `M119`, `STATUS` | Read the physical sensors, switches and lock state. |
+| `M112`, `M81` | Cancel a preview, close the SD reader and stop the application. |
+
+The state codes are 0 ready, 1 running, 2 paused, 3 complete, 4 rejected and 5 cancelled. A count of simulated steps is not a measured position. The preview has no clock synchronization with the printer. The preview time does not predict the duration of a print. The model uses fixed sample gains and a simplified thermal response. It cannot verify safe heater operation.
+
+## Build and check
+
+Run from the root of the repository. Neither command opens a serial port.
+
+```powershell
+uv run --python 3.15t reconstruction/controller_test.py
+uv run --python 3.15t reconstruction/controller_package.py
+```
+
+The second command also rebuilds DEV-03, checks the unchanged USB1 monitor, compares two independent DEV-04 builds, runs the board tests, emulates USB update and recovery, and checks both slots in the resulting ZIP. Use `--with-previous` to include the locally saved DEV-02 backup in the simulated starting layout. The [USB client](../reconstruction/usb_client.py) uses `--release dev-04` for this pair. It rejects a mixed pair or a change to an approved image. The local ZIP is for the [USB1 monitor](F103-usb.md). It is not an SD installer.
+
+| Slot | Application address | Bytes | CRC-32 | SHA-256 |
+| --- | --- | ---: | --- | --- |
+| A | `0x08012200` | 43,716 | `E7CBC216` | `216c85d30325180349c50cdbf4dc596565437916b4c80ef1b08d5a8a48fecfef` |
+| B | `0x08046200` | 43,716 | `AB4055B1` | `cf12ab1308cd0d02ce19ac128b1f1f932d4dbfbce7c0ce06071d5317702828d0` |
+
+## Offline evidence
+
+The [linked board tests](../reconstruction/controller_test.py) check GPIO writes in the device model. Both LCD types, the UART interrupt, the EEPROM reader, the ADC and FAT32 use the same test cases as the earlier application. DEV-04 excludes the DEV-03 output test commands and routines. Each slot contains a disk write function that always returns write protection.
+
+* The demo and the three-sector file both completed 24 commands and 27,935 events. Both gave 18,262 X, 18,030 Y, 17,872 Z and 459 E virtual steps. The physical ADC model stayed at 25.0 and 20.0 °C while the nozzle and bed models reached 200.4 and 60.0 °C.
+* The 13 by 13 survey used 338,120 events. It registered 169 virtual contacts. It left the virtual extruder count at zero.
+* A changed directory, a changed file, a cyclic chain, a read failure, an unknown command and a bad EEPROM checksum prevented completion. Cancel, stop and entry into USB1 all closed the reader.
+* These tests exercise new OpenQ5 behavior. They do not change the [stock comparison counts](F103.csv).
+
+The [upgrade tests](../reconstruction/controller_package.py) start in DEV-03 A, sequence 5. They exercise the DEV-04 trial in B, a failed confirmation request, a lost confirmation reply, a second update into A and a return to DEV-03. Both the missing LCD and the ADC timeout leave DEV-03 selected during recovery and after a modeled reset. These are emulator results. Power interruption and recovery still need separate hardware evidence.

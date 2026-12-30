@@ -1,6 +1,9 @@
 // Read the Q5 2 KiB settings chip via PB6 and PB7. The only transmitted
 // bytes are the two device selections and one address byte per read.
 #include "firmware.h"
+#ifdef OPENQ5_CONTROLLER
+#include "controller.h"
+#endif
 #include "machine_profile.h"
 #include "../../src/f103/settings.h"
 
@@ -119,8 +122,22 @@ static const char *read_fields(uint8_t *image) {
 	return 0;
 }
 
+#ifdef OPENQ5_CONTROLLER
+static uint8_t image[2048];
+
+const char *q5_inspect_heat(Q5HeatGain gain[2]) {
+	Q5Machine machine;
+	const char *issue = q5_inspect_settings(&machine);
+	if (issue)
+		return issue;
+	return q5_heat_settings(image, gain) ? 0 : "EEPROM HEATER PROFILE";
+}
+#endif
+
 const char *q5_inspect_settings(Q5Machine *machine) {
+#ifndef OPENQ5_CONTROLLER
 	static uint8_t image[2048];
+#endif
 	if (!usb_safe())
 		return "EEPROM INHIBIT";
 	// Preload high, then select 2 MHz open drain. Never drive either

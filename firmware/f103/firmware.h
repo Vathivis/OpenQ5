@@ -4,7 +4,13 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
+#ifdef OPENQ5_CONTROLLER
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-04"
+#define Q5_SCREEN_ID "DEV 04"
+#else
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-03"
+#define Q5_SCREEN_ID "DEV 03"
+#endif
 #define Q5_LOCKS "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
 
 typedef struct {

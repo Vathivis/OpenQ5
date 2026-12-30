@@ -3,6 +3,9 @@
 #include "firmware.h"
 #include "survey.h"
 #include "bench.h"
+#ifdef OPENQ5_CONTROLLER
+#include "controller.h"
+#endif
 #include "../../diagnostic/f103/touch.c"
 #include "../../src/independent/home_font.h"
 
@@ -135,7 +138,12 @@ static void field(unsigned row, unsigned x, unsigned y, unsigned size, unsigned 
 	colors[row] = color;
 }
 
-enum Page { HOME, THERMAL, MEDIA, SWITCHES, SURVEY, SYSTEM, ALIGN };
+enum Page {
+	HOME, THERMAL, MEDIA, SWITCHES, SURVEY, SYSTEM, ALIGN
+#ifdef OPENQ5_CONTROLLER
+	, SIMULATION, SELECTED
+#endif
+};
 enum { DANGER = 0xfaca, ACCENT = 0x4e39, DARK = 0x1126 };
 static enum Page page;
 static unsigned first_file;
@@ -158,9 +166,88 @@ static void target_mark(void) {
 	label(112, 74, 2, text, WHITE, BACKGROUND);
 }
 
+#ifdef OPENQ5_CONTROLLER
+static unsigned selected_file, previous_actions, previous_bar;
+static int was_trial;
+
+static void simulation(Q5State *app) {
+	const Q5Preview *v = q5_sim_view();
+	unsigned active = q5_sim_active(), progress = q5_sim_progress();
+	unsigned actions = app->stopped || app->trial ? 0 :
+		active ? (v->state == Q5_HELD ? 2 : 1) : 3;
+	const char *status = app->stopped ? "STOPPED" : app->trial ? "TRIAL LOCK" : q5_sim_status();
+	uint16_t ink = v->state == Q5_REJECTED || app->stopped ? DANGER :
+		v->state == Q5_FINISHED ? MINT : v->state == Q5_HELD ? AMBER : WHITE;
+	field(0, 12, 47, 1, 38, q5_sim_title(), ACCENT, BACKGROUND);
+	field(1, 12, 64, 2, 24, status, ink, BACKGROUND);
+	char text[48];
+	append(number(text, progress), "%");
+	field(2, 273, 47, 1, 5, text, WHITE, BACKGROUND);
+	unsigned pixels = progress*296/100;
+	unsigned bar = (pixels << 16) | ink;
+	if (previous_bar != bar) {
+		previous_bar = bar;
+		if (pixels)
+			box(12, 90, pixels, 6, ink);
+		if (pixels < 296)
+			box(12+pixels, 90, 296-pixels, 6, LINE);
+	}
+	if (v->state == Q5_UNUSED && !active) {
+		field(3, 12, 109, 1, 46, "SIMULATED SWITCHES AND TEMPERATURES", WHITE, BACKGROUND);
+		field(4, 12, 128, 1, 46, "USE SD FILES TO PREVIEW A JOB.", MUTED, BACKGROUND);
+		field(5, 12, 147, 1, 46, "NO MOTION, HEAT OR PRINTING.", AMBER, BACKGROUND);
+	} else {
+		char *p = number(append(text, "COMMANDS "), v->exec.commands);
+		p = number(append(p, "    TIME "), v->total_ms/1000);
+		append(p, " S");
+		field(3, 12, 109, 1, 46, text, WHITE, BACKGROUND);
+		p = number(append(text, "EVENTS "), v->ticks);
+		number(append(p, "    CONTACTS "), v->contacts);
+		field(4, 12, 128, 1, 46, text, WHITE, BACKGROUND);
+		if (v->state == Q5_REJECTED) {
+			p = number(append(text, "FAULT "), v->exec.fault);
+			number(append(p, "    DETAIL "), v->exec.detail);
+		} else {
+			p = decimal(append(text, "MODEL ONLY   T "), v->exec.heat.temperature[0]);
+			append(decimal(append(p, " C    B "), v->exec.heat.temperature[1]), " C");
+		}
+		field(5, 12, 147, 1, 46, text, AMBER, BACKGROUND);
+	}
+	if (previous_actions != actions) {
+		previous_actions = actions;
+		box(9, 168, 302, 38, BACKGROUND);
+		if (actions) {
+			button(9, 168, actions == 3 ? "DEMO JOB" : actions == 2 ? "RESUME" : "PAUSE");
+			button(164, 168, actions == 3 ? "GRID TEST" : "CANCEL");
+		}
+	}
+}
+
+static void selected(Q5State *app) {
+	if (selected_file >= app->files) {
+		label(12, 65, 2, "FILE UNAVAILABLE", DANGER, BACKGROUND);
+		return;
+	}
+	const Q5Job *job = app->jobs+selected_file;
+	label(12, 51, 1, "READ-ONLY FILE PREVIEW", ACCENT, BACKGROUND);
+	label(12, 70, 2, job->alias, WHITE, BACKGROUND);
+	char text[32];
+	append(number(text, job->bytes), " BYTES");
+	label(12, 98, 1, text, MUTED, BACKGROUND);
+	label(12, 121, 1, "SIMULATED MOVEMENT AND TEMPERATURES.", WHITE, BACKGROUND);
+	label(12, 140, 1, "THE PRINTER WILL STAY IDLE.", AMBER, BACKGROUND);
+	button(9, 168, "BACK");
+	if (!app->stopped && !app->trial)
+		button(164, 168, "SIMULATE");
+}
+#endif
+
 static void frame(Q5State *app) {
 	static const char *const titles[] = {
 		"OPENQ5", "TEMPERATURE", "SD FILES", "ENDSTOPS", "BED PROFILE", "CONTROLLER"
+#ifdef OPENQ5_CONTROLLER
+		, "", "SIMULATION", "SD FILE"
+#endif
 	};
 	for (unsigned i = 0; i < 12; ++i)
 		previous[i][0] = 0, colors[i] = 0;
@@ -173,7 +260,7 @@ static void frame(Q5State *app) {
 	box(0, 0, 4, 34, MINT);
 	label(12, 10, 2, titles[page], WHITE, DARK);
 	if (page == HOME) {
-		label(96, 14, 1, "DEV 03", ACCENT, DARK);
+		label(96, 14, 1, Q5_SCREEN_ID, ACCENT, DARK);
 		for (unsigned i = 0; i < 2; ++i) {
 			unsigned x = i ? 164 : 9;
 			box(x, 43, 147, 72, HEADER);
@@ -187,6 +274,12 @@ static void frame(Q5State *app) {
 		button(164, 168, "SYSTEM");
 	} else {
 		label(236, 10, 2, "< HOME", MINT, DARK);
+#ifdef OPENQ5_CONTROLLER
+		if (page == SIMULATION)
+			previous_actions = previous_bar = ~0u;
+		if (page == SELECTED)
+			selected(app);
+#endif
 		if (page == MEDIA) {
 			button(9, 168, "RESCAN");
 			button(164, 168, "NEXT");
@@ -201,7 +294,13 @@ static void frame(Q5State *app) {
 	box(0, 213, 320, 27, DARK);
 	label(10, 223, 1, app->stopped ? "STOPPED   RESET REQUIRED" : "HEAT AND MOTION LOCKED",
 		app->stopped ? DANGER : AMBER, DARK);
-	label(256, 223, 1, "READ ONLY", MUTED, DARK);
+#ifdef OPENQ5_CONTROLLER
+	if (page == HOME && !app->trial && !app->stopped) {
+		box(190, 213, 130, 27, HEADER);
+		label(207, 220, 2, "SIMULATE", MINT, HEADER);
+	} else
+#endif
+		label(256, 223, 1, "READ ONLY", MUTED, DARK);
 }
 
 static void thermal(Q5State *app) {
@@ -281,6 +380,18 @@ static void plot(const Q5Profile *config) {
 void q5_ui_update(Q5State *app) {
 	if (!display)
 		return;
+#ifdef OPENQ5_CONTROLLER
+	// A rescan can move a different job into the same row. Discard the
+	// confirmation page before replacing the catalog, including via USB.
+	if (page == SELECTED && q5_equal(app->io.card.status, "READING SD")) {
+		page = MEDIA;
+		redraw = 1;
+	}
+	if (was_trial != app->trial) {
+		was_trial = app->trial;
+		redraw = 1;
+	}
+#endif
 	if (redraw || app->stopped != was_stopped ||
 			(page == SURVEY && (shown_grid != app->profile.grid || shown_rim != app->profile.rim))) {
 		redraw = 0;
@@ -317,6 +428,13 @@ void q5_ui_update(Q5State *app) {
 		field(3, 12, 123, 1, 44, diag_mapping(), MUTED, BACKGROUND);
 		field(4, 12, 143, 1, 44, diag_alignment(), MINT, BACKGROUND);
 		break;
+#ifdef OPENQ5_CONTROLLER
+	case SIMULATION:
+		simulation(app);
+		break;
+	case SELECTED:
+		break;
+#endif
 	case ALIGN:
 		break;
 	}
@@ -361,18 +479,50 @@ void q5_ui_touch(Q5State *app) {
 		show(HOME);
 		return;
 	}
+#ifdef OPENQ5_CONTROLLER
+	if (page == HOME && p.x >= 190 && p.y >= 213 && !app->stopped && !app->trial) {
+		show(SIMULATION);
+		return;
+	}
+	if (page == MEDIA && p.y >= 56 && p.y < 152 && !app->stopped && !app->trial) {
+		selected_file = first_file+(p.y-56)/24;
+		if (selected_file < app->files)
+			show(SELECTED);
+		return;
+	}
+#endif
 	if (p.x < 9 || p.x >= 311 || (p.x >= 156 && p.x < 164))
 		return;
 	int right = p.x >= 164;
 	if (page == HOME && p.y >= 43 && p.y < 115) {
 		show(THERMAL);
 	} else if (page == HOME && p.y >= 123 && p.y < 161) {
+#ifdef OPENQ5_CONTROLLER
+		if (!right && q5_sim_active()) {
+			show(SIMULATION);
+			return;
+		}
+#endif
 		show(right ? SWITCHES : MEDIA);
 		if (!right && !app->stopped)
 			q5_card(app);
 	} else if (p.y >= 168 && p.y < 206) {
 		if (page == HOME) {
 			show(right ? SYSTEM : SURVEY);
+#ifdef OPENQ5_CONTROLLER
+		} else if (page == SIMULATION && !app->stopped && !app->trial) {
+			if (!q5_sim_active())
+				q5_sim_start(app, right ? Q5_GRID : Q5_DEMO, 0);
+			else if (right)
+				q5_sim_stop();
+			else
+				q5_sim_toggle();
+		} else if (page == SELECTED) {
+			if (!right)
+				show(MEDIA);
+			else if (q5_sim_start(app, Q5_FILE, selected_file))
+				show(SIMULATION);
+#endif
 		} else if (page == MEDIA && right && app->files > 4) {
 			first_file += 4;
 		} else if (page == MEDIA && !right && !app->stopped) {
