@@ -76,7 +76,7 @@ def snapshots(raw, names, *, previous=False):
 		flush=True)
 
 
-def overrides(raw, names):
+def overrides(raw, names, *, saved_heat=False):
 	job = example().replace(b"G1 X5", b"M220 S75\nM221 S80\nG1 X5").replace(b"M25\n", b"M25\nM220\nM221\n")
 	for display in (0x8552, 0x9341):
 		b = legacy.Timed(raw, names, display).boot()
@@ -87,7 +87,8 @@ def overrides(raw, names):
 		check(p.steps[3] == 88 and p.commands == 18)
 		touch(b, 68, 182)
 		p = result(prev.reach(b, 3)[:-1])
-		check(p.steps == (18262, 18030, 17872, 437) and p.ms > 104544, p)
+		check(p.steps == (18262, 18030, 17872, 437), p)
+		check((p.ticks, p.ms) == ((27245, 97786) if saved_heat else (27935, 104686)), p)
 		check(p.commands == 28 and p.consumed == len(job) and not p.fault and not p.detail)
 		b.idle()
 		b.closed()
@@ -123,14 +124,14 @@ def circle(raw, names):
 	print("PASS timed circle, 1110 deadlines, M220, 4 mm radius and zero E", flush=True)
 
 
-def verify(raw, slots, names, *, common=True):
+def verify(raw, slots, names, *, common=True, saved_heat=False):
 	with patch.object(legacy, "IDENTITY", IDENTITY), patch.object(legacy, "TIMED", NEXT), \
 			patch.object(prev, "CONTROL", NEXT):
 		snapshots(raw, names)
 		circle(raw, names)
-		overrides(raw, names)
+		overrides(raw, names, saved_heat=saved_heat)
 		if common:
-			legacy.verify(raw, slots, names)
+			legacy.verify(raw, slots, names, saved_heat=saved_heat)
 
 
 if __name__ == "__main__":

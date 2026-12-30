@@ -214,13 +214,21 @@ void q5_request(Q5State *app, const char *line) {
 		q5_bench_sense(app);
 		return;
 #endif
-#ifdef OPENQ5_DESCENT
+#if OPENQ5_REVISION >= 7
+#ifdef OPENQ5_REFERENCE
+	} else if (q5_equal(line, "BENCH WATCH") || q5_equal(line, "BENCH REFERENCE")) {
+#else
 	} else if (q5_equal(line, "BENCH WATCH") || q5_equal(line, "BENCH DESCEND")) {
+#endif
 		if (app->trial) {
 			q5_line("Error:Trial active");
 			return;
 		}
+#ifdef OPENQ5_REFERENCE
+		q5_bench_request(app, line[6] == 'W' ? TIMER : REFERENCE);
+#else
 		q5_bench_request(app, line[6] == 'W' ? TIMER : LOWER);
+#endif
 		return;
 #elif !defined(OPENQ5_CONTROLLER)
 	} else if (q5_equal(line, "BENCH TIMER")) {

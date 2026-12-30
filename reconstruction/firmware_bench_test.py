@@ -12,7 +12,7 @@ from diagnostic_test import USART
 from firmware_f103 import OUT
 from firmware_settings_test import ReadOnlyBus
 from firmware_test import Native, profile
-from usb_f103 import PREFIX, SLOTS
+from usb_f103 import PREFIX
 
 KEY, DIVIDER, RELOAD, UPDATING = range(0x40003000, 0x40003010, 4)
 WATCHDOG = [(KEY, 0xcccc), (KEY, 0x5555), (DIVIDER, 2), (RELOAD, 3599), (KEY, 0xaaaa), (KEY, 0)]
@@ -199,7 +199,7 @@ class Bench(Native):
 		self.rx.extend((byte, 0) for byte in ("BENCH "+self.tests.get(self.which, self.which)+"\n").encode())
 		u.emu_start(u.reg_read(arm.UC_ARM_REG_PC) | 1, 0, count=65000000)
 		check(self.reset_pending or self.empty == 3, "Bench hung", hex(u.reg_read(arm.UC_ARM_REG_PC)))
-		check(self.get(0xe000ed08) == SLOTS["A"]+PREFIX and not self.keys and self.locked)
+		check(self.get(0xe000ed08) == self.protected+PREFIX and not self.keys and self.locked)
 		self.guard.check_idle()
 		return bytes(self.tx).decode().splitlines()
 

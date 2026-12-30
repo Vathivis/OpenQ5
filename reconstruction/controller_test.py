@@ -200,7 +200,7 @@ def open_job(b):
 	touch(b, 215, 182)
 
 
-def file_job(raw, names):
+def file_job(raw, names, *, saved_heat=False):
 	from native_program_file_test import example
 	b = Controller(raw, names, 0x9341).boot()
 	job = example()
@@ -216,7 +216,8 @@ def file_job(raw, names):
 	check(r == b.summary() and reads == (b.card.starts, b.card.addresses))
 	touch(b, 68, 182)
 	r = reach(b, 3)
-	check(r[1] == f"STATE 3 COMMANDS 24 TICKS 27935 MS 104544 CONTACTS 0 BYTES {len(job)}", r)
+	ticks, ms = (27245, 97644) if saved_heat else (27935, 104544)
+	check(r[1] == f"STATE 3 COMMANDS 24 TICKS {ticks} MS {ms} CONTACTS 0 BYTES {len(job)}", r)
 	check(r[2] == "SIM STEPS XYZE 18262 18030 17872 459" and r[3] == "FAULT 0 DETAIL 0")
 	b.idle()
 	b.expect("M20", "Begin file list", "PLATE000.GCO", "End file list", "ok")

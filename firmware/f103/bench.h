@@ -6,8 +6,12 @@
 
 // These are fixed checks. No request accepts distances, duty, times,
 // pin numbers or a G-code payload.
-enum Q5Check { TIMER, LOWER, NOZZLE, BED };
+enum Q5Check { TIMER, LOWER, NOZZLE, BED, REFERENCE };
 
+#ifdef OPENQ5_REFERENCE
+int q5_bench_pin(unsigned port, unsigned pin, unsigned high);
+int q5_bench_pins(int moving);
+#endif
 int q5_open_inputs(void);
 int q5_cold(const Q5State *app);
 int q5_bench_panel(void);

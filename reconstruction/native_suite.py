@@ -11,7 +11,8 @@ TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "tempera
 	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview", "slicer")
 
 
-def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False):
+def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False,
+		reference=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -83,8 +84,12 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 			validate(name, data, "dev-08")
 		sensing_tests(raw, slots, names)
 		client_tests(raw, names, revision=8)
+	if reference:
+		from firmware_f103 import images
+		from reference_test import verify as reference_tests
+		reference_tests(*images(True, revision=9))
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
-		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, {monotonic()-start:.1f} s")
+		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -95,5 +100,6 @@ if __name__ == "__main__":
 	parser.add_argument("--development", action="store_true", help="also emulate DEV-06 and its timing client")
 	parser.add_argument("--descent", action="store_true", help="also emulate DEV-07 with modeled pins and no device")
 	parser.add_argument("--sensing", action="store_true", help="also emulate DEV-08 with cold sensor bursts")
+	parser.add_argument("--reference", action="store_true", help="also emulate DEV-09 on both slots with tower switches")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing)
+	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference)

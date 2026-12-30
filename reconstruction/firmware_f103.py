@@ -20,6 +20,7 @@ TIMED = OUT/"timed"
 NEXT = OUT/"dev06"
 DESCENT = OUT/"dev07"
 SENSING = OUT/"dev08"
+REFERENCE = OUT/"dev09"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -49,6 +50,7 @@ TARGETS = {
 	6: (NEXT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 	7: (DESCENT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 	8: (SENSING, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
+	9: (REFERENCE, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 }
 
 
@@ -68,8 +70,10 @@ def application(revision):
 			flags = (*flags, "-DOPENQ5_TIMED")
 		if revision >= 6:
 			flags = (*flags, "-DOPENQ5_OVERRIDES", "-DOPENQ5_ARCS")
-		if revision >= 7:
+		if revision in (7, 8):
 			flags = (*flags, "-DOPENQ5_DESCENT")
+		if revision >= 9:
+			flags = (*flags, "-DOPENQ5_REFERENCE")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
 	return objects
@@ -112,7 +116,11 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check((symbol in syms) == (revision >= 8))
 				check((b"BENCH SENSE\0" in data) == (revision >= 8))
 				if revision >= 7:
-					check(bench <= syms.keys() and b"BENCH DESCEND\0" in data)
+					check(bench <= syms.keys() and b"BENCH WATCH\0" in data)
+					check((b"BENCH DESCEND\0" in data) == (revision in (7, 8)))
+					check((b"BENCH REFERENCE\0" in data) == (revision >= 9))
+					for name_ref in ("q5_reference_start", "q5_reference_tick", "q5_reference_report"):
+						check((name_ref in syms) == (revision >= 9))
 					check(all(word not in data for word in (b"BENCH LOWER", b"BENCH NOZZLE", b"BENCH BED", b"HEAT US")))
 				else:
 					check(not bench & syms.keys(), "Output test present")

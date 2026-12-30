@@ -284,7 +284,7 @@ def temporary_profiles(raw, names):
 	print("PASS temporary profile, 169 contacts, 10 rejections, both LCDs and unchanged SD profile", flush=True)
 
 
-def verify(raw, slots, names):
+def verify(raw, slots, names, *, saved_heat=False):
 	import firmware_test as board
 	import firmware_settings_test as settings
 	check(set(slots) == {"A", "B"})
@@ -293,7 +293,7 @@ def verify(raw, slots, names):
 		board.common(raw, names)
 	with patch.object(prev, "IDENTITY", IDENTITY), patch.object(prev, "CONTROL", TIMED):
 		prev.demo(raw, names)
-		prev.file_job(raw, names)
+		prev.file_job(raw, names, saved_heat=saved_heat)
 		prev.grid(raw, names)
 		prev.rejected_files(raw, names)
 		prev.faults(raw, names)

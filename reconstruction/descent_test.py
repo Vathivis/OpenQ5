@@ -188,8 +188,8 @@ def serial_sampling(raw, names, *, previous=False):
 	print("PASS sensors during partial requests and three reply boundaries, coherent counters and ADC stop", flush=True)
 
 
-def coexistence(raw, names, *, sensing=False):
-	requests = ("BENCH DESCEND", "BENCH WATCH")+(("BENCH SENSE",) if sensing else ())
+def coexistence(raw, names, *, sensing=False, motion="DESCEND"):
+	requests = ("BENCH "+motion, "BENCH WATCH")+(("BENCH SENSE",) if sensing else ())
 	b = Descent(raw, names, 0x8552).boot()
 	b.expect("SIM DEMO", "SIM ONLY QUEUED", "ok")
 	for command in requests:

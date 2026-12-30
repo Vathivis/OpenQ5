@@ -633,7 +633,10 @@ void q5_bench_screen(enum Q5Check which) {
 	box(0, 0, 320, 240, BACKGROUND);
 	box(0, 0, 320, 34, DARK);
 	label(12, 10, 2, "SUPERVISED TEST", WHITE, DARK);
-#ifdef OPENQ5_DESCENT
+#ifdef OPENQ5_REFERENCE
+	(void)which;
+	label(12, 50, 2, "TOWER HOMING TEST", AMBER, BACKGROUND);
+#elif defined(OPENQ5_DESCENT)
 	(void)which;
 	label(12, 50, 2, "LOWER 2 MM", AMBER, BACKGROUND);
 #else
@@ -650,6 +653,10 @@ void q5_bench_screen(enum Q5Check which) {
 }
 
 void q5_bench_running(void) {
+#ifdef OPENQ5_REFERENCE
+	box(12, 104, 296, 12, BACKGROUND);
+	label(12, 104, 1, "TWO MOVES UP AND DOWN. KEEP CLEAR.", AMBER, BACKGROUND);
+#endif
 	box(9, 155, 302, 48, DANGER);
 	label(40, 172, 2, "TOUCH SCREEN TO STOP", BACKGROUND, DANGER);
 }

@@ -2,6 +2,10 @@
 // narrower than the mechanical limits in the planner.
 #include "bench.h"
 #include "serial.h"
+#ifdef OPENQ5_REFERENCE
+#include "reference.h"
+static Q5Reference reference;
+#endif
 
 int q5_open_inputs(void) {
 	unsigned a = REG32(GPIOA+8), c = REG32(GPIOC+8);
@@ -97,6 +101,10 @@ static const char *check(Q5State *app, int route) {
 	Q5Delta d;
 	if (!q5_delta_setup(&d, &m))
 		return "GEOMETRY";
+#ifdef OPENQ5_REFERENCE
+	if (!q5_reference_begin(&reference, &d, &m))
+		return "REFERENCE PROFILE";
+#endif
 	if (route && !preview(&d, &m, app))
 		return "PATH";
 	q5_sense(app);
@@ -208,8 +216,8 @@ void q5_reset_report(void) {
 }
 
 // 3600 counts at LSI/16. At 30 to 60 kHz this is 0.96 to 1.92 s.
-// Set the watchdog once, before a physical test. Never feed it during
-// the test. Even a successful run ends in a complete hardware reset.
+// Only the two-pass reference refreshes it after checked progress.
+// Every armed test, even a successful one, ends in a hardware reset.
 static int watchdog(void) {
 	if (REG32(0xe0042004) & BIT(8))
 		return 0;
@@ -251,9 +259,11 @@ static int clear_panel(Q5State *app) {
 	return !app->io.touch_error && !app->io.x && !app->io.y;
 }
 
+#ifndef OPENQ5_REFERENCE
 static int direction_down(void) {
 	return level(GPIOE, 2, 0) && level(GPIOB, 9, 0) && level(GPIOB, 4, 0);
 }
+#endif
 
 #if OPENQ5_REVISION >= 8
 // The command parser cannot run during one of these checks. Keep the
@@ -343,6 +353,65 @@ void q5_bench_sense(Q5State *app) {
 #define refuse(error) 0
 #endif
 
+#ifdef OPENQ5_REFERENCE
+int q5_bench_pin(unsigned port, unsigned pin, unsigned high) {
+	return level(port, pin, high);
+}
+
+int q5_bench_pins(int moving) {
+	return levels(moving, 0, 0);
+}
+
+// A complete two-pass reference is longer than the watchdog timeout.
+// Refresh only after 32 groups of verified pulses. A stalled controller,
+// bad sample, late tick, lost link or any failed check cannot refresh it.
+static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
+	unsigned start = micros(), prior = start, progress = 0;
+	const char *error = q5_reference_start(&reference);
+	if (error)
+		return refuse(error);
+	while (reference.home.phase != Q5_HOME_DONE) {
+		unsigned interval = reference.home.delay_us, now, elapsed;
+		if (!measure(app))
+			return 0;
+		do {
+			if (!connected(heartbeat))
+				return refuse("LINK");
+			error = q5_reference_poll(&reference);
+			if (error)
+				return refuse(error);
+			now = micros();
+			if (((start-now) & 0xffffff) >= 14000000)
+				return refuse("TOTAL TIME");
+			elapsed = (prior-now) & 0xffffff;
+		} while (elapsed < interval);
+		if (elapsed > interval+1000)
+			return refuse("DEADLINE");
+		if (!connected(heartbeat))
+			return refuse("LINK");
+		error = q5_reference_tick(&reference, elapsed, done);
+		if (error)
+			return refuse(error);
+		// Start the next interval after both step ports have returned
+		// low. A busy UART just before a pulse must not shorten the next gap.
+		prior = micros();
+		if (((now-prior) & 0xffffff) > interval)
+			return refuse("DEADLINE");
+		if (!connected(heartbeat))
+			return refuse("LINK");
+		if (*done-progress == 32) {
+			if (DIVIDER != 2 || RELOAD != 3599 ||
+					(REG32(0xe0042004) & BIT(8)))
+				return refuse("WATCHDOG");
+			KEY = 0xaaaa;
+			progress = *done;
+		}
+	}
+	if (!levels(1, 0, 0))
+		return refuse("FINAL PINS");
+	return q5_open_inputs() || refuse("FINAL INPUT");
+}
+#else
 // This direction check starts and ends with an unknown position.
 // There is no upward move, automatic return or position assignment.
 static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
@@ -441,7 +510,9 @@ static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #endif
 }
 
-#ifndef OPENQ5_DESCENT
+#endif
+
+#if OPENQ5_REVISION < 7
 // The two pulses are mutually exclusive. There is no temperature
 // setpoint. Stop on a bad channel, a sharp change or a missed deadline.
 static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
@@ -477,11 +548,17 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 	diag_delay_us(10);
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#ifdef OPENQ5_REFERENCE
+	if (which == REFERENCE) {
+		q5_reference_report(&reference);
+		scan_result();
+	}
+	const char *label = which == TIMER ? "TIMER " : "GROUPS ";
+#elif defined(OPENQ5_DESCENT)
 #if OPENQ5_REVISION >= 8
 	if (which == LOWER)
 		scan_result();
 #endif
-#ifdef OPENQ5_DESCENT
 	const char *label = which == TIMER ? "TIMER " : "STEPS ";
 #else
 	if (done && (which == NOZZLE || which == BED)) {
@@ -516,13 +593,17 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 		int ready = watchdog();
 		finish(app, ready, TIMER, 0);
 	}
-#ifdef OPENQ5_DESCENT
+#if OPENQ5_REVISION >= 7
 	// A locked watchdog check must have reset the board first.
 	if (!(RESET_STATUS & BIT(29))) {
 		block("WATCHDOG CHECK");
 		return;
 	}
+#ifdef OPENQ5_REFERENCE
+	if (which != REFERENCE) {
+#else
 	if (which != LOWER) {
+#endif
 #else
 	if (which != LOWER && which != NOZZLE && which != BED) {
 #endif
@@ -558,7 +639,7 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	}
 	q5_line(app->io.tool);
 	q5_line(app->io.bed);
-#ifdef OPENQ5_DESCENT
+#if OPENQ5_REVISION >= 7
 	// Do not accept the previous test's flag as evidence for this one.
 	RESET_STATUS |= BIT(24);
 	if (RESET_STATUS & BIT(29)) {
@@ -584,7 +665,9 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	int ok = watchdog() && connected(&heartbeat) && q5_open_inputs() && levels(0, 0, 0);
 #endif
 	if (ok) {
-#ifdef OPENQ5_DESCENT
+#ifdef OPENQ5_REFERENCE
+		ok = run_reference(app, &heartbeat, &done);
+#elif defined(OPENQ5_DESCENT)
 		ok = lower(app, &heartbeat, &done);
 #else
 		ok = which == LOWER ? lower(app, &heartbeat, &done) : heat(app, &heartbeat, which == NOZZLE, &done);

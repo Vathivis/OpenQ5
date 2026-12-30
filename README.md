@@ -4,6 +4,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[DEV-09 offline homing test](docs/F103-reference.md).** The linked F103 code can stop each tower at its own upper switch, move down, check the contact again and apply the three saved offsets. Both slots passed with simulated switches. The test ends with the drives disabled and the position unknown. DEV-09 is excluded from USB installation. The physical Q5 remains on DEV-08.
+
 **[DEV-08 on the Q5](docs/F103-sensing.md#dev-08-hardware-result).** All 480 cold sensor checks passed with the motors off. The owner then saw all three carriages move down and stop during the [first direction check](docs/F103-sensing.md#first-direction-check). Two moves completed. The next request was cancelled before motion. The Q5 reported STOPPED with the heaters and drives locked. Travel distance and homing still need verification. This is a test build with no printing command.
 
 **[Earlier DEV-07 test](docs/F103-direction.md#dev-07-hardware-result).** A USB update installed DEV-07 in A and kept DEV-06 in B. [All nine timed circles](docs/F103-timing.md#dev-07-board-result) finished with the outputs off. The controller now reads the sensors during USB transfers. The 125 ms limit is unchanged. The supervised direction check stopped before the first pulse. It cannot heat, home or print.
