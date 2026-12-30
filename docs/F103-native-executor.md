@@ -2,6 +2,8 @@
 
 The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence and four-axis scheduler](F103-native-input.md) to the [two-channel temperature controller](F103-native-temperature.md). It runs in the ARM emulator and in [DEV-04](F103-controller.md). It can calculate motor steps and heater duty. It cannot change a pin. DEV-03 does not contain the interpreter.
 
+Use the [PC job preview](F103-job-preview.md) to run a local file through the DEV-13 interpreter and find the exact line of a pause or error.
+
 ## Command handling
 
 | Commands | Behavior in the interpreter |

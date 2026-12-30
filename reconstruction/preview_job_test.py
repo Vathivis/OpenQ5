@@ -1,0 +1,131 @@
+# /// script
+# requires-python = ">=3.15"
+# dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
+# ///
+"""Compare the PC job preview with the complete DEV-13 ARM images. No physical I/O."""
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from controller_test import fixture, open_job, reach
+from firmware_f103 import images
+from firmware_test import touch
+from machine import require
+from native_program_file_test import example
+from native_slicer_test import ABSOLUTE, RELATIVE, END
+import preview_job as pc
+from reference_test import slot_b
+from two_pass_test import TwoPassBoard
+
+
+def snapshot(b, state):
+	rows = reach(b, state, limit=10800)
+	for query in ("SIM LINE?", "SIM MAP?", "SIM QUEUE?"):
+		rows.extend(b.command(query))
+	return pc.report(rows)
+
+
+def compare(model, folder, raw, slots, names):
+	path = folder/"PLATE000.GCO"
+	profile = folder/"Q5.CFG"
+	profile.write_bytes(b"rim=89\r\ngrid=13\r\n")
+	grid_job = (b"G28\nG1 Z20 F3600\nG1 X89\nM25\nM323 S0\nM25\nG1 Z20\nG2 X0 Y-89 I-89\n"
+		b"M25\nM323 S1\nG1 Z20\nM25\nG28")
+	cases = [
+		(example(), "PAUSED", 0), (example(), "COMPLETE", 1),
+		(ABSOLUTE+END, "COMPLETE", 0), (RELATIVE+b"M400 U1\n"+END.replace(b"M84\n", b"M18 S180\n"), "COMPLETE", 1),
+		(b"G21\r\nG1 X2\n", "POSITION UNKNOWN", 0),
+		(b";"+b" "*510+b"\r\nG999", "UNKNOWN COMMAND", 0),
+		(b"M107\nG1 X2 X4\n", "BAD LINE", 0), (b"G21\nM112", "STOP COMMAND", 0),
+		(b"G28\nM104 S0\nG1 E-1 F320\r\n", "COLD EXTRUSION", 0),
+		(b"G92 E0\nG28\n", "POSITION UNKNOWN", 0),
+		(b"M323 S1", "NO MODEL GRID", 0), (grid_job, "COMPLETE", 4)
+	]
+	for i, (job, status, pauses) in enumerate(cases):
+		path.write_bytes(job)
+		correct = job == grid_job
+		data = pc.preview(path, profile=profile if correct else None, correct=correct, resume=bool(pauses), binary=model)
+		require(data["job"]["status"] == status and data["resumed"] == pauses, i, data)
+		b = (TwoPassBoard(slot_b(raw, slots["B"]), names, 0x9341).boot("B") if i%2 else
+			TwoPassBoard(raw, names, 0x8552).boot())
+		fixture(b, job)
+		if correct:
+			b.expect("SIM PROFILE grid=13 rim=89", "SIM ONLY QUEUED", "ok")
+			survey = snapshot(b, 3)
+			require(data["survey"] == survey, survey, data)
+			b.idle()
+		else:
+			require(data["survey"] is None)
+		touch(b, 85, 140)
+		touch(b, 77, 66)
+		if correct:
+			b.expect("SIM MAP ON", "SIM GRID 13X13 RIM 89 NEXT ON FILE NONE", "ok")
+		open_job(b)
+		for _ in range(pauses):
+			reach(b, 2, limit=9000)
+			b.expect("SIM RESUME", "ok")
+		state = {"PAUSED": 2, "COMPLETE": 3}.get(status, 4)
+		expected = snapshot(b, state)
+		require(data["job"] == expected, i, expected, data)
+		if state == 2:
+			b.expect("SIM CANCEL", "ok")
+		b.idle()
+	print(f"PASS {len(cases)} full PC/ARM reports, both slots and displays, 169 contacts, pauses and errors", flush=True)
+
+
+def large(model, folder):
+	path = folder/"long file.gcode"
+	# Cross 128-byte buffers, data sectors and FAT sectors many times.
+	block = b"G1 X1 Y1 F1200\nG1 X0 Y0\n"
+	data = b"G28\nG1 Z20 F3000\n"+block*10000+b"M84"
+	path.write_bytes(data)
+	done = pc.preview(path, binary=model)["job"]
+	require(done["state"] == 3 and done["commands"] == 20003 and done["consumed"] == len(data), done)
+	require(done["name"] == path.name and done["location"] == f"LINE 20003 OFFSET {len(data)-3} M84", done)
+	path.write_bytes(data+b"\r\nG999")
+	bad = pc.preview(path, binary=model)["job"]
+	require(bad["state"] == 4 and bad["status"] == "UNKNOWN COMMAND" and bad["steps"] == done["steps"], bad)
+	require(bad["location"] == f"LINE 20004 OFFSET {len(data)+2} G999", bad)
+	print(f"PASS {len(data)} bytes, 20003 commands and exact final fault after CRLF", flush=True)
+
+
+def inputs(model, folder):
+	inspection = """const {Module} = WebAssembly;
+const m = new Module(require("node:fs").readFileSync(process.argv[1]));
+console.log(JSON.stringify(Module.imports(m).map(x => [x.module, x.name, x.kind])));"""
+	imports = json.loads(subprocess.check_output(["node", "-e", inspection, model]))
+	require(sorted(imports) == [["model", "read", "function"], ["model", "report", "function"]], imports)
+	path = folder/"one.gcode"
+	profile = folder/"Q5.CFG"
+	for job, config, correct in ((b"", None, False), (b"G28", None, True), (b"G28", b"", False),
+			(b"G28", b"grid=9\n"*19, True), (b"G28", b"grid=7\nM112\n", False)):
+		path.write_bytes(job)
+		if config is not None:
+			profile.write_bytes(config)
+		try:
+			pc.preview(path, profile=profile if config is not None else None, correct=correct, binary=model)
+		except pc.UpdateError:
+			continue
+		raise AssertionError((job, config, correct))
+	path.write_bytes(b"M25\nM25\nG21")
+	profile.write_bytes(b"grid=5")
+	pause = pc.preview(path, binary=model, profile=profile)
+	require(pause["survey"]["contacts"] == 25 and pause["job"]["state"] == 2 and
+		pause["job"]["grid"] == "SIM GRID 5X5 RIM 0 NEXT OFF FILE OFF" and pause["resumed"] == 0, pause)
+	done = pc.preview(path, binary=model, resume=True)
+	require(done["job"]["state"] == 3 and done["resumed"] == 2, done)
+	print("PASS two imports, input validation, optional grid, default stop and explicit resume", flush=True)
+
+
+def run():
+	model = pc.compile_model()
+	with TemporaryDirectory(dir=pc.OUT) as work:
+		folder = Path(work)
+		inputs(model, folder)
+		large(model, folder)
+		compare(model, folder, *images(True, revision=13))
+
+
+if __name__ == "__main__":
+	run()

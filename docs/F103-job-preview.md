@@ -1,0 +1,54 @@
+# Check a G-code file on the PC
+
+Run a local file through the [DEV-13 interpreter](F103-native-executor.md) before you try it on a machine. The PC computes the commands, the simulated heater response and the steps for each tower and the extruder. It never opens a serial port or writes to the input file. A successful result does not establish that the job is safe to print.
+
+## Run a check
+
+Use the repository root, Node.js and uv with free-threaded Python 3.15. The script builds the model with the pinned Zig compiler. The first run can download the Python package. Once it is cached, you can add `--offline` after `uv run`. The tests used Python 3.15.3 and Node.js 26.12.1.
+
+```powershell
+uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode"
+```
+
+To test a survey, save a profile with the [grid editor](F103-grid-editor.md). Replace the path below with the path to your job. The repository has an example [Q5.CFG](../Q5.CFG) with a 9 × 9 grid and an 89 mm inner ring.
+
+```powershell
+uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profile Q5.CFG --correct
+```
+
+- `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
+- `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
+- The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
+- `--json` returns the complete survey and job reports plus the number of pauses resumed.
+
+## Read the result
+
+| Exit code | Meaning | Next check |
+| --- | --- | --- |
+| 0 | The interpreter consumed every byte and completed the job. | Check the simulated moves, settings and expected operations. |
+| 1 | The interpreter rejected the job, or setup failed. | Check the reported fault, command and source location, or the setup message. |
+| 2 | The interpreter paused, or the command line was invalid. | Check the pause location or the usage message. |
+
+Line numbers start at 1. The offset is the number of bytes before the line. The consumed byte count can be higher because the parser must read the command before it can reject it. Step counts include both directions. They do not give the final position. Time is the elapsed time in the model.
+
+For a reproducible rejection, run the supplied [motion fixture](../fixtures/moves.gcode) by itself.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode
+```
+
+DEV-13 reports `POSITION UNKNOWN` on line 5 at `G92 E0`, with zero steps. The fixture normally runs after an earlier homing command in the reconstruction tests. The standalone preview starts with an unknown position. It does not insert homing, heating or any other command.
+
+## What runs
+
+The [Python launcher](../reconstruction/preview_job.py) compiles the firmware C sources for 32-bit WebAssembly. The [adapter](../tools/q5-preview.c) supplies a fixed Q5 machine profile, simulated heater settings and a single file on a virtual FAT32 volume. It uses a contiguous cluster chain and reads one sector at a time. The [Node runner](../tools/q5-preview.mjs) supplies only two operations to WebAssembly. It reads from the selected input file and receives report lines.
+
+The controller, file reader, command parser, travel planner, temperature model and pulse queue run locally. The model omits the physical card interface, board startup, GPIO, USB, display and hardware timer interrupts. It cannot test lost steps, actual temperatures, probe clearance or the contents of the printer's EEPROM. The survey is independent of the installed printer and its saved measurements.
+
+## Verify the model
+
+```powershell
+uv run --offline --python 3.15t reconstruction/preview_job_test.py
+```
+
+The [test](../reconstruction/preview_job_test.py) compares 12 complete job reports across both linked DEV-13 ARM slots. It runs the ARM controller with emulated peripherals and selects each file by touch. It compares all reported counters, line positions, errors, grid state and queue results. Cases include two slicer patterns, four pauses in one file, 169 virtual contacts, cold extrusion, missing homing, a stop command, and CRLF across a sector boundary. A separate PC check reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.

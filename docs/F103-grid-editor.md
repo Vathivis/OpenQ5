@@ -27,6 +27,8 @@ If an import fails, the editor shows the error and keeps the previous preview. O
 
 ## Try a profile
 
+To preview a local G-code file with the survey on your PC, use the [offline job checker](F103-job-preview.md). Use `--profile Q5.CFG --correct` to apply the simulated map from the first move.
+
 For the [native controller](F103-controller.md#set-the-grid), the file belongs in the root of the SD card. The controller reads the file when it mounts the card. The grid is for the survey simulation. There is no physical probing, heating or calibration write.
 
 For a temporary preview on DEV-05 through DEV-13, the PC client can use the local file without moving the card. The following command **opens the specified USB port**. Opening the port can reset the control board. Use the actual Q5 port and file path.

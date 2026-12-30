@@ -6,6 +6,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. The current native controller uses virtual contacts.
 
+**[Check a G-code file on your PC](docs/F103-job-preview.md)** with the DEV-13 interpreter. It reports the first error or pause, the source line and the simulated steps. You can also apply a virtual survey from `Q5.CFG`. No printer connection is needed.
+
 **[DEV-13 two-pass homing](docs/F103-two-pass.md) passed in the ARM emulator.** The controller checks each switch a second time, applies the three saved offsets and keeps the motors on for one planned 8 mm move. The two USB slots passed with simulated inputs. No DEV-13 motion has been tested on the printer.
 
 **[DEV-12 homing on the Q5](docs/F103-full-home.md#dev-12-hardware-result).** All three carriages reached their own switches in one continuous approach. The Q5 then sent 800 steps down to each tower, a nominal 10 mm. The owner saw the carriages move down together and stay in place after the motors released. The test clears the position at restart. It does not establish a calibrated origin for printing.
