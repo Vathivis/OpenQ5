@@ -10,10 +10,11 @@ from native_delta_test import Q5, MACHINE, machine, project, geometry
 from native_model import Algorithms
 from native_temperature_test import TOOL, BED
 
-UNITS = ("executor", "feed", "travel", "path", "delta", "survey", "homing", "temperature", "gcode")
+UNITS = ("executor", "feed", "travel", "path", "delta", "survey", "homing", "temperature", "gcode", "level")
 RUN, GAINS = SRAM+0x3000, SRAM+0x2400
 IDLE, HOME, FEED, HEAT, DWELL, PAUSE, DONE, STOP = range(8)
 MACHINE_FAULT, SYNTAX, UNKNOWN, PARAMETER, POSITION, TEMPERATURE, SWITCH, TIMING, CANCEL, SOURCE = range(1, 11)
+LEVEL, REMOVE, PROBE = 8, 9, 11
 SWITCHES = (326, 318, 300)
 
 
@@ -68,7 +69,7 @@ class Runtime:
 
 	def tick(self, inputs=None, delta=0, steady=False):
 		mode, _, _, delay = self.state()[:4]
-		us = delay if mode in (HOME, FEED) else 10000
+		us = delay if mode in (HOME, FEED, LEVEL) else 10000
 		if not self.advance(us, steady=steady):
 			return False
 		contact = self.raw() if inputs is None else inputs

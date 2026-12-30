@@ -6,6 +6,8 @@
 #define VALUE(letter) (cmd->argument[(letter)-'A'])
 
 int q5_exec_stop(Q5Executor *x, enum Q5RunFault fault, unsigned detail) {
+	if (x->mode == Q5_RUN_LEVEL)
+		q5_level_abort(&x->level);
 	if (x->mode != Q5_RUN_STOP) {
 		x->mode = Q5_RUN_STOP;
 		x->fault = fault;
@@ -53,11 +55,15 @@ static int live(Q5Executor *x, unsigned now) {
 	return 1;
 }
 
+static int cold(const Q5Executor *x);
+
 int q5_exec_sample(Q5Executor *x, unsigned now, int tool, int bed, unsigned bad) {
 	if (!live(x, now))
 		return 0;
 	if (!q5_heat_sample(&x->heat, now, tool, bed, bad))
 		return temperature_error(x);
+	if (x->probe && !cold(x))
+		return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_INPUTS);
 	if (x->mode == Q5_RUN_FEED && x->travel.extrusion && !q5_extrusion_ready(&x->heat, now))
 		return temperature_error(x);
 	return 1;
@@ -77,6 +83,84 @@ static int finish(Q5Executor *x, unsigned now) {
 		x->mode = Q5_RUN_IDLE;
 	}
 	return 1;
+}
+
+// Apply only the logical Z shift to an already known physical point.
+// The next path adds the same correction back at the starting sample.
+static int logical(Q5Executor *x, Q5Point *p) {
+	int correction;
+	if (x->survey) {
+		if (x->survey->active > 1 || !q5_survey_correction(x->survey, p->x, p->y, &correction))
+			return 0;
+		p->z -= correction;
+	}
+	return p->z >= 0 && p->z <= x->delta.height;
+}
+
+static int cold(const Q5Executor *x) {
+	const Q5Thermal *t = &x->heat;
+	int a = t->temperature[0], b = t->temperature[1];
+	return !t->fault && t->samples >= 3 && !t->target[0] && !t->target[1] &&
+		!t->duty[0] && !t->duty[1] && a >= 120 && a <= 320 && b >= 120 && b <= 320 &&
+		a-b <= 50 && b-a <= 50;
+}
+
+int q5_exec_attach(Q5Executor *x, Q5Survey *memory, unsigned grid, unsigned rim, unsigned now) {
+	Q5Node test;
+	if (!live(x, now) || x->mode != Q5_RUN_IDLE || x->reader.used || x->reader.comment ||
+			x->reader.overflow || x->probe || !memory || memory->active > 1 ||
+			(x->survey && x->survey != memory) || !cold(x) || !q5_grid_point(grid, rim, 0, &test) ||
+			!x->position.located || x->position.xyz[2]%(Q5_SCALE/Q5_UNITS) ||
+			x->position.xyz[0] || x->position.xyz[1])
+		return 0;
+	x->probe = memory;
+	x->grid = grid;
+	x->rim = rim;
+	return 1;
+}
+
+static int measure(Q5Executor *x) {
+	if (!x->probe || !cold(x))
+		return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_SETTINGS);
+	Q5Point p = {0, 0, x->position.xyz[2]/(Q5_SCALE/Q5_UNITS)};
+	if (x->survey) {
+		int correction;
+		if (!q5_survey_correction(x->survey, 0, 0, &correction))
+			return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_SETTINGS);
+		p.z += correction;
+	}
+	x->position.located = 0;
+	if (!q5_level_begin(&x->level, x->probe, &x->delta, x->machine, &p, x->grid, x->rim))
+		return q5_exec_stop(x, Q5_RUN_PROBE, x->level.fault);
+	x->mode = Q5_RUN_LEVEL;
+	x->delay_us = x->level.delay_us;
+	return 1;
+}
+
+static int survey_tick(Q5Executor *x, unsigned inputs, unsigned elapsed_us) {
+	if (!q5_level_tick(&x->level, inputs, elapsed_us))
+		return q5_exec_stop(x, Q5_RUN_PROBE, x->level.fault);
+	x->step = x->level.step;
+	x->positive = x->level.positive;
+	x->delay_us = x->level.delay_us;
+	if (x->level.phase == Q5_LEVEL_COMPLETE) {
+		x->survey = x->probe;
+		x->mode = Q5_RUN_REMOVE;
+	}
+	return 1;
+}
+
+int q5_exec_detach(Q5Executor *x, unsigned inputs, unsigned now) {
+	if (!live(x, now) || x->mode != Q5_RUN_REMOVE || inputs || !cold(x))
+		return 0;
+	Q5Point point = x->level.position;
+	if (!logical(x, &point))
+		return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_SETTINGS);
+	x->position.xyz[0] = x->position.xyz[1] = 0;
+	x->position.xyz[2] = point.z*(Q5_SCALE/Q5_UNITS);
+	x->position.located = 1;
+	x->probe = 0;
+	return finish(x, now);
 }
 
 int q5_exec_pause(Q5Executor *x, unsigned now) {
@@ -182,6 +266,10 @@ static int queue(Q5Executor *x, unsigned now) {
 
 static int command(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 	++x->commands;
+	if (cmd->group == 'G' && cmd->code == 33)
+		return cmd->present ? rejected(x, cmd) : measure(x);
+	if (x->probe)
+		return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_INPUTS);
 	if (cmd->group == 'T')
 		return !cmd->code && !cmd->present ? finish(x, now) : rejected(x, cmd);
 	if (cmd->group == 'M' && cmd->code != 82 && cmd->code != 83)
@@ -256,7 +344,8 @@ static int home(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_u
 		return 1;
 	Q5Point p;
 	Q5Position prior = x->position;
-	if (!q5_home_position(&x->home, &p) || !q5_locate(&x->position, &x->delta, x->machine, &p))
+	if (!q5_home_position(&x->home, &p) || !logical(x, &p) ||
+			!q5_locate(&x->position, &x->delta, x->machine, &p))
 		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_NOT_HOMED);
 	x->position.e = prior.e;
 	x->position.relative = prior.relative;
@@ -272,6 +361,8 @@ int q5_exec_tick(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_
 		return 0;
 	if (inputs & Q5_HOME_CANCEL)
 		return q5_exec_stop(x, Q5_RUN_CANCEL, inputs);
+	if (x->mode == Q5_RUN_LEVEL)
+		return survey_tick(x, inputs, elapsed_us);
 	if (x->mode == Q5_RUN_HOME)
 		return home(x, now, inputs, elapsed_us);
 	if (inputs)
@@ -287,7 +378,7 @@ int q5_exec_tick(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_
 		return q5_heat_ready(&x->heat, x->waiting, now) ? finish(x, now) : 1;
 	case Q5_RUN_DWELL:
 		return now-x->started >= x->duration ? finish(x, now) : 1;
-	case Q5_RUN_PAUSED: case Q5_RUN_IDLE:
+	case Q5_RUN_PAUSED: case Q5_RUN_IDLE: case Q5_RUN_REMOVE:
 		return 1;
 	default:
 		return q5_exec_stop(x, Q5_RUN_MACHINE, x->mode);

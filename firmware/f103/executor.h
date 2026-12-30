@@ -3,19 +3,20 @@
 
 #include "feed.h"
 #include "homing.h"
+#include "level.h"
 #include "temperature.h"
 
 // A program consumes one bounded stream. It has no USB, SD or GPIO access.
 // All movement, fan and heat results here are requests for the simulator.
 enum Q5RunMode {
 	Q5_RUN_IDLE, Q5_RUN_HOME, Q5_RUN_FEED, Q5_RUN_HEAT, Q5_RUN_DWELL,
-	Q5_RUN_PAUSED, Q5_RUN_DONE, Q5_RUN_STOP
+	Q5_RUN_PAUSED, Q5_RUN_DONE, Q5_RUN_STOP, Q5_RUN_LEVEL, Q5_RUN_REMOVE
 };
 
 enum Q5RunFault {
 	Q5_RUN_OK, Q5_RUN_MACHINE, Q5_RUN_SYNTAX, Q5_RUN_UNKNOWN, Q5_RUN_PARAMETER,
 	Q5_RUN_POSITION, Q5_RUN_TEMPERATURE, Q5_RUN_SWITCH, Q5_RUN_TIMING,
-	Q5_RUN_CANCEL, Q5_RUN_SOURCE
+	Q5_RUN_CANCEL, Q5_RUN_SOURCE, Q5_RUN_PROBE
 };
 
 typedef struct {
@@ -33,6 +34,9 @@ typedef struct {
 	const Q5Machine *machine;
 	const Q5Survey *survey;
 	char message[Q5_LINE_BYTES];
+	Q5Level level;
+	Q5Survey *probe;
+	unsigned grid, rim;
 } Q5Executor;
 
 // The owner keeps the machine and any completed survey immutable. Time
@@ -45,6 +49,10 @@ int q5_exec_byte(Q5Executor *x, unsigned now, int byte);
 // Poll while waiting. During motion call on the next delay_us boundary.
 // On return, step is the current event and delay_us is the next interval.
 int q5_exec_tick(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_us);
+// The accessory interface is separate from the byte stream. It arms one
+// G33 on a cold machine. After completion wait for explicit removal.
+int q5_exec_attach(Q5Executor *x, Q5Survey *memory, unsigned grid, unsigned rim, unsigned now);
+int q5_exec_detach(Q5Executor *x, unsigned inputs, unsigned now);
 int q5_exec_pause(Q5Executor *x, unsigned now);
 int q5_exec_resume(Q5Executor *x, unsigned now);
 int q5_exec_stop(Q5Executor *x, enum Q5RunFault fault, unsigned detail);
