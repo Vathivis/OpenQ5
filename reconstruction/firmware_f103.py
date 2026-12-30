@@ -44,7 +44,7 @@ TARGETS = {
 	3: (OUT, SOURCES),
 	4: (CONTROL, CONTROL_SOURCES),
 	5: (TIMED, TIMED_SOURCES),
-	6: (NEXT, TIMED_SOURCES+(NATIVE/"override.c",)),
+	6: (NEXT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 }
 
 
@@ -63,7 +63,7 @@ def application(revision):
 		if revision >= 5:
 			flags = (*flags, "-DOPENQ5_TIMED")
 		if revision >= 6:
-			flags = (*flags, "-DOPENQ5_OVERRIDES")
+			flags = (*flags, "-DOPENQ5_OVERRIDES", "-DOPENQ5_ARCS")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
 	return objects
@@ -93,6 +93,7 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 			check(("q5_tim2_irq" in syms) == timed)
 			if timed:
 				check({"q5_timing_service", "q5_clock_at", "q5_pulses_allow", "q5_timing_cancel"} <= syms.keys())
+			check(("q5_arc_setup" in syms) == (revision >= 6))
 			check(("q5_override_set" in syms) == (revision >= 6))
 			if controller:
 				check({"q5_exec_tick", "q5_level_tick", "q5_home_tick", "q5_feed_next",

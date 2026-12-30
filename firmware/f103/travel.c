@@ -109,6 +109,30 @@ static enum Q5Plan set_axes(Q5Travel *travel, const Q5Position *p, const Q5GCode
 	return Q5_MODAL;
 }
 
+#ifdef OPENQ5_ARCS
+static enum Q5Plan curve(Q5Travel *travel, const Q5Position *p, const Q5GCode *cmd,
+		const Q5Delta *d, const Q5Survey *survey, const Q5Line *line) {
+	unsigned pair = cmd->present & (Q5_ARG('I') | Q5_ARG('J'));
+	unsigned radial = cmd->present & Q5_ARG('R');
+	if (!!pair == !!radial || p->xyz[2] != travel->next.xyz[2])
+		return Q5_FORMAT;
+	// A tiny move that rounded to the same point must not turn into
+	// a complete revolution. Require equal unrounded coordinates.
+	if (line->from.x == line->to.x && line->from.y == line->to.y &&
+			(p->xyz[0] != travel->next.xyz[0] || p->xyz[1] != travel->next.xyz[1]))
+		return Q5_LIMIT;
+	Q5ArcSpec spec = {0, 0, 0, cmd->code == 2};
+	if (((cmd->present & Q5_ARG('I')) && !scale(cmd->argument['I'-'A'], p->inches, &spec.i)) ||
+			((cmd->present & Q5_ARG('J')) && !scale(cmd->argument['J'-'A'], p->inches, &spec.j)) ||
+			(radial && !scale(cmd->argument['R'-'A'], p->inches, &spec.r)))
+		return Q5_LIMIT;
+	if (!q5_path_curve(&travel->path, d, survey, line, &spec))
+		return Q5_LIMIT;
+	travel->has_path = 1;
+	return Q5_LINE;
+}
+#endif
+
 static enum Q5Plan plan(Q5Travel *travel, const Q5Position *p, const Q5GCode *cmd, const Q5Delta *d,
 		const Q5Survey *survey, int extruder_ready) {
 	Q5Position *n = &travel->next;
@@ -126,6 +150,9 @@ static enum Q5Plan plan(Q5Travel *travel, const Q5Position *p, const Q5GCode *cm
 	case 90: case 91:
 		n->relative = cmd->code == 91;
 		return cmd->present ? Q5_FORMAT : Q5_MODAL;
+#ifdef OPENQ5_ARCS
+	case 2: case 3:
+#endif
 	case 0: case 1: case 92:
 		break;
 	default:
@@ -134,7 +161,13 @@ static enum Q5Plan plan(Q5Travel *travel, const Q5Position *p, const Q5GCode *cm
 	if (!p->located)
 		return Q5_NOT_HOMED;
 	int reset = cmd->code == 92;
-	if ((cmd->present & ~(XYZ | E | F)) || (reset && (cmd->present & F)))
+	unsigned allowed = XYZ | E | F;
+#ifdef OPENQ5_ARCS
+	int arc = cmd->code == 2 || cmd->code == 3;
+	if (arc)
+		allowed |= Q5_ARG('I') | Q5_ARG('J') | Q5_ARG('R');
+#endif
+	if ((cmd->present & ~allowed) || (reset && (cmd->present & F)))
 		return Q5_FORMAT;
 	if (cmd->present & F) {
 		int32_t rate;
@@ -148,6 +181,10 @@ static enum Q5Plan plan(Q5Travel *travel, const Q5Position *p, const Q5GCode *cm
 	if (n->xyz[2] < 0 || n->xyz[2] > d->height*(Q5_SCALE/Q5_UNITS))
 		return Q5_LIMIT;
 	Q5Line line = {point(p), point(n), n->feed, n->acceleration};
+#ifdef OPENQ5_ARCS
+	if (arc)
+		return curve(travel, p, cmd, d, survey, &line);
+#endif
 	if (line.from.x == line.to.x && line.from.y == line.to.y && line.from.z == line.to.z)
 		return travel->extrusion ? Q5_LINE : Q5_MODAL;
 	if (!q5_path_begin(&travel->path, d, survey, &line))

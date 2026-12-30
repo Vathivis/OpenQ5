@@ -30,6 +30,10 @@ static int target(const Q5Path *path, unsigned index, int32_t result[3]) {
 		component(a->y, b->y, index, path->count),
 		component(a->z, b->z, index, path->count)
 	};
+#ifdef OPENQ5_ARCS
+	if (path->arc.sweep && index && index < path->count)
+		q5_arc_point(&path->arc, a, index, path->count, &p);
+#endif
 	if (path->survey) {
 		int height;
 		if (!q5_survey_correction(path->survey, p.x, p.y, &height))
@@ -39,19 +43,34 @@ static int target(const Q5Path *path, unsigned index, int32_t result[3]) {
 	return q5_delta_at(path->geometry, &p, result);
 }
 
+#ifdef OPENQ5_ARCS
+int q5_path_curve(Q5Path *path, const Q5Delta *geometry, const Q5Survey *survey,
+		const Q5Line *line, const Q5ArcSpec *spec) {
+#else
 int q5_path_begin(Q5Path *path, const Q5Delta *geometry, const Q5Survey *survey, const Q5Line *line) {
+#endif
 	path->count = path->index = 0;
 	const Q5Point *a = &line->from, *b = &line->to;
 	int32_t tower[3];
 	if (!line->feed || line->feed > 12000 || !line->acceleration || line->acceleration > 1000 ||
 			!q5_delta_at(geometry, a, tower) || !q5_delta_at(geometry, b, tower))
 		return 0;
-	int dx = b->x-a->x, dy = b->y-a->y, dz = b->z-a->z;
-	unsigned square = dx*dx+dy*dy+dz*dz;
-	if (!square)
-		return 0;
-	unsigned root = q5_isqrt(square);
-	path->length = root+(root*root != square);
+#ifdef OPENQ5_ARCS
+	path->arc.sweep = 0;
+	if (spec) {
+		if (!q5_arc_setup(&path->arc, a, b, spec))
+			return 0;
+		path->length = path->arc.length;
+	} else
+#endif
+	{
+		int dx = b->x-a->x, dy = b->y-a->y, dz = b->z-a->z;
+		unsigned square = dx*dx+dy*dy+dz*dz;
+		if (!square)
+			return 0;
+		unsigned root = q5_isqrt(square);
+		path->length = root+(root*root != square);
+	}
 	path->geometry = geometry;
 	path->survey = survey;
 	path->line.from = *a;
@@ -60,9 +79,21 @@ int q5_path_begin(Q5Path *path, const Q5Delta *geometry, const Q5Survey *survey,
 	path->line.acceleration = line->acceleration;
 	path->speed = line->feed*Q5_UNITS/60;
 	path->acceleration = line->acceleration*Q5_UNITS;
+#ifdef OPENQ5_ARCS
+	unsigned spacing = Q5_UNITS/2;
+	if (path->arc.sweep) {
+		// Reserve half of the acceleration for curvature. Also keep
+		// the arc-to-chord deviation below half a step before rounding.
+		path->acceleration /= 2;
+		path->curve_limit = q5_isqrt(path->acceleration*path->arc.radius);
+		spacing = minimum(spacing, q5_isqrt(4*path->arc.radius));
+	}
+#else
+	const unsigned spacing = Q5_UNITS/2;
+#endif
 	// At most 0.5 mm per chord before rounding. Split a short move
 	// at least once so it has an acceleration and a braking interval.
-	path->count = path->length == 1 ? 1 : maximum(2, ceiling(path->length, Q5_UNITS/2));
+	path->count = path->length == 1 ? 1 : maximum(2, ceiling(path->length, spacing));
 	// Validate the full path before releasing any steps. A tower can
 	// reach its maximum between two valid Cartesian endpoints.
 	for (unsigned i = 0; i <= path->count; ++i) {
@@ -74,16 +105,31 @@ int q5_path_begin(Q5Path *path, const Q5Delta *geometry, const Q5Survey *survey,
 	return 1;
 }
 
+#ifdef OPENQ5_ARCS
+int q5_path_begin(Q5Path *path, const Q5Delta *geometry, const Q5Survey *survey, const Q5Line *line) {
+	return q5_path_curve(path, geometry, survey, line, 0);
+}
+#endif
+
+static unsigned rate(const Q5Path *path) {
+#ifdef OPENQ5_ARCS
+	if (path->arc.sweep)
+		return minimum(path->speed, path->curve_limit);
+#endif
+	return path->speed;
+}
+
 // Start and finish each line at rest. The two distance bounds limit the
-// speed at each segment boundary. The maximum Q5 path is under 25k steps.
+// speed at each segment boundary. Curves can span 52,800 steps but
+// use at most half the acceleration, so the product fits in 32 bits.
 static unsigned velocity(const Q5Path *path, unsigned at) {
 	unsigned distance = minimum(at, path->length-at);
-	return minimum(path->speed, q5_isqrt(2*path->acceleration*distance));
+	return minimum(rate(path), q5_isqrt(2*path->acceleration*distance));
 }
 
 static unsigned elapsed(const Q5Path *path, unsigned i) {
 	if (path->length == 1)
-		return maximum(ceiling(1000000, path->speed), ceiling(2000000, q5_isqrt(path->acceleration)));
+		return maximum(ceiling(1000000, rate(path)), ceiling(2000000, q5_isqrt(path->acceleration)));
 	unsigned from = path->length*i/path->count, to = path->length*(i+1)/path->count;
 	unsigned sum = velocity(path, from)+velocity(path, to);
 	return ceiling(2000000*(to-from), sum);

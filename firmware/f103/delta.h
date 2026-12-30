@@ -18,5 +18,8 @@ typedef struct {
 int q5_delta_setup(Q5Delta *d, const Q5Machine *m);
 int q5_delta_at(const Q5Delta *d, const Q5Point *p, int32_t tower[3]);
 unsigned q5_isqrt(unsigned square);
+#ifdef OPENQ5_ARCS
+int q5_sin_q28(int angle);
+#endif
 
 #endif

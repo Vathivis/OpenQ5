@@ -88,10 +88,40 @@ def overrides(raw, names):
 	print("PASS SD preview with speed and flow changes on both panels", flush=True)
 
 
+def circle(raw, names):
+	from native_arc_test import circle_events
+	from native_delta_test import geometry, Q5
+
+	b = legacy.Timed(raw, names).boot()
+	b.expect("TIMING ARC I6", "Error:Command disabled")
+	b.schedule("ARC")
+	t = 0
+	steps = [0]*4
+	for k, (span, mask) in enumerate(circle_events(geometry(Q5))):
+		t += span
+		check(b.get(legacy.TIM+52) == t & 65535)
+		for j in range(3):
+			steps[j] += (mask >> j) & 1
+		b.fire(k%24)
+		if k%12 == 11:
+			b.tick_us(0)
+	b.tick_us(0)
+	b.closed()
+	rows = b.command("TIMING?")
+	check(rows[0] == "TIMING ONLY ARC / COMPLETE" and rows[3].endswith(" FAULT 0"), rows)
+	check(rows[1] == f"EVENTS {k+1} IRQ {k+1} US {t+k%24+8} LATE 23 ISR 8")
+	check(rows[2] == "MODEL STEPS XYZE "+" ".join(map(str, steps)))
+	check((k+1, t, steps) == (1110, 1190464, [768, 706, 740, 0]))
+	check(not b.card.starts)
+	b.idle()
+	print("PASS timed circle, 1110 deadlines, M220, 4 mm radius and zero E", flush=True)
+
+
 def verify(raw, slots, names, *, common=True):
 	with patch.object(legacy, "IDENTITY", IDENTITY), patch.object(legacy, "TIMED", NEXT), \
 			patch.object(prev, "CONTROL", NEXT):
 		snapshots(raw, names)
+		circle(raw, names)
 		overrides(raw, names)
 		if common:
 			legacy.verify(raw, slots, names)

@@ -7,6 +7,7 @@ The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence 
 | Commands | Behavior in the interpreter |
 | --- | --- |
 | G0, G1, G20, G21, G90, G91, G92, M82, M83 | Travel, units, coordinate origin and extrusion modes. A move requires a known position. |
+| G2, G3 | [XY arcs in the development model](F103-native-input.md#circular-moves-in-the-development-model). A changed Z is rejected. |
 | G33 | Run one circular survey in the model after an explicit probe setup. Block further commands until removal. |
 | G28 | Reference all three towers. Preserve the units, relative modes, feed and E coordinate. |
 | G4 P or S, M400 | Wait for a time in milliseconds or seconds. Each move completes before the next command. |

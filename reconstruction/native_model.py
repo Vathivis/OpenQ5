@@ -9,11 +9,14 @@ class Algorithms:
 		work = OUT/group
 		work.mkdir(parents=True, exist_ok=True)
 		objects = []
+		if "path" in units and "arc" not in units:
+			units = (*units, "arc")
 		sources = [NATIVE/(unit+".c") for unit in units]
 		for source in (*sources, *extra):
 			obj = work/(source.stem+".o")
 			require(obj not in objects, "Duplicate test object", source)
 			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE", "-DOPENQ5_OVERRIDES",
+				"-DOPENQ5_ARCS",
 				"-c", source, "-o", obj)
 			objects.append(obj)
 		path = work/"check.elf"

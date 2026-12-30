@@ -28,7 +28,8 @@
 
 enum Phase { TIMER_IDLE, QUEUED, PRIMING, ACTIVE, FINISH, COMPLETE, FAILED };
 static volatile enum Phase phase;
-static unsigned fast, start, epoch, steps[4], elapsed, peak, refills, samples;
+enum Example { EXAMPLE_PATH, EXAMPLE_FAST, EXAMPLE_ARC };
+static unsigned example, start, epoch, steps[4], elapsed, peak, refills, samples;
 static volatile unsigned sampled;
 static Q5PulseClock clock;
 static Q5PulseQueue queue;
@@ -152,7 +153,11 @@ static const char *prepare(Q5State *app) {
 static const char *path(void) {
 	unsigned now = sampled/1000;
 	// Only these fixed, non-extruding examples can enter the queue.
-	const char *line = fast ? "G1 Z50 F12000\n" : "G1 X18 Y-5 Z9 F1800\n";
+	const char *line = example ? "G1 Z50 F12000\n" : "G1 X18 Y-5 Z9 F1800\n";
+#ifdef OPENQ5_ARCS
+	if (example == EXAMPLE_ARC)
+		line = "M220 S150\nG3 I4 F1200\n";
+#endif
 	while (*line)
 		if (!q5_exec_byte(&run, now, *line++))
 			return "PATH";
@@ -264,7 +269,12 @@ static void send_report(const Q5PulseClock *ticks, const unsigned *duration, con
 	const char *state = issue ? issue : phase == COMPLETE ? "COMPLETE" :
 		phase == TIMER_IDLE ? "READY" : "RUNNING";
 	char line[116];
-	append(append(line, fast ? "TIMING ONLY FAST / " : "TIMING ONLY PATH / "), state);
+	const char *name = example ? "TIMING ONLY FAST / " : "TIMING ONLY PATH / ";
+#ifdef OPENQ5_ARCS
+	if (example == EXAMPLE_ARC)
+		name = "TIMING ONLY ARC / ";
+#endif
+	append(append(line, name), state);
 	q5_line(line);
 	char *p = number(append(line, "EVENTS "), ticks->events);
 	p = number(append(p, " IRQ "), ticks->interrupts);
@@ -308,12 +318,20 @@ int q5_timing_command(Q5State *app, const char *line) {
 		report();
 	} else if (q5_equal(line, "TIMING CANCEL")) {
 		q5_timing_cancel();
-	} else if (q5_equal(line, "TIMING PATH") || q5_equal(line, "TIMING FAST")) {
+	} else if (q5_equal(line, "TIMING PATH") || q5_equal(line, "TIMING FAST")
+#ifdef OPENQ5_ARCS
+			|| q5_equal(line, "TIMING ARC")
+#endif
+			) {
 		if (app->stopped || app->trial || !usb_safe() || q5_sim_active() || q5_timing_busy()) {
 			q5_line("Error:Timing unavailable");
 			return 1;
 		}
-		fast = line[7] == 'F';
+		example = line[7] == 'F' ? EXAMPLE_FAST : EXAMPLE_PATH;
+#ifdef OPENQ5_ARCS
+		if (line[7] == 'A')
+			example = EXAMPLE_ARC;
+#endif
 		for (unsigned i = 0; i < 4; ++i)
 			steps[i] = 0;
 		issue = 0;

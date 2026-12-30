@@ -31,7 +31,7 @@ def run():
 		original = arm.memory(STATE, 44)
 		got = arm.call("travel", TRAVEL, STATE, READER, DELTA, 0, warm, limit=5000000)
 		require(want == got and arm.memory(STATE, 44) == original, data, got, want)
-		ready, path, steps = unpack("<IIi", arm.memory(TRAVEL+116, 12))
+		ready, path, steps = unpack("<IIi", arm.memory(TRAVEL+140, 12))
 		require(steps == e and ready == (got in (MODAL, LINE)), data, steps, e, ready)
 		if not ready:
 			require(not arm.call("commit_travel", STATE, TRAVEL) and not arm.call("path_next", PATH, SEG))

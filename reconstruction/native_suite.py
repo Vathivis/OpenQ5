@@ -7,7 +7,7 @@ from argparse import ArgumentParser
 from importlib import import_module
 from time import monotonic
 
-TESTS = ("survey", "delta", "path", "gcode", "travel", "homing", "temperature", "saved_heat",
+TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "temperature", "saved_heat",
 	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview")
 
 

@@ -55,3 +55,19 @@ The [pulse queue](../firmware/f103/pulse_queue.c) holds at most 256 events. It u
 The consumer checks the raw inputs and the extrusion interlock before an event. It needs a second event in the queue unless the first is the last in the move. A late interrupt or failed operation can latch a fault. An acknowledgment is valid only after the check. The interpreter retains its old position until all steps finish. The final acknowledgment and a separate completion check are both necessary. A stop invalidates the position.
 
 The [ARM test](../reconstruction/native_pulse_queue_test.py) compares the delay, directions and masks for 3,058 events with an independent calculation. It tests a full queue, index wrap, cancellation, lost temperature readiness, an empty queue, missing and out-of-order acknowledgments and an input change after the last event. These checks do not measure interrupt latency or electrical pulse width.
+
+## Circular moves in the development model
+
+The development build with `OPENQ5_ARCS` accepts clockwise `G2` and counterclockwise `G3` in the XY plane. The [reconstructed Q5 handler](../src/f103/arc_move.c) accepts a center offset or a signed radius. Its [segment routine](../src/f103/arc_segments.c) leaves Z unchanged. The native version rejects a change of Z on an arc. It also rejects mixed center and radius forms, an impossible chord, a zero radius and a request that would round a short move into a full circle.
+
+| Form | Meaning |
+| --- | --- |
+| `G2 X12 Y0 I6 J0` from X0 Y0 | Clockwise half circle with its center 6 mm to the right of the start. |
+| `G3 X12 Y0 R10` from X0 Y0 | Short counterclockwise arc of radius 10 mm. A negative R selects the long arc. |
+| `G3 I4` | Full counterclockwise circle with its center 4 mm to the right. A full circle requires a center offset. |
+
+The examples assume absolute millimeter coordinates. I and J are offsets from the starting point in both absolute and relative modes. The reader converts inches when G20 is active. The same extrusion checks, speed and flow percentages, map and tower travel limits apply as for a line.
+
+The [native calculation](../firmware/f103/arc.c) uses fixed point. It keeps the center at 1/256 of a step and the angle in millidegrees. It checks radii up to 400 mm and lengths up to 660 mm. It permits up to two steps of radial discrepancy after endpoints are rounded. The [planner](../firmware/f103/path.c) computes each intermediate position from the original radius vector and uses the exact requested endpoint. Before starting it checks every chord boundary, including the correction from an active map. It reserves half the acceleration for curvature and limits the chord spacing to 0.5 mm or less. This is an independent implementation. It does not duplicate stock floating-point rounding or segment sizes.
+
+The [ARM test](../reconstruction/native_arc_test.py) checked 2,700 interior points against double-precision geometry. The largest observed distance was 0.00926 mm. The test also checked 3,285 segments and 7,106 interpreted events. A separate [board test](../reconstruction/development_test.py) submitted a fixed 4 mm circle to the timer with a 150 percent speed request. It checked each of the 1,110 compare deadlines and the three tower counts. The test used the ARM emulator and no physical drive.

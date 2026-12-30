@@ -43,6 +43,12 @@ static int sine(int angle) {
 	return sign*sum;
 }
 
+#ifdef OPENQ5_ARCS
+int q5_sin_q28(int angle) {
+	return sine(angle);
+}
+#endif
+
 static int component(int radius, int angle) {
 	// Stock rounds each signed component with floor(value+0.5).
 	int64_t scaled = (int64_t)radius*Q5_UNITS*sine(angle);
