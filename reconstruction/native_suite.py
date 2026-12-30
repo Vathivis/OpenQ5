@@ -8,10 +8,10 @@ from importlib import import_module
 from time import monotonic
 
 TESTS = ("survey", "delta", "path", "gcode", "travel", "homing", "temperature", "saved_heat",
-	"feed", "executor", "pulse_queue", "program_file", "level", "g33", "preview")
+	"feed", "executor", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview")
 
 
-def run(board=False, controller=False):
+def run(board=False, controller=False, timed=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -35,12 +35,23 @@ def run(board=False, controller=False):
 			validate(name, data, "dev-04")
 		controller_tests(raw, slots, names)
 		client_tests(raw, names)
-	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, {monotonic()-start:.1f} s")
+	if timed:
+		from timing_client_test import verify as client_tests
+		from timing_test import verify as timing_tests
+		from firmware_f103 import images
+		from usb_client import validate
+		raw, slots, names = images(True, timed=True)
+		for name, data in slots.items():
+			validate(name, data, "dev-05")
+		timing_tests(raw, slots, names)
+		client_tests(raw, names)
+	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("--board", action="store_true", help="also rebuild and emulate both reviewed DEV-03 slots")
 	parser.add_argument("--controller", action="store_true", help="also emulate DEV-04 and its PC preview client")
+	parser.add_argument("--timed", action="store_true", help="also emulate DEV-05 and its timing client")
 	args = parser.parse_args()
-	run(args.board, args.controller)
+	run(args.board, args.controller, args.timed)

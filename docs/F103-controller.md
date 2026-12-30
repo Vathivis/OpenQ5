@@ -1,6 +1,8 @@
 # OpenQ5 F103 DEV-04
 
-DEV-04 runs the [Q5 interpreter](F103-native-executor.md) on the controller. It can preview a job and simulate bed leveling. It keeps the motors, heaters and fan outputs off. There is no print command. A preview uses a virtual clock, four step counts, a synthetic bed surface and a model of two temperature sensors. The home screen and `M105` still show the measured temperatures.
+DEV-04 runs the [Q5 interpreter](F103-native-executor.md) on the controller. It can preview a job and simulate bed leveling. It locks the motors and heaters. The fan request remains in the model. There is no print command. A preview uses a virtual clock, four step counts, a synthetic bed surface and a model of two temperature sensors. The home screen and `M105` still show the measured temperatures.
+
+[DEV-05](F103-timing.md) also supports temporary profiles and two timer checks.
 
 ## Use the touchscreen
 

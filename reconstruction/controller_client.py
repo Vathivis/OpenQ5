@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Inspect a locked DEV-04 or run one built-in simulation. No file or print command."""
+"""Check the locked DEV-04 or DEV-05 examples. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 import re
@@ -44,13 +44,70 @@ def result(rows):
 	return Result(name, status, *info, steps, *fault)
 
 
-def run(link, action, *, report=print, clock=time.monotonic, pause=time.sleep):
-	require(action in ("status", "gains", "demo", "grid"), "Unknown preview request")
+@dataclass(frozen=True)
+class Timing:
+	name: str
+	status: str
+	events: int
+	interrupts: int
+	elapsed_us: int
+	late_us: int
+	isr_us: int
+	steps: tuple[int, ...]
+	refills: int
+	samples: int
+	fault: int
+
+
+def timing(rows):
+	require(len(rows) == 4, "Unexpected timing report")
+	head = re.fullmatch(r"TIMING ONLY (FAST|PATH) / (.+)", rows[0])
+	require(head is not None, "Unexpected timing source")
+	fields = numbers(r"EVENTS (\d+) IRQ (\d+) US (\d+) LATE (\d+) ISR (\d+)", rows[1])
+	steps = numbers(r"MODEL STEPS XYZE (\d+) (\d+) (\d+) (\d+)", rows[2])
+	detail = numbers(r"REFILLS (\d+) SAMPLES (\d+) FAULT (\d+)", rows[3])
+	return Timing(*head.groups(), *fields, steps, *detail)
+
+
+def measure(command, action, report, clock, pause):
+	expect = {"path": (782, 723927, (775, 660, 389, 0)), "fast": (3200, 848440, (3200, 3200, 3200, 0))}
+	events, duration, steps = expect[action]
+	initial = timing(command("TIMING?"))
+	require(initial.status != "RUNNING", "A timing check is already active")
+	require(command("TIMING "+action.upper()) == ["TIMING ONLY QUEUED"], "Timing request refused")
+	end = clock()+15
+	while clock() < end:
+		pause(.25)
+		t = timing(command("TIMING?"))
+		report(t)
+		require(t.name == action.upper(), "Timing source changed")
+		if t.status == "RUNNING":
+			continue
+		require(t.status == "COMPLETE" and not t.fault and t.steps == steps,
+			"Timing did not complete as expected")
+		require(t.interrupts == t.events == events and t.samples >= 3 and t.refills > 0,
+			"Incomplete timing report")
+		require(t.late_us <= 50 and duration <= t.elapsed_us <= duration+250,
+			"Unexpected timer deadline")
+		return t
+	raise TimeoutError("Timing check did not finish")
+
+
+def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, pause=time.sleep):
+	require(action in ("status", "gains", "demo", "grid", "path", "fast"), "Unknown preview request")
+	require((grid is None and not rim) or (action == "grid" and type(grid) is int and
+		5 <= grid <= 13 and type(rim) is int and rim in (0, 89)), "Invalid preview grid")
+	request = "SIM "+action.upper()
+	if grid is not None:
+		request = f"SIM PROFILE grid={grid}"+(" rim=89" if rim else "")
 	mode, image, state = usb.info(link)
-	require(mode == "APP" and state == "OK" and usb.identify(image) == "dev-04",
-		"Expected confirmed DEV-04")
+	release = usb.identify(image)
+	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05"),
+		"Expected confirmed DEV-04 or DEV-05")
+	require(release == "dev-05" or (grid is None and action not in ("path", "fast")),
+		"Select DEV-05 for this check")
 	usb.healthy(link, image, trial=True)
-	report("DEV-04", image.fields())
+	report(release.upper(), image.fields())
 	reader = Session(link, clock=clock, pause=pause)
 
 	def temperatures():
@@ -58,7 +115,8 @@ def run(link, action, *, report=print, clock=time.monotonic, pause=time.sleep):
 		report(f"Q5 T:{nozzle:.1f} B:{bed:.1f} C. Both targets and power reports are zero.")
 
 	def command(line):
-		require(line in ("SIM?", "SIM DEMO", "SIM GRID", "SIM RESUME", "HEATCFG?"), "Unexpected request")
+		require(line in ("SIM?", "SIM DEMO", "SIM GRID", "SIM RESUME", "HEATCFG?", "TIMING?",
+			"TIMING PATH", "TIMING FAST") or (grid is not None and line == request), "Unexpected request")
 		link.send(line)
 		end = clock()+15
 		rows = []
@@ -74,6 +132,8 @@ def run(link, action, *, report=print, clock=time.monotonic, pause=time.sleep):
 	report(current)
 	if action != "status":
 		require(current.state not in (1, 2), "A preview is already in progress")
+	if action in ("path", "fast"):
+		current = measure(command, action, report, clock, pause)
 	if action == "gains":
 		rows = command("HEATCFG?")
 		require(len(rows) == 4 and rows[:2] == ["EEPROM CHECKING", "SAVED ONLY / OUTPUTS LOCKED"],
@@ -83,14 +143,18 @@ def run(link, action, *, report=print, clock=time.monotonic, pause=time.sleep):
 			report(row)
 	if action in ("demo", "grid"):
 		start = clock()
-		require(command("SIM "+action.upper()) == ["SIM ONLY QUEUED"], "Did not queue a simulation")
+		expected = "DEMO JOB" if action == "demo" else "G33 SURVEY"
+		if grid is not None:
+			expected = f"GRID {grid}X{grid} RIM {rim}"
+			before = reader.query("M503")
+		require(command(request) == ["SIM ONLY QUEUED"], "Did not queue a simulation")
 		previous = None
 		resumed = False
 		next_read = start
 		while True:
 			require(clock()-start < 600, "Simulation timeout")
 			current = result(command("SIM?"))
-			require(current.name == ("DEMO JOB" if action == "demo" else "G33 SURVEY"),
+			require(current.name == expected,
 				"Source changed. Left the current preview alone.")
 			if current.status != previous or clock() >= next_read:
 				report(current)
@@ -111,6 +175,12 @@ def run(link, action, *, report=print, clock=time.monotonic, pause=time.sleep):
 		if action == "demo":
 			require((current.commands, current.consumed, current.contacts) == (24, 217, 0)
 				and all(current.steps) and resumed, "Incomplete demo")
+		elif grid is not None:
+			require(current.contacts == grid*grid and (current.commands, current.consumed, current.steps[3]) == (2, 8, 0),
+				"Incomplete temporary survey")
+			after = reader.query("M503")
+			report("Card profile before and after the simulation", before, after)
+			require(before == after, "Active card profile changed during simulation")
 		else:
 			profile = reader.query("M503")
 			require(len(profile) == 1, "Missing grid profile")
@@ -130,8 +200,10 @@ def main():
 	import serial
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("action", choices=("status", "gains", "demo", "grid"))
+	parser.add_argument("action", choices=("status", "gains", "demo", "grid", "path", "fast"))
 	parser.add_argument("--port", required=True)
+	parser.add_argument("--grid", type=int, choices=range(5, 14), help="Temporary DEV-05 grid size")
+	parser.add_argument("--rim", type=int, choices=(0, 89), default=0, help="Optional second ring in mm")
 	args = parser.parse_args()
 	ports = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
@@ -142,7 +214,7 @@ def main():
 	with port:
 		time.sleep(4)
 		port.reset_input_buffer()
-		run(usb.SerialLink(port), args.action, report=lambda *args: print(*args, flush=True))
+		run(usb.SerialLink(port), args.action, grid=args.grid, rim=args.rim, report=lambda *args: print(*args, flush=True))
 
 
 if __name__ == "__main__":

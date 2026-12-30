@@ -16,6 +16,7 @@ import usb_f103 as usb
 
 OUT = Path("build/openq5-f103")
 CONTROL = OUT/"controller"
+TIMED = OUT/"timed"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -34,30 +35,38 @@ CONTROL_SOURCES = tuple(p for p in SOURCES if p.name != "card.c")+tuple(
 		"program_file", "gcode", "travel", "feed", "homing", "level", "heat_profile", "temperature"))
 
 
-def application(controller=False):
+TIMED_SOURCES = CONTROL_SOURCES+tuple(
+	NATIVE/(name+".c") for name in ("pulse_queue", "pulse_clock", "timing"))
+
+
+def application(controller=False, timed=False):
 	objects = []
-	for path in (CONTROL_SOURCES if controller else SOURCES):
-		obj = (CONTROL if controller else OUT)/("native-"+path.stem+".o")
+	directory = TIMED if timed else CONTROL if controller else OUT
+	for path in (TIMED_SOURCES if timed else CONTROL_SOURCES if controller else SOURCES):
+		obj = directory/("native-"+path.stem+".o")
 		flags = build.FLAGS[:4] if path.suffix == ".S" else (
 			*build.FLAGS, "-mllvm", "-enable-machine-outliner=never",
 			"-mno-unaligned-access", "-ffunction-sections", "-fdata-sections", "-fstack-usage",
 			"-DOPENQ5_NATIVE", "-DOPENQ5_FILE_PANEL")
 		if controller:
 			flags = (*flags, "-DOPENQ5_CONTROLLER")
+		if timed:
+			flags = (*flags, "-DOPENQ5_TIMED")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
 	return objects
 
 
-def images(rebuild=False, *, controller=False):
-	directory = CONTROL if controller else OUT
+def images(rebuild=False, *, controller=False, timed=False):
+	controller = controller or timed
+	directory = TIMED if timed else CONTROL if controller else OUT
 	original = usb.OUT
 	try:
 		usb.OUT = directory
 		if rebuild:
 			directory.mkdir(parents=True, exist_ok=True)
 			usb.link("boot", usb.compile_objects("boot", usb.COMMON))
-			objects = application(controller)
+			objects = application(controller, timed)
 			for name in usb.SLOTS:
 				usb.link(name, objects)
 		boot, _, _ = inspect((directory/"boot.elf").read_bytes())
@@ -65,6 +74,9 @@ def images(rebuild=False, *, controller=False):
 		raw, slots, names = usb.images()
 		for name, data in slots.items():
 			_, syms = usb.unpack_slot((directory/(name+".elf")).read_bytes(), name)
+			check(("q5_tim2_irq" in syms) == timed)
+			if timed:
+				check({"q5_timing_service", "q5_clock_at", "q5_pulses_allow", "q5_timing_cancel"} <= syms.keys())
 			if controller:
 				check({"q5_exec_tick", "q5_level_tick", "q5_home_tick", "q5_feed_next",
 					"q5_heat_settings", "q5_heat_sample", "q5_stream_pump", "q5_preview_step",

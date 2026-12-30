@@ -125,6 +125,12 @@ static const char *read_fields(uint8_t *image) {
 #ifdef OPENQ5_CONTROLLER
 static uint8_t image[2048];
 
+#ifdef OPENQ5_TIMED
+int q5_saved_heat(Q5HeatGain gain[2]) {
+	return q5_heat_settings(image, gain);
+}
+#endif
+
 const char *q5_inspect_heat(Q5HeatGain gain[2]) {
 	Q5Machine machine;
 	const char *issue = q5_inspect_settings(&machine);

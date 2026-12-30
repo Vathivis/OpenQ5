@@ -13,7 +13,15 @@ diag_vectors:
 	.endr
 	.word 0, 0, 0, 0
 	.word diag_fault, diag_fault, 0, diag_fault, diag_fault
+#ifdef OPENQ5_TIMED
+	.rept 28
+	.word diag_fault
+	.endr
+	.word q5_tim2_irq
+	.rept 10
+#else
 	.rept 39
+#endif
 	.word diag_fault
 	.endr
 	.word q5_usart3_irq

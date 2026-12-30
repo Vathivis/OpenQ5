@@ -1,0 +1,69 @@
+# F103 DEV-05 grid preview and timer checks
+
+DEV-05 adds two ways to test the [standalone controller](F103-controller.md). Both keep the motors and heaters locked. The first runs a survey with a temporary grid. The second runs the step planner against a hardware timer. Neither can start a print, home the printer, operate a heater or write settings.
+
+## Try a grid
+
+From the home screen tap **PROFILE**, then **TRY GRID**. Use **−** and **+** to set the number of points across the bed. The range is 5 to 13. Select **AUTO** for uniform spacing or **89 MM** for the second ring. The outer ring stays at 95 mm. Check the positions on the screen. Tap **SIMULATE** to run one survey with a virtual probe.
+
+The equivalent serial request is `SIM PROFILE grid=13 rim=89`. Omit `rim` for uniform spacing. The same [parser](../firmware/f103/profile.c) checks the keys in a request and in [Q5.CFG](F103-controller.md#set-the-grid). A space separates the serial fields. The temporary profile stays in RAM. It does not change `M503`, the file on the card or the settings in EEPROM. **GRID TEST** and `SIM GRID` still use the card profile.
+
+Use `SIM?` for progress. A completed 13 by 13 test has 169 virtual contacts. `SIM CANCEL` discards the active test. A completed survey does not correct a real bed.
+
+## Measure the timer
+
+The [timer application](../firmware/f103/timing.c) checks the saved geometry and heater settings and requires three fresh pairs of cold temperature readings. Both estimates must be between 12 and 32 °C and within 5 °C of each other. All three top switches and the probe input must be open. It refuses to start during an update trial or a preview.
+
+The two requests use a **virtual** starting position of X0 Y0 Z10. There is no assignment to the real machine position. The application rejects an extruder event. It reads the physical temperature channels during the check and keeps both heater targets at zero.
+
+| Request | Action |
+| --- | --- |
+| `TIMING PATH` | Calculate X18 Y−5 Z9 at F1800 and count each timed event in RAM. |
+| `TIMING FAST` | Calculate Z50 at F12000 and exercise the queue at its rate limit. |
+| `TIMING?` | Show the test name, state, event counts, time, lateness, handler time, step counts, refills, sensor samples and fault. |
+| `TIMING CANCEL` | Stop the active test and discard the endpoint. |
+| `M112` or `M81` | Stop the timer and the controller. A reset is necessary to leave this state. |
+
+The foreground fills a [256-event queue](../firmware/f103/pulse_queue.c) from one line of G-code. It replenishes the queue in groups of up to 16. The [clock](../firmware/f103/pulse_clock.c) sets successive compare values from the scheduled time of each event. This prevents a late interrupt from shifting the entire path. It divides long waits into intervals of at most 30,000 µs and keeps the total duration. It requires a following event unless the current event ends the move.
+
+TIM2 uses the 8 MHz internal clock, a divide by eight prescaler and a 16-bit counter. The firmware enables the interrupt for compare channel 1. It keeps all channel outputs disabled. The interrupt has priority over the serial receive interrupt. The register descriptions are in [ST RM0008, general-purpose timers](https://www.st.com/resource/en/reference_manual/rm0008-stm32f103xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=365). [ST's device header](https://github.com/STMicroelectronics/cmsis-device-f1/blob/master/Include/stm32f103xe.h#L103) specifies the interrupt numbers.
+
+The separate SysTick counter checks the elapsed time. The two counters use the same oscillator. These checks cannot measure absolute oscillator accuracy. The controller stops on a missed deadline of more than 50 µs, a stale sample older than 125 ms, a changed input, an empty queue, or a failed check of the next event. A run can also stop before the first interrupt if the initial plan takes too long. `LATE` is the maximum observed delay at entry. `ISR` records time within the handler between its clock reads. It excludes entry and exit overhead. A complete run verifies software counts and internal timing only. Motor pulse widths, direction and physical travel still need independent checks.
+
+## Check the PC client
+
+Use the port that belongs to the Q5. The client checks the confirmed image, both output locks and the measured temperature reports. It does not resume a timer that was already running. A grid request with options compares the original and final card profiles.
+
+```powershell
+uv run --python 3.15t reconstruction/controller_client.py status --port COM7
+uv run --python 3.15t reconstruction/controller_client.py grid --grid 13 --rim 89 --port COM7
+uv run --python 3.15t reconstruction/controller_client.py path --port COM7
+uv run --python 3.15t reconstruction/controller_client.py fast --port COM7
+```
+
+## Offline tests and build
+
+These commands do not open a serial port.
+
+```powershell
+uv run --python 3.15t reconstruction/native_suite.py --board --controller --timed
+uv run --python 3.15t reconstruction/controller_package.py --timed
+```
+
+The [board tests](../reconstruction/timing_test.py) check both LCD models and the actual interrupt vector. They compare every deadline and step count with an independent calculation. The emulator supplies the interrupt times. Its latency and handler times are test inputs. The [PC test](../reconstruction/timing_client_test.py) splits the replies across several reads, exercises both paths and the 169-contact survey, and rejects malformed or incomplete results.
+
+| Example with the test settings | Events | Planned time (µs) | X / Y / Z / E counts |
+| --- | ---: | ---: | --- |
+| PATH | 782 | 723,927 | 775 / 660 / 389 / 0 |
+| FAST | 3,200 | 848,440 | 3,200 / 3,200 / 3,200 / 0 |
+
+The tests also cover 15 timer shutdown cases. They include a full missed timer wrap, a serial error, startup cancellation, a stalled foreground loop, a missed sensor deadline, switch changes and a return to the USB monitor. The grid tests check all 169 point locations on both LCD models and reject ten bad profiles.
+
+The [package test](../reconstruction/controller_package.py) rebuilds DEV-04, checks the USB1 monitor, compares two DEV-05 builds and reopens the ZIP. Add `--with-previous` to use the local DEV-03 backup for the starting slot A in the emulator. Both simulated update directions, a lost confirmation reply and return to DEV-04 passed. A failed display or ADC check left DEV-04 selected. These are simulated recovery results.
+
+| Slot | Application address | Bytes | CRC-32 | SHA-256 |
+| --- | --- | ---: | --- | --- |
+| A | `0x08012200` | 48,792 | `A672C938` | `903ae7736199d2d64b9cfaf1654018b4095ea681e914044ad77711be50074261` |
+| B | `0x08046200` | 48,792 | `1694015F` | `8648121603596b191acaf6ee75150b611f35f9afbb8232dbdee8c2f6532fc74b` |
+
+The local file `build/openq5-f103/timed/OpenQ5-F103-DEV-05.zip` contains 72,244 bytes. Its SHA-256 is `f52a2df4c19f615d6e6b7db3b220715878d5d1089ba3cd7c5ba81a9c11473af9`. The [USB1 client](F103-usb.md) uses `--release dev-05`. The ZIP cannot install the monitor or update a stock board through the SD slot.

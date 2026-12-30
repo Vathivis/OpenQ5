@@ -5,6 +5,11 @@
 #include "preview.h"
 
 // DEV-04 is a locked target. Simulated state is never a pin request.
+#ifdef OPENQ5_TIMED
+#include "timing.h"
+int q5_sim_grid(Q5State *app, unsigned grid, unsigned rim);
+int q5_saved_heat(Q5HeatGain gain[2]);
+#endif
 const char *q5_inspect_heat(Q5HeatGain gain[2]);
 const char *q5_read_start(DiagCard *summary);
 void q5_read_end(void);

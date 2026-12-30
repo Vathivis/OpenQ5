@@ -202,6 +202,10 @@ const char *diag_volume(DiagCard *summary, uint32_t *buffer) {
 }
 
 void q5_card(Q5State *app) {
+#ifdef OPENQ5_TIMED
+	if (q5_timing_busy())
+		return;
+#endif
 #ifdef OPENQ5_CONTROLLER
 	if (session || app->trial || app->stopped)
 		return;

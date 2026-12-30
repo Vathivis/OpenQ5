@@ -142,6 +142,9 @@ enum Page {
 	HOME, THERMAL, MEDIA, SWITCHES, SURVEY, SYSTEM, ALIGN
 #ifdef OPENQ5_CONTROLLER
 	, SIMULATION, SELECTED
+#ifdef OPENQ5_TIMED
+	, GRID_EDITOR
+#endif
 #endif
 };
 enum { DANGER = 0xfaca, ACCENT = 0x4e39, DARK = 0x1126 };
@@ -247,6 +250,9 @@ static void frame(Q5State *app) {
 		"OPENQ5", "TEMPERATURE", "SD FILES", "ENDSTOPS", "BED PROFILE", "CONTROLLER"
 #ifdef OPENQ5_CONTROLLER
 		, "", "SIMULATION", "SD FILE"
+#ifdef OPENQ5_TIMED
+		, "GRID PREVIEW"
+#endif
 #endif
 	};
 	for (unsigned i = 0; i < 12; ++i)
@@ -279,6 +285,10 @@ static void frame(Q5State *app) {
 			previous_actions = previous_bar = ~0u;
 		if (page == SELECTED)
 			selected(app);
+#ifdef OPENQ5_TIMED
+		if (page == SURVEY && !app->trial && !app->stopped)
+			button(164, 168, "TRY GRID");
+#endif
 #endif
 		if (page == MEDIA) {
 			button(9, 168, "RESCAN");
@@ -350,7 +360,9 @@ static void survey(Q5State *app) {
 	field(2, 170, 116, 1, 23, config->rim ? "RINGS 89 / 95 MM" : "RADIUS 95 MM", MUTED, BACKGROUND);
 	field(3, 170, 135, 1, 23, config->source, WHITE, BACKGROUND);
 	field(4, 170, 154, 1, 24, app->io.card.status, MUTED, BACKGROUND);
+#ifndef OPENQ5_TIMED
 	field(5, 170, 180, 1, 23, "PREVIEW ONLY", AMBER, BACKGROUND);
+#endif
 }
 
 static void plot(const Q5Profile *config) {
@@ -377,6 +389,33 @@ static void plot(const Q5Profile *config) {
 	}
 }
 
+#ifdef OPENQ5_TIMED
+static Q5Profile manual;
+
+static void grid_editor(const Q5State *app) {
+	plot(&manual);
+	unsigned n = manual.grid;
+	char text[28];
+	char *end = number(text, n);
+	number(append(end, "X"), n);
+	unsigned offset = n > 9 ? 0 : 12;
+	box(165, 44, 37, 38, HEADER);
+	box(276, 44, 35, 38, HEADER);
+	label(177, 56, 2, "-", MINT, HEADER);
+	label(287, 56, 2, "+", MINT, HEADER);
+	label(209+offset, 56, 2, text, WHITE, BACKGROUND);
+	append(number(text, n*n), " POINTS");
+	label(167, 91, 1, text, ACCENT, BACKGROUND);
+	label(248, 91, 1, "RAM ONLY", AMBER, BACKGROUND);
+	box(165, 107, 146, 40, HEADER);
+	label(176, 113, 1, "SECOND RING", MUTED, HEADER);
+	label(176, 127, 2, manual.rim ? "89 MM" : "AUTO", WHITE, HEADER);
+	label(167, 153, 1, "OUTER RING 95 MM", MUTED, BACKGROUND);
+	if (!app->trial && !app->stopped)
+		button(164, 168, "SIMULATE");
+}
+#endif
+
 void q5_ui_update(Q5State *app) {
 	if (!display)
 		return;
@@ -399,6 +438,10 @@ void q5_ui_update(Q5State *app) {
 		frame(app);
 		if (page == SURVEY)
 			plot(&app->profile);
+#ifdef OPENQ5_TIMED
+		if (page == GRID_EDITOR)
+			grid_editor(app);
+#endif
 	}
 	switch (page) {
 	case HOME:
@@ -433,6 +476,9 @@ void q5_ui_update(Q5State *app) {
 		simulation(app);
 		break;
 	case SELECTED:
+#ifdef OPENQ5_TIMED
+	case GRID_EDITOR:
+#endif
 		break;
 #endif
 	case ALIGN:
@@ -480,6 +526,28 @@ void q5_ui_touch(Q5State *app) {
 		return;
 	}
 #ifdef OPENQ5_CONTROLLER
+#ifdef OPENQ5_TIMED
+	if (page == GRID_EDITOR && !app->stopped && !app->trial) {
+		if (p.x < 164 || p.x >= 311)
+			return;
+		if (p.y >= 44 && p.y < 82) {
+			if (p.x < 202 && manual.grid > 5)
+				--manual.grid;
+			else if (p.x >= 276 && manual.grid < 13)
+				++manual.grid;
+			else
+				return;
+			redraw = 1;
+		} else if (p.y >= 107 && p.y < 147) {
+			manual.rim = manual.rim ? 0 : 89;
+			redraw = 1;
+		} else if (p.y >= 168 && p.y < 206) {
+			if (q5_sim_active() || q5_sim_grid(app, manual.grid, manual.rim))
+				show(SIMULATION);
+		}
+		return;
+	}
+#endif
 	if (page == HOME && p.x >= 190 && p.y >= 213 && !app->stopped && !app->trial) {
 		show(SIMULATION);
 		return;
@@ -510,6 +578,13 @@ void q5_ui_touch(Q5State *app) {
 		if (page == HOME) {
 			show(right ? SYSTEM : SURVEY);
 #ifdef OPENQ5_CONTROLLER
+#ifdef OPENQ5_TIMED
+		} else if (page == SURVEY && right && !app->stopped && !app->trial) {
+			manual = app->profile;
+			if (!manual.grid)
+				manual.grid = 10;
+			show(GRID_EDITOR);
+#endif
 		} else if (page == SIMULATION && !app->stopped && !app->trial) {
 			if (!q5_sim_active())
 				q5_sim_start(app, right ? Q5_GRID : Q5_DEMO, 0);

@@ -38,6 +38,10 @@ def verify(raw, names):
 
 	rejected(invoke, "print")
 	check(not cable.records)
+	for action in ("path", "fast"):
+		rejected(invoke, action)
+	rejected(run, link, "grid", grid=13, rim=89)
+	check(set(cable.records) == {b"Q5?\n"})
 	check(invoke("status").state == 0 and not b.bus.starts)
 	check(invoke("gains").state == 0 and b.bus.starts)
 	demo = invoke("demo")

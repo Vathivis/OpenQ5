@@ -6,6 +6,9 @@
 #include "machine_profile.h"
 #include "survey.h"
 #include "bench.h"
+#ifdef OPENQ5_TIMED
+#include "timing.h"
+#endif
 
 static void measurements(const char *label, const Q5Sample *sample) {
 	char line[88];
@@ -180,6 +183,13 @@ void q5_request(Q5State *app, const char *line) {
 		q5_line("Error:Stopped. Reset required.");
 		return;
 #ifdef OPENQ5_CONTROLLER
+#ifdef OPENQ5_TIMED
+	} else if (q5_timing_command(app, line)) {
+		return;
+	} else if (q5_timing_busy()) {
+		q5_line("Error:Timing busy");
+		return;
+#endif
 	} else if (q5_sim_command(app, line)) {
 		return;
 	} else if (app->trial && (q5_equal(line, "M20") || q5_equal(line, "M21") ||

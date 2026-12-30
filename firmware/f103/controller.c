@@ -8,6 +8,9 @@ static Q5Stream stream;
 static const char *error;
 static unsigned pending, selected;
 static char title[32];
+#ifdef OPENQ5_TIMED
+static unsigned override_grid, override_rim;
+#endif
 
 const Q5Preview *q5_sim_view(void) {
 	return &view;
@@ -104,6 +107,10 @@ void q5_sim_toggle(void) {
 }
 
 int q5_sim_start(Q5State *app, enum Q5PreviewSource source, unsigned file) {
+#ifdef OPENQ5_TIMED
+	if (q5_timing_busy())
+		return 0;
+#endif
 	if (app->stopped || app->trial || !usb_safe() || q5_sim_active() ||
 			(source == Q5_FILE && file >= app->files))
 		return 0;
@@ -111,6 +118,9 @@ int q5_sim_start(Q5State *app, enum Q5PreviewSource source, unsigned file) {
 	for (unsigned i = 0; i < sizeof(view); ++i)
 		bytes[i] = 0;
 	view.source = source;
+#ifdef OPENQ5_TIMED
+	override_grid = override_rim = 0;
+#endif
 	selected = file;
 	error = 0;
 	append(title, source == Q5_FILE ? app->jobs[file].alias :
@@ -119,18 +129,68 @@ int q5_sim_start(Q5State *app, enum Q5PreviewSource source, unsigned file) {
 	return 1;
 }
 
+#ifdef OPENQ5_TIMED
+int q5_sim_grid(Q5State *app, unsigned grid, unsigned rim) {
+	Q5Node test;
+	if (!q5_grid_point(grid, rim, 0, &test) || !q5_sim_start(app, Q5_GRID, 0))
+		return 0;
+	override_grid = grid;
+	override_rim = rim;
+	char *end = number(append(title, "GRID "), grid);
+	end = number(append(end, "X"), grid);
+	number(append(end, " RIM "), rim);
+	return 1;
+}
+
+// Use the same keys, permitted values and duplicate checks as Q5.CFG.
+// Serial uses a space between fields because a newline ends the request.
+static int temporary(Q5State *app, const char *line) {
+	const char *prefix = "SIM PROFILE ";
+	while (*prefix)
+		if (*line++ != *prefix++)
+			return 0;
+	uint8_t bytes[128];
+	unsigned n = 0;
+	while (*line && n < sizeof(bytes)) {
+		bytes[n++] = *line == ' ' ? '\n' : *line;
+		++line;
+	}
+	Q5Profile settings;
+	if (!n || *line || bytes[n-1] == '\n' || !q5_parse(&settings, bytes, n))
+		q5_line("Error:Invalid profile");
+	else if (!q5_sim_grid(app, settings.grid, settings.rim))
+		q5_line("Error:Simulation unavailable");
+	else {
+		q5_line("SIM ONLY QUEUED");
+		q5_line("ok");
+	}
+	return 1;
+}
+#endif
+
 static void start(Q5State *app) {
 	pending = 0;
 	error = q5_inspect_settings(&machine);
-	if (!error && view.source == Q5_GRID)
-		q5_card(app);
+	if (!error && view.source == Q5_GRID) {
+#ifdef OPENQ5_TIMED
+		if (!override_grid)
+#endif
+			q5_card(app);
+	}
 	if (!error && view.source == Q5_FILE)
 		error = q5_job_open(app, &stream, selected);
 	if (error) {
 		view.state = Q5_REJECTED;
 		return;
 	}
-	if (!q5_preview_begin(&view, &machine, view.source, app->profile.grid, app->profile.rim,
+	unsigned grid = app->profile.grid, rim = app->profile.rim;
+#ifdef OPENQ5_TIMED
+	if (override_grid) {
+		grid = override_grid;
+		rim = override_rim;
+	}
+#endif
+	if (!q5_preview_begin(&view, &machine, view.source, grid, rim,
 			view.source == Q5_FILE ? &stream : 0))
 		q5_job_close();
 }
@@ -193,6 +253,10 @@ static void gains(const Q5HeatGain gain[2]) {
 }
 
 int q5_sim_command(Q5State *app, const char *line) {
+#ifdef OPENQ5_TIMED
+	if (temporary(app, line))
+		return 1;
+#endif
 	if (q5_equal(line, "SIM?")) {
 		summary();
 	} else if (q5_equal(line, "SIM DEMO") || q5_equal(line, "SIM GRID")) {

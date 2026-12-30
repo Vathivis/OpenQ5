@@ -8,6 +8,9 @@
 #include "controller.h"
 #endif
 #include "serial.h"
+#ifdef OPENQ5_TIMED
+#include "timing.h"
+#endif
 
 _Noreturn void diag_main(void);
 
@@ -44,6 +47,9 @@ void q5_stop(Q5State *state) {
 #ifdef OPENQ5_CONTROLLER
 	q5_sim_stop();
 #endif
+#ifdef OPENQ5_TIMED
+	q5_timing_cancel();
+#endif
 	mask_irqs();
 	if (!diag_inhibit())
 		diag_fault();
@@ -65,11 +71,20 @@ static void dispatch(void) {
 #ifdef OPENQ5_CONTROLLER
 		q5_sim_stop();
 #endif
+#ifdef OPENQ5_TIMED
+		q5_timing_cancel();
+#endif
 		mask_irqs();
 		if (!diag_inhibit())
 			diag_fault();
 		usb_jump(BOOT);
 	} else if (*line == '!') {
+#ifdef OPENQ5_TIMED
+		if (q5_timing_busy()) {
+			q5_line("ERR TIMING");
+			return;
+		}
+#endif
 		if (app.stopped) {
 			q5_line("ERR STOP");
 			return;
@@ -108,6 +123,10 @@ static void input(unsigned byte, unsigned now) {
 }
 
 static void service(unsigned now) {
+#ifdef OPENQ5_TIMED
+	if (q5_timing_busy())
+		q5_timing_service(&app);
+#endif
 	unsigned elapsed = (previous-now) & 0xffffff;
 	previous = now;
 	fraction += elapsed;

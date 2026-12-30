@@ -2,14 +2,14 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Reproduce DEV-04 and test the upgrade and recovery without printer access."""
+"""Reproduce a reviewed controller pair and test the upgrade and recovery without printer access."""
 from argparse import ArgumentParser
 from io import BytesIO
 
-from controller_test import Controller, IDENTITY, QUEUED, verify
+from controller_test import Controller, QUEUED, verify
 from diagnostic_f103 import ORIGIN, check, digest
 from diagnostic_package import archive
-from firmware_f103 import CONTROL, images
+from firmware_f103 import CONTROL, TIMED, images
 from firmware_test import LOCKS, ROOM, Native, touch
 import usb_client as client
 import usb_f103 as usb
@@ -19,14 +19,23 @@ RELEASE = "dev-04"
 
 
 class Trial(Cable):
+	def __init__(self, board, release):
+		super().__init__(board)
+		self.release = release
+
 	def write(self, data):
 		result = super().write(data)
 		if data == b"\n" and self.records[-1].startswith(b"!T"):
 			b = self.board
-			b.expect("M115", IDENTITY, "ok")
+			b.expect("M115", client.RELEASES[self.release].identity, "ok")
 			b.expect("STATUS", LOCKS, "ok")
 			b.expect("SIM DEMO", "Error:Simulation unavailable")
 			b.expect("SIM GRID", "Error:Simulation unavailable")
+			if self.release == "dev-05":
+				b.expect("SIM PROFILE grid=13 rim=89", "Error:Simulation unavailable")
+				b.expect("TIMING FAST", "Error:Timing unavailable")
+				b.expect("TIMING PATH", "Error:Timing unavailable")
+				check(not b.running and not b.enabled)
 			b.expect("HEATCFG?", "Error:Settings busy")
 			for command in ("M20", "M21", "SD?", "FILES?", "SETTINGS?"):
 				b.expect(command, "Error:Trial active")
@@ -41,97 +50,115 @@ class Trial(Cable):
 		return result
 
 
-def installed(raw, a, b):
+def installed(raw, old, backup, active, sequence):
 	data = raw[:usb.SLOTS["A"]-ORIGIN]
-	for n, name, pair in ((5, "A", a), (4, "B", b)):
+	for name in ("A", "B"):
+		n, pair = (sequence, old) if name == active else (sequence-1, backup)
 		header = usb.header(name, pair[name], n).ljust(usb.PREFIX, b"\xff")
 		data += (header+pair[name]).ljust(usb.SIZE, b"\xff")
 	return data
 
 
-def upgrades(raw, slots, names, old, backup):
-	ab = installed(raw, old, backup)
-	prior, destination = target(old, "A", 5), target(slots, "B", 6)
+def upgrades(raw, slots, names, old, backup, *, timed=False):
+	from timing_test import Timed
+	if timed:
+		model, previous_model = Timed, Controller
+		active, other, seq, release, earlier = "B", "A", 6, "dev-05", RELEASE
+	else:
+		model, previous_model = Controller, Native
+		active, other, seq, release, earlier = "A", "B", 5, RELEASE, "dev-03"
+	ab = installed(raw, old, backup, active, seq)
+	prior, destination = target(old, active, seq), target(slots, other, seq+1)
+
+	def preserved(board):
+		offset = usb.SLOTS[active]-ORIGIN
+		prefix = usb.SLOTS["A"]-ORIGIN
+		check(board.flash_snapshot(active) == ab[offset:offset+usb.SIZE])
+		check(board.cold_image()[:prefix] == ab[:prefix])
 
 	def boot(lcd):
-		board = Controller(ab, names, lcd)
-		board.protected = usb.SLOTS["A"]
+		board = model(ab, names, lcd)
+		board.protected = usb.SLOTS[active]
 		check(board.transact() and board.auto() and client.info(board) == ("APP", prior, "OK"))
 		client.healthy(board, prior)
 		return board
 
 	b = boot(0x8552)
-	cable = Trial(b)
+	cable = Trial(b, release)
 	link = cable.client()
-	rejected(client.update, link, slots, install=True, release="dev-03")
-	rejected(client.update, link, {**slots, "B": old["B"]}, install=True, release=RELEASE)
+	rejected(client.update, link, slots, install=True, release=earlier)
+	rejected(client.update, link, {**slots, other: old[other]}, install=True, release=release)
 	check(not cable.records and b.cold_image() == ab)
-	check(client.update(link, slots, release=RELEASE) == prior and b.cold_image() == ab)
+	check(client.update(link, slots, release=release) == prior and b.cold_image() == ab)
 	cable.reject_once = {b"!D00000000", b"!K"}
 	cable.lose_request = True
-	check(client.update(link, slots, install=True, release=RELEASE) == destination)
+	check(client.update(link, slots, install=True, release=release) == destination)
 	check(not cable.reject_once and cable.records.count(b"CHECK?\n") == 2)
-	check(b.cold_image()[:usb.SLOTS["B"]-ORIGIN] == ab[:usb.SLOTS["B"]-ORIGIN])
+	preserved(b)
 	check(not b.bus.starts and not b.card.starts and b.rx_interrupt())
-	b = Controller(b.cold_image(), names).boot("B")
+	b = model(b.cold_image(), names).boot(other)
 	client.healthy(b, destination)
 	b.expect("M105", ROOM)
 	b.expect("SIM DEMO", QUEUED, "ok")
 	b.expect("SIM CANCEL", "ok")
 	b.idle()
-	print("PASS DEV-03 A to DEV-04 B, trial restrictions, confirmation retry and cold restart", flush=True)
-	previous = b.flash_snapshot("B")
+	print(f"PASS {earlier} {active} to {release} {other}, trial restrictions, confirmation retry and cold restart", flush=True)
+	previous = b.flash_snapshot(other)
 	cable = Cable(b)
 	cable.lose_confirmation = True
-	check(client.update(cable.client(), slots, install=True, release=RELEASE) == target(slots, "A", 7))
-	check(previous == b.flash_snapshot("B") and not cable.lose_confirmation)
-	b = Controller(b.cold_image(), names, 0x9341).boot()
+	check(client.update(cable.client(), slots, install=True, release=release) == target(slots, active, seq+2))
+	check(previous == b.flash_snapshot(other) and not cable.lose_confirmation)
+	b = model(b.cold_image(), names, 0x9341).boot(active)
 	b.expect("M105", ROOM)
-	check(client.update(Cable(b).client(), old, install=True, release="dev-03") == target(old, "B", 8))
-	b = Native(b.cold_image(), names, 0x8552).boot("B")
-	client.healthy(b, target(old, "B", 8))
-	print("PASS DEV-04 B to A, missing confirmation reply and return to DEV-03", flush=True)
+	check(client.update(Cable(b).client(), old, install=True, release=earlier) == target(old, other, seq+3))
+	b = previous_model(b.cold_image(), names, 0x8552).boot(other)
+	client.healthy(b, target(old, other, seq+3))
+	print(f"PASS {release} {other} to {active}, missing confirmation reply and return to {earlier}", flush=True)
 	for lcd, broken in ((0xffff, False), (0x8552, True)):
 		b = boot(lcd)
 		if broken:
 			b.sensors.stall = 4
-		cable = Trial(b)
-		message = rejected(client.update, cable.client(), slots, install=True, release=RELEASE)
+		cable = Trial(b, release)
+		message = rejected(client.update, cable.client(), slots, install=True, release=release)
 		check("Previous application restarted" in message, message)
 		check(not any(r.startswith(b"!K") for r in cable.records))
-		check(b.cold_image()[:usb.SLOTS["B"]-ORIGIN] == ab[:usb.SLOTS["B"]-ORIGIN])
-		check(b.flash_snapshot("B")[28:30] == b"\xff\xff" and not b.card.starts)
+		preserved(b)
+		check(b.flash_snapshot(other)[28:30] == b"\xff\xff" and not b.card.starts)
 		check(client.info(b) == ("APP", prior, "OK"))
-		b = Native(b.cold_image(), names, 0x8552).boot()
+		b = previous_model(b.cold_image(), names, 0x8552).boot(active)
 		client.healthy(b, prior)
-	print("PASS failed LCD or ADC trial leaves old A selected on recovery and reset", flush=True)
+	print(f"PASS failed LCD or ADC trial leaves old {active} selected on recovery and reset", flush=True)
 
 
-def package(with_previous=False):
-	_, old, _ = images(True)
+def package(with_previous=False, *, timed=False):
+	from timing_test import verify as timing_tests
+	release, earlier, backup_id = ("dev-05", RELEASE, "dev-03") if timed else (RELEASE, "dev-03", "dev-02")
+	_, old, _ = images(True, controller=timed)
 	for name, payload in old.items():
-		client.validate(name, payload, "dev-03")
-	backup = client.load_bundle(release="dev-02") if with_previous else old
-	raw, slots, names = images(True, controller=True)
+		client.validate(name, payload, earlier)
+	backup = client.load_bundle(release=backup_id) if with_previous else old
+	raw, slots, names = images(True, controller=True, timed=timed)
 	for name, payload in slots.items():
-		client.validate(name, payload, RELEASE)
-	check(images(True, controller=True) == (raw, slots, names), "Different rebuilds")
-	verify(raw, slots, names)
-	upgrades(raw, slots, names, old, backup)
-	check(images(controller=True) == (raw, slots, names), "ELF changed during tests")
+		client.validate(name, payload, release)
+	check(images(True, controller=True, timed=timed) == (raw, slots, names), "Different rebuilds")
+	(timing_tests if timed else verify)(raw, slots, names)
+	upgrades(raw, slots, names, old, backup, timed=timed)
+	check(images(controller=True, timed=timed) == (raw, slots, names), "ELF changed during tests")
 	payload = archive({name+".slot": data for name, data in slots.items()})
-	check(client.load_bundle(BytesIO(payload), release=RELEASE) == slots)
-	path = client.RELEASES[RELEASE].path
-	check(path.parent == CONTROL)
+	check(client.load_bundle(BytesIO(payload), release=release) == slots)
+	path = client.RELEASES[release].path
+	check(path.parent == (TIMED if timed else CONTROL))
 	temp = path.with_suffix(".tmp")
 	temp.write_bytes(payload)
 	check(temp.read_bytes() == payload)
 	temp.replace(path)
-	check(client.load_bundle(release=RELEASE) == slots)
+	check(client.load_bundle(release=release) == slots)
 	print("PASS verified USB pair", path, len(payload), digest(payload), flush=True)
 
 
 if __name__ == "__main__":
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("--with-previous", action="store_true", help="Use the local DEV-02 backup in slot B")
-	package(parser.parse_args().with_previous)
+	parser.add_argument("--with-previous", action="store_true", help="Use the exact prior pair in the modeled backup slot")
+	parser.add_argument("--timed", action="store_true", help="Build and check DEV-05 instead of DEV-04")
+	args = parser.parse_args()
+	package(args.with_previous, timed=args.timed)
