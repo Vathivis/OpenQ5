@@ -294,6 +294,20 @@ static void summary(void) {
 	q5_line(text);
 }
 
+#ifdef OPENQ5_BUFFERED
+static void queue_report(void) {
+	char text[116];
+	const Q5PulseQueue *q = &view.queue;
+	char *p = number(append(text, "SIM QUEUE MOVES "), view.moves);
+	p = number(append(p, " FILLS "), view.fills);
+	p = number(append(p, " COMPARES "), view.compares);
+	p = number(append(p, " EVENTS "), view.events);
+	p = number(append(p, " DEPTH "), q->exec ? q5_pulses_count(q) : 0);
+	number(append(p, " FAULT "), q->fault);
+	q5_line(text);
+}
+#endif
+
 static void gains(const Q5HeatGain gain[2]) {
 	for (unsigned i = 0; i < 2; ++i) {
 		const Q5HeatGain *g = gain+i;
@@ -314,6 +328,10 @@ int q5_sim_command(Q5State *app, const char *line) {
 #endif
 	if (q5_equal(line, "SIM?")) {
 		summary();
+#ifdef OPENQ5_BUFFERED
+	} else if (q5_equal(line, "SIM QUEUE?")) {
+		queue_report();
+#endif
 #if OPENQ5_REVISION >= 9
 	} else if (q5_equal(line, "SIM LINE?")) {
 		char location[48];

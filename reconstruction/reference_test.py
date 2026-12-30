@@ -334,6 +334,8 @@ def sd_jobs(raw, names):
 		r = reach(b, 3, limit=6200)
 		check(r[1] == f"STATE 3 COMMANDS {count} TICKS {ticks} MS {ms} CONTACTS 0 BYTES {len(job)}", r)
 		check(r[2] == "SIM STEPS XYZE "+steps and r[3] == "FAULT 0 DETAIL 0", r)
+		moves, fills, events = (5, 3076, 49189) if relative else (7, 3134, 50111)
+		b.expect("SIM QUEUE?", f"SIM QUEUE MOVES {moves} FILLS {fills} COMPARES {events} EVENTS {events} DEPTH 0 FAULT 0", "ok")
 		b.idle()
 		b.closed()
 	b = ReferenceBoard(raw, names, 0x8552).boot()
@@ -349,6 +351,50 @@ def sd_jobs(raw, names):
 	check(b.card.starts == reads and r[2].endswith("0 0 0 0"))
 	b.idle()
 	print("PASS two sector-split arcs, one pause, two returns to home and invalid saved power cap", flush=True)
+
+
+def queue_stop(raw, names):
+	from controller_test import fixture as card, open_job, reach, select_job
+	for ending in ("resume", "cancel", "stop"):
+		b = ReferenceBoard(raw, names, 0x8552).boot()
+		card(b, b"G28\nM106 S90\nG1 Z216 F1\nG1 Z200 F600\nM84")
+		select_job(b)
+		open_job(b)
+		for step in range(90):
+			b.tick_us(0)
+			if not step%5:
+				fields = b.command("SIM QUEUE?")[0].split()
+				if int(fields[11]) > 1:
+					break
+		check(int(fields[11]) > 1, fields)
+		b.expect("SIM PAUSE", "ok")
+		r = b.summary("PAUSED")
+		q = b.command("SIM QUEUE?")
+		b.expect("SIM LINE?", "LINE 3 OFFSET 13 G1", "ok")
+		b.tick_us(150000)
+		check(r == b.summary() and q == b.command("SIM QUEUE?"))
+		if ending == "stop":
+			b.expect("M112", "Error:Stopped. Outputs locked.")
+			b.expect("SIM RESUME", "Error:Stopped. Reset required.")
+			b.expect("STATUS", "STOPPED HEAT:LOCKED MOTION:LOCKED WRITES:OFF", "ok")
+			b.streaming = False
+			b.check_card_state()
+		elif ending == "cancel":
+			b.expect("SIM CANCEL", "ok")
+			check(b.summary("CANCELLED")[2] == r[2])
+			check(b.command("SIM QUEUE?")[0].endswith("DEPTH 0 FAULT 5"))
+			b.expect("SIM RESUME", "Error:Simulation state")
+			b.idle()
+		else:
+			b.expect("SIM RESUME", "ok")
+			completed = reach(b, 3)
+			check(completed[1].startswith("STATE 3 COMMANDS 5 TICKS 2169 "), completed)
+			s = b.command("SIM QUEUE?")[0]
+			check(s.startswith("SIM QUEUE MOVES 2 ") and s.endswith("COMPARES 4094 EVENTS 1322 DEPTH 0 FAULT 0"), s)
+			b.idle()
+		b.closed()
+		check(not b.erase and not b.program)
+	print("PASS frozen step queue, long periods, resume, cancel and M112 during an SD move", flush=True)
 
 
 def locations(raw, names):
@@ -421,6 +467,7 @@ def verify(raw, slots, names, *, common=True):
 	blocked(raw, names)
 	faults(raw, names)
 	sd_jobs(raw, names)
+	queue_stop(raw, names)
 	locations(raw, names)
 	if common:
 		with patch.object(dev, "IDENTITY", IDENTITY), patch.object(dev, "NEXT", REFERENCE):

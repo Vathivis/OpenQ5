@@ -13,13 +13,30 @@ static unsigned now(const Q5Preview *v) {
 	return v->total_ms+v->sub_us/1000;
 }
 
+#ifdef OPENQ5_BUFFERED
+static void discard(Q5Preview *v, enum Q5PulseFault cause) {
+	if (v->queue.exec) {
+		q5_pulses_fail(&v->queue, cause);
+		q5_clock_abort(&v->clock, cause);
+		q5_pulses_end(&v->queue, now(v), cause == Q5_PULSE_STOP ? Q5_HOME_CANCEL : 0);
+	}
+	v->pending_us = 0;
+}
+#endif
+
 static void reject(Q5Preview *v) {
+#ifdef OPENQ5_BUFFERED
+	discard(v, v->exec.fault == Q5_RUN_TEMPERATURE ? Q5_PULSE_COLD : Q5_PULSE_FAILED);
+#endif
 	q5_exec_stop(&v->exec, Q5_RUN_SOURCE, v->cursor);
 	v->state = Q5_REJECTED;
 }
 
 void q5_preview_cancel(Q5Preview *v) {
 	if (v->state == Q5_RUNNING || v->state == Q5_HELD) {
+#ifdef OPENQ5_BUFFERED
+		discard(v, Q5_PULSE_STOP);
+#endif
 		q5_exec_stop(&v->exec, Q5_RUN_CANCEL, 0);
 		v->state = Q5_CANCELLED;
 	}
@@ -151,8 +168,58 @@ static int read_source(Q5Preview *v) {
 	}
 }
 
+#ifdef OPENQ5_BUFFERED
+// Use the same queue and compare scheduler as TIM2. Only the time base
+// and the feedback are simulated. No timer or motor pin is configured.
+static unsigned micros(const Q5Preview *v) {
+	return (v->total_ms*1000u+v->sub_us) & Q5_CLOCK_MASK;
+}
+
+static int schedule(Q5Preview *v) {
+	Q5PulseQueue *q = &v->queue;
+	Q5PulseClock *c = &v->clock;
+	unsigned at = micros(v);
+	int first = !q->exec;
+	if (first && !q5_pulses_begin(q, &v->exec))
+		return q5_exec_stop(&v->exec, Q5_RUN_TIMING, Q5_PULSE_BAD_PLAN);
+	// Bound the foreground work even when every event needs a new chord.
+	if (!q->sealed && q5_pulses_count(q) <= 16) {
+		if (!q5_pulses_fill(q, 16, now(v)))
+			return 0;
+		++v->fills;
+	}
+	if (first) {
+		if (!q5_clock_begin(c, q, at))
+			return 0;
+		++v->moves;
+	}
+	v->pending_us = (c->due-at) & Q5_CLOCK_MASK;
+	if (c->mode != Q5_CLOCK_WAIT || !v->pending_us || v->pending_us > Q5_CLOCK_SLICE)
+		return q5_clock_abort(c, Q5_PULSE_LATE);
+	return 1;
+}
+
+static int acknowledge(Q5Preview *v) {
+	unsigned inputs = switches(v);
+	enum Q5ClockMode mode = q5_clock_ack(&v->clock, micros(v), v->exec.step, inputs);
+	if (mode == Q5_CLOCK_WAIT)
+		return 1;
+	if (mode != Q5_CLOCK_DONE)
+		return 0;
+	return q5_pulses_end(&v->queue, now(v), inputs);
+}
+#endif
+
 static int advance(Q5Preview *v) {
 	Q5Executor *x = &v->exec;
+#ifdef OPENQ5_BUFFERED
+	int buffered = v->source == Q5_FILE && x->mode == Q5_RUN_FEED;
+	if (buffered) {
+		x->step = x->positive = 0;
+		if (!v->pending_us && !schedule(v))
+			return 0;
+	}
+#endif
 	if (!v->pending_us)
 		v->pending_us = x->delay_us ? x->delay_us : 10000;
 	unsigned span = 100000-v->sub_us;
@@ -168,6 +235,21 @@ static int advance(Q5Preview *v) {
 	}
 	if (v->pending_us)
 		return 1;
+#ifdef OPENQ5_BUFFERED
+	if (buffered) {
+		int warm = q5_extrusion_ready(&x->heat, now(v));
+		enum Q5ClockMode mode = q5_clock_at(&v->clock, micros(v), switches(v), warm);
+		++v->compares;
+		// A slow move can need several 16-bit compares per event.
+		if (mode == Q5_CLOCK_WAIT)
+			return 1;
+		if (mode != Q5_CLOCK_EVENT)
+			return 0;
+		x->step = v->clock.step;
+		x->positive = v->clock.positive;
+		++v->events;
+	} else
+#endif
 	if (!q5_exec_tick(x, now(v), switches(v), x->delay_us))
 		return 0;
 	++v->ticks;
@@ -179,6 +261,10 @@ static int advance(Q5Preview *v) {
 		}
 	}
 	v->contacts = x->level.count;
+#ifdef OPENQ5_BUFFERED
+	if (buffered)
+		return acknowledge(v);
+#endif
 	return 1;
 }
 

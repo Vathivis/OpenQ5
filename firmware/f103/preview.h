@@ -2,6 +2,9 @@
 #define OPENQ5_NATIVE_PREVIEW_H
 
 #include "program_file.h"
+#ifdef OPENQ5_BUFFERED
+#include "pulse_clock.h"
+#endif
 
 // The simulation owns every virtual quantity, including the map. No
 // member is a real temperature reading, machine position or pin number.
@@ -15,6 +18,11 @@ typedef struct {
 	Q5Executor exec;
 	Q5Survey map;
 	Q5Stream *file;
+#ifdef OPENQ5_BUFFERED
+	Q5PulseQueue queue;
+	Q5PulseClock clock;
+	unsigned moves, fills, compares, events;
+#endif
 } Q5Preview;
 
 int q5_preview_begin(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource source,

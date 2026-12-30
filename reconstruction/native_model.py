@@ -11,12 +11,15 @@ class Algorithms:
 		objects = []
 		if "path" in units and "arc" not in units:
 			units = (*units, "arc")
+		options = ()
+		if "preview" in units and "pulse_clock" in units:
+			options = ("-DOPENQ5_BUFFERED",)
 		sources = [NATIVE/(unit+".c") for unit in units]
 		for source in (*sources, *extra):
 			obj = work/(source.stem+".o")
 			require(obj not in objects, "Duplicate test object", source)
 			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE", "-DOPENQ5_OVERRIDES",
-				"-DOPENQ5_ARCS", "-DOPENQ5_REVISION=9",
+				"-DOPENQ5_ARCS", "-DOPENQ5_REVISION=9", *options,
 				"-c", source, "-o", obj)
 			objects.append(obj)
 		path = work/"check.elf"

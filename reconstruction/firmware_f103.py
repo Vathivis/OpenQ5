@@ -73,7 +73,7 @@ def application(revision):
 		if revision in (7, 8):
 			flags = (*flags, "-DOPENQ5_DESCENT")
 		if revision >= 9:
-			flags = (*flags, "-DOPENQ5_REFERENCE")
+			flags = (*flags, "-DOPENQ5_REFERENCE", "-DOPENQ5_BUFFERED")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
 	return objects
@@ -115,6 +115,7 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 				for symbol in ("q5_bench_sense", "q5_cold_window"):
 					check((symbol in syms) == (revision >= 8))
 				check((b"BENCH SENSE\0" in data) == (revision >= 8))
+				check((b"SIM QUEUE?\0" in data) == (revision >= 9))
 				if revision >= 7:
 					check(bench <= syms.keys() and b"BENCH WATCH\0" in data)
 					check((b"BENCH DESCEND\0" in data) == (revision in (7, 8)))

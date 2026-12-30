@@ -60,3 +60,22 @@ The SD preview page and `SIM LINE?` show the physical line, its starting byte of
 If the command is malformed, the report omits the command name. If a sector read fails, the report gives only the first unread offset. `NO SD LINE` means that no file line is available. The location stays available at a pause or rejection and clears for a new job. `SIM?` retains the full event count and fault details.
 
 `COLD EXTRUSION` means the model rejected an E move because the nozzle was not ready. This can occur after `M104 S0`. `EXTRUSION TEMP LOST` means the model lost its required temperature during a move. The preview stops in both cases. It never silently skips the move.
+
+### Check the motion queue
+
+The SD model now prepares each feed move with the [pulse queue](../firmware/f103/pulse_queue.c) and [compare scheduler](../firmware/f103/pulse_clock.c) used by the TIM2 examples. The preview advances a virtual clock. It does not configure TIM2 or drive the step pins. Homing, the grid test and the temperature model still have their own feedback.
+
+`SIM QUEUE?` reports feed moves started, batches prepared, timer comparisons, events issued, queue depth and the first queue fault. A long interval can span more than one comparison. Each batch adds up to 16 events. A pause freezes the queued move and the model clock. A cancellation discards the queued move. Only an acknowledged last event commits its endpoint.
+
+The [event test](../reconstruction/native_buffered_test.py) compiles the direct interpreter and the buffered interpreter separately. It compares times, commands, modes, axes, step masks, directions, temperatures, fan and heater requests for all 289,775 events in six programs. The comparison includes 189,807 queued feed events. It tests agreement between two execution paths that share the same planner. It cannot verify the physical timing of a printer.
+
+| Program | All events | Feed events | Timer comparisons |
+| --- | ---: | ---: | ---: |
+| Fragmented file | 27,245 | 17,526 | 17,526 |
+| Absolute extrusion | 77,813 | 50,111 | 50,111 |
+| Relative extrusion | 83,861 | 49,189 | 49,189 |
+| Low speed | 2,169 | 1,322 | 4,094 |
+| Cold extrusion stop | 55,836 | 39,167 | 39,167 |
+| Loss of temperature during a move | 42,851 | 32,492 | 32,492 |
+
+The test also checks that no further step occurs after a missing queue entry, a closed switch, a missed timer comparison, a direction mismatch or cancellation. The board test covers a pause with queued steps, resume, cancellation and `M112`. All tests use synthetic files and emulated peripherals.
