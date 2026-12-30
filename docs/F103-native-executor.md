@@ -58,3 +58,9 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 The [level test](../reconstruction/native_level_test.py) calculates virtual contacts using a separate geometric model. The [fixture](../reconstruction/native_scan_fixture.c) advances its three towers from step masks. The 5 by 5, 10 by 10 and 13 by 13 scans finished in 119,918, 245,601 and 337,239 events respectively. The 13 by 13 case used the 89 mm and 95 mm outer rings. Another 22 failures left the previous map active.
 
 The [interpreter test](../reconstruction/native_g33_test.py) ran the 169-contact scan from G28, blocked commands pending removal, then checked a corrected descent, a second G28 and the next move. It checked the physical and logical center positions throughout 355,297 events. It also checked missing setup, cancellation and sensor changes. The test did not touch a printer or persist a map.
+
+## Standalone simulation
+
+The [preview](../firmware/f103/preview.c) supplies virtual endstops, probe contacts and paired sensor readings in C. It holds a separate grid, geometry, controller state, fan request and clock. A simulation pause freezes that clock. The preview never uses a measured temperature as a virtual input and never passes the calculated power or steps to GPIO.
+
+The [ARM test](../reconstruction/native_preview_test.py) ran the built-in job and the same commands from three synthetic FAT32 clusters. Both produced the same 18,262 X, 18,030 Y, 17,872 Z and 459 E steps as the independent Python feedback model. The fully automatic 13 by 13 virtual survey reached all 169 points and ended at the center after 338,120 events. The test also checked pause, cancel, invalid configuration, a file with an unarmed G33 and card loss. These examples do not qualify machine geometry or thermal performance.

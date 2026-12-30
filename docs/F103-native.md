@@ -58,6 +58,12 @@ A successful register check cannot measure connector voltage, establish switch d
 
 ## Build and test offline
 
+To run the native ARM components, synthetic jobs and the DEV-03 peripheral tests together, run the following command. Omit `--board` to skip the DEV-03 build and peripheral tests. Neither option opens a serial port.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_suite.py --board
+```
+
 Use the [diagnostic toolchain](F103-diagnostic.md#build-and-test-offline). From the repository root with the packages cached, run the following command.
 
 ```powershell
