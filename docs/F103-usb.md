@@ -42,7 +42,9 @@ The [DEV-01 hardware record](F103-native.md#first-hardware-result) covers the re
 
 The [DEV-02 test](F103-native.md#dev-02-hardware-result) moved from DEV-01 A to DEV-02 B. Both the RAM check and the flash readback returned CRC `1193B824`. Confirmation, selector restart and an independent connection all reported sequence 4. The monitor stayed in place.
 
-The [DEV-03 test](F103-native.md#dev-03-hardware-result) moved from DEV-02 B to DEV-03 A. The Q5 verified CRC `E1AB8AC2` and reported sequence 5 after confirmation, selector restart and an independent watchdog reset. The original USB1 monitor stayed in place. DEV-02 remains available in B.
+The [DEV-03 test](F103-native.md#dev-03-hardware-result) moved from DEV-02 B to DEV-03 A. The Q5 verified CRC `E1AB8AC2` and reported sequence 5 after confirmation, selector restart and an independent watchdog reset. The original USB1 monitor stayed in place. DEV-02 was then available in B.
+
+The [DEV-04 test](F103-controller.md#q5-hardware-result) moved from DEV-03 A to DEV-04 B. RAM and flash checks matched `AB4055B1`. Confirmation and a new connection showed sequence 6. The controller completed both simulations with heaters and motors locked. DEV-03 remains in A.
 
 ## One-time SD installation
 
