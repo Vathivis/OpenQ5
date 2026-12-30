@@ -13,7 +13,7 @@ class Algorithms:
 		for source in (*sources, *extra):
 			obj = work/(source.stem+".o")
 			require(obj not in objects, "Duplicate test object", source)
-			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE",
+			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE", "-DOPENQ5_OVERRIDES",
 				"-c", source, "-o", obj)
 			objects.append(obj)
 		path = work/"check.elf"

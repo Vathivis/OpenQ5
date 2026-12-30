@@ -41,6 +41,9 @@ int q5_exec_init(Q5Executor *x, const Q5Machine *m, const Q5HeatGain gain[2],
 	x->home_limit = limit;
 	x->position.feed = 1800;
 	x->position.acceleration = 300;
+#ifdef OPENQ5_OVERRIDES
+	x->adjustment.speed = x->adjustment.flow = 100;
+#endif
 	return 1;
 }
 
@@ -208,6 +211,12 @@ static int temperature(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 
 static int controls(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 	switch (cmd->code) {
+#ifdef OPENQ5_OVERRIDES
+	case 220: case 221:
+		if (!q5_override_set(&x->adjustment, cmd))
+			return rejected(x, cmd);
+		break;
+#endif
 	case 104: case 109: case 140: case 190:
 		return temperature(x, cmd, now);
 	case 0: case 1: case 25:
@@ -257,8 +266,14 @@ static int queue(Q5Executor *x, unsigned now) {
 	int rc = q5_feed_next(&x->feed, &x->position, 0, q5_extrusion_ready(&x->heat, now));
 	if (rc < 0)
 		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_LIMIT);
-	if (!rc)
+	if (!rc) {
+#ifdef OPENQ5_OVERRIDES
+		// The feed scheduler consumed the scaled rate. Keep the requested
+		// F for later lines, including a change back to 100 percent.
+		x->position.feed = x->adjustment.programmed;
+#endif
 		return finish(x, now);
+	}
 	x->delay_us = x->feed.delay_us;
 	x->mode = Q5_RUN_FEED;
 	return 1;
@@ -299,6 +314,10 @@ static int command(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 	}
 	enum Q5Plan result = q5_travel(&x->travel, &x->position, cmd, &x->delta, x->survey,
 		q5_extrusion_ready(&x->heat, now));
+#ifdef OPENQ5_OVERRIDES
+	if (result == Q5_LINE)
+		result = q5_override_line(&x->adjustment, &x->travel);
+#endif
 	if (result == Q5_MODAL && q5_commit_travel(&x->position, &x->travel))
 		return finish(x, now);
 	if (result == Q5_LINE && q5_feed_begin(&x->feed, &x->travel))

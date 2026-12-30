@@ -5,6 +5,9 @@
 #include "homing.h"
 #include "level.h"
 #include "temperature.h"
+#ifdef OPENQ5_OVERRIDES
+#include "override.h"
+#endif
 
 // A program consumes one bounded stream. It has no USB, SD or GPIO access.
 // All movement, fan and heat results here are requests for the simulator.
@@ -37,6 +40,9 @@ typedef struct {
 	Q5Level level;
 	Q5Survey *probe;
 	unsigned grid, rim;
+#ifdef OPENQ5_OVERRIDES
+	Q5Override adjustment;
+#endif
 } Q5Executor;
 
 // The owner keeps the machine and any completed survey immutable. Time

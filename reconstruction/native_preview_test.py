@@ -64,6 +64,18 @@ def run():
 	require(install(a, raw, (5, 9, 3)) and start(FILE, file=STREAM))
 	second = finish()
 	require(second[6] == len(raw) and second[2:6] == first[2:6] and not disk(a)[3])
+	# Start M220 five bytes before the FAT32 cluster boundary. Apply
+	# both multiples to one move, then reset them after the pause.
+	tuned = raw.replace(b"G1 X5", b"M220 S75\nM221 S80\nG1 X5").replace(b"M25\n", b"M25\nM220\nM221\n")
+	require(tuned[1019:1027] == b"M220 S75")
+	require(install(a, tuned, (5, 9, 3)) and start(FILE, file=STREAM))
+	p = run_to(HELD)
+	require(p[10] == 88 and executor()[0] == PAUSE)
+	require(a.call("preview_continue", VIEW))
+	p = run_to(FINISHED)
+	require(p[7:11] == (18262, 18030, 17872, 437) and p[3] > first[3], p)
+	require(p[6] == len(tuned) and executor()[6:] == (28, 0) and not disk(a)[3])
+	print("PASS FAT32 speed and flow changes across a cluster boundary, pause and reset")
 	for n, rim in ((5, 0), (10, 0), (13, 89)):
 		require(start(GRID, n, rim))
 		p = run_to(FINISHED)

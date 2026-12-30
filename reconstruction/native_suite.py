@@ -8,7 +8,7 @@ from importlib import import_module
 from time import monotonic
 
 TESTS = ("survey", "delta", "path", "gcode", "travel", "homing", "temperature", "saved_heat",
-	"feed", "executor", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview")
+	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview")
 
 
 def run(board=False, controller=False, timed=False):

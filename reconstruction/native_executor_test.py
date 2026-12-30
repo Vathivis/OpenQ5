@@ -10,7 +10,7 @@ from native_delta_test import Q5, MACHINE, machine, project, geometry
 from native_model import Algorithms
 from native_temperature_test import TOOL, BED
 
-UNITS = ("executor", "feed", "travel", "path", "delta", "survey", "homing", "temperature", "gcode", "level")
+UNITS = ("executor", "override", "feed", "travel", "path", "delta", "survey", "homing", "temperature", "gcode", "level")
 RUN, GAINS = SRAM+0x3000, SRAM+0x2400
 IDLE, HOME, FEED, HEAT, DWELL, PAUSE, DONE, STOP = range(8)
 MACHINE_FAULT, SYNTAX, UNKNOWN, PARAMETER, POSITION, TEMPERATURE, SWITCH, TIMING, CANCEL, SOURCE = range(1, 11)

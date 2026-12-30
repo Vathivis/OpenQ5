@@ -15,10 +15,21 @@ The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence 
 | M0, M1, M25 | Pause at a command boundary. A separate resume operation is required. |
 | M18, M84 | Discard the known position. |
 | M110, M112, M81 | Reset line numbering or latch a stop. |
+| M220, M221 | Change the speed or flow percentage in the development model. See [limits](#speed-and-flow). |
 
 This table describes the supported forms only. The interpreter stops on unsupported commands, bad arguments and damaged or repeated numbered file lines. It accepts a final line without a newline. At end of file it finishes the last event and clears the heater targets, power requests, fan request and position reference. An external stop takes priority over a pending operation. A pause can last up to 60 seconds and a heater wait up to five minutes in this test model.
 
 The caller supplies the current clock, fresh sensor pairs and switch inputs. It also acknowledges step events. These inputs represent a simulated printer. They are separate from the settings, command decisions, heater control and movement calculations that the compiled code supplies.
+
+## Speed and flow
+
+The [native model](../firmware/f103/override.c) implements the percentage ranges in the [reconstructed Q5 code](../src/f103/extruder.c). `M220 S75` selects 75 percent of the programmed feed. `M221 S80` selects 80 percent of the calculated E steps. Each command without `S` resets its own value to 100. The speed range is 25 through 500 and the flow range is 25 through 200. Values outside those ranges select the nearest limit. Only integer percentages and the single tool T0 are supported. These options require `OPENQ5_OVERRIDES`. DEV-04 and DEV-05 keep their original interpreter.
+
+The program stores F and the logical E coordinate separately from the adjusted move. Each new speed uses the original F. The planner limits the result to 12,000 mm/min and rejects a result below 1 mm/min. Flow applies to signed E step differences, including retraction. The planner carries the unused fraction into the next move. This prevents a long series of short requests from losing all extrusion at a low percentage. The cold extrusion check still applies before scaling.
+
+This is an independent fixed-point implementation for linear filament length. It omits the stock volumetric mode. The original `M204` handler calls the [heater PID settings routine](../src/f103/dispatch_m.c). This interpreter rejects that command. It does not interpret it as a change of acceleration.
+
+The [ARM test](../reconstruction/native_override_test.py) compares 3,612 events with an independent calculation. It also checks 1,000 fractional E requests, a buffered move, invalid inputs, a pause and an emergency stop.
 
 ## Verification
 
