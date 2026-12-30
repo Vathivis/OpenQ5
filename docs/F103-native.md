@@ -146,7 +146,7 @@ On 30 December 2026 the USB1 monitor accepted 30,300 bytes for A. The RAM check 
 
 With the printer idle the cold readings were 21.1 °C at the nozzle and 20.3 °C at the bed. The three upper switches and the probe were open. The board checked the pin configuration, the saved profile and the SD card. The UART reported no errors or dropped bytes. The default 10 by 10 `PATH?` calculation returned 100 nodes, 4,182 segments, 149,898 scheduled ticks and 65,931 ms of planned travel. This was a computation on the Q5. No carriage moved and no bed contact was measured.
 
-The [watchdog check](F103-bench.md#watchdog-on-the-q5) restarted the application through the installed loader. The reset flag changed from clear to set. No test has yet established switch stopping distance or hot temperature accuracy.
+The [watchdog check](F103-bench.md#watchdog-on-the-q5) restarted the application through the installed loader. The reset flag changed from clear to set. The [three supervised checks](F103-bench.md#first-supervised-checks-on-this-q5) each ended with a lock and restart. Direction, travel distance, bed heat response and hot temperature accuracy still need independent evidence.
 
 ## Survey code under test
 

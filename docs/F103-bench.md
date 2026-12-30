@@ -50,3 +50,24 @@ The first timer check returned `DONE TIMER 0 LOCKED RESET`. The PC tried to iden
 The PC now waits up to 20 seconds for the correct monitor selection, DEV-03 identity, locks and application selection in order. It sends nothing during that interval. It then requests the identity, health, reset flag and temperature reports. A timeout or mismatch ends the test. The PC never repeats the output request.
 
 A third locked timer test passed with the revised PC tool. The Q5 returned to A, sequence 5, CRC `E1AB8AC2`, with the watchdog flag set. The nozzle and bed readings after restart were 21.4 °C and 20.3 °C. These measurements include the loader and application startup time. They do not measure the delay between watchdog expiry and electrical shutdown.
+
+## First supervised checks on this Q5
+
+All three checks ran separately with the owner at the printer. For each check the PC verified the confirmed image, both locks, cold inputs, open switches, saved settings and SD status. After the local hold and release, the device reported completion and locked the outputs. The PC observed a watchdog restart to DEV-03, A, sequence 5 in each case.
+
+### Tower direction
+
+The owner reported at least 3 mm to the upper switches before the test. The Q5 reported 40 steps per tower and returned to the locked application. The owner saw apparent movement and the restart but could not confirm the direction of each carriage. This was an open-loop 0.5 mm request. The count cannot establish physical distance, direction, synchronized motion or travel limits. Leave the machine position unknown. Do not start automatic homing on this evidence.
+
+### Cold heater response
+
+The durations are firmware timer readings. Temperatures are controller estimates in °C. Each range covers 20 additional readings, about one second apart, after restart. There are no samples from the restart interval.
+
+| Request | Time (µs) | Nozzle / bed before | Just after | At restart | Nozzle range | Bed range |
+| --- | ---: | --- | --- | --- | --- | --- |
+| Nozzle | 368,944 | 21.0 / 20.6 | 21.4 / 20.1 | 21.4 / 20.7 | 21.5–22.6 | 20.1–20.8 |
+| Bed | 665,815 | 21.8 / 20.6 | 22.2 / 20.4 | 21.7 / 20.6 | 21.4–22.5 | 20.4–21.0 |
+
+The nozzle response is consistent with the assigned channel. The average of the 20 readings after the nozzle pulse was 22.20 °C for the nozzle and 20.48 °C for the bed. The corresponding averages after the bed pulse were 22.07 °C and 20.69 °C. These intervals include cooling after the first pulse. The bed change is small relative to the spread of the readings. The test did not establish the bed heating response. Neither test verified the temperature at the part, hot operation, control stability or shutdown under a real fault.
+
+The final separate USB check showed 21.8 °C and 20.6 °C, both targets and both power reports zero, all switches open and the output locks set. The UART reported no errors or dropped bytes. No print, extrusion, homing or settings write ran.
