@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenQ5 Grid editor</title>
+<style>
+:root {
+	--ink: #07162f;
+	--teal: #00736d;
+	--quiet: #555f70;
+	--rule: #aebac9;
+	--face: #e9f1f8;
+	--radius: .6rem;
+	font: clamp(10px, min(1.04167vw, 1.5625vh), 16px)/1.25 "Segoe UI", system-ui, sans-serif;
+	color: var(--ink);
+	background: white;
+}
+* { box-sizing: border-box }
+body { margin: auto; max-width: 96rem; padding: 0 1.25rem 2rem }
+h1, h2, pre, figure, p { margin: 0 }
+button, .save {
+	color: inherit;
+	font: inherit;
+	background: white;
+	border: 0;
+	display: inline-flex;
+	gap: 1.25rem;
+	justify-content: center;
+	align-items: center;
+	cursor: pointer;
+	border-radius: var(--radius);
+	text-decoration: none;
+}
+button:hover:enabled, .choices label:hover { background: #f0f7f9 }
+button:disabled { color: #aab4bf; cursor: default }
+button:active:enabled, .save:active { transform: translateY(1px) }
+:focus-visible, .choices label:has(input:focus-visible) { outline: 3px solid #096fbf; outline-offset: 3px }
+.icon {
+	width: 1.4em;
+	height: 1.4em;
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.9;
+	flex-shrink: 0;
+}
+header, .bar, .readout, .file, .note, #path-label { display: flex; align-items: center }
+header { height: 6.0625rem; border-bottom: .1rem solid var(--rule); padding: 0 1.6rem 0 2rem }
+.brand { font-size: 3.27rem; font-weight: 750; letter-spacing: .005em; line-height: 1 }
+.brand span { color: var(--teal) }
+h1 {
+	font-size: 2.5rem;
+	font-weight: 500;
+	line-height: 1.32;
+	letter-spacing: -.005em;
+	border-left: .1rem solid var(--rule);
+	padding-left: 1.8rem;
+	margin-left: 1.7rem;
+}
+#open {
+	margin-left: auto;
+	font-weight: 600;
+	font-size: 1.56rem;
+	min-height: 3.37rem;
+	padding: 0 1.52rem;
+	border: .125rem solid var(--ink);
+}
+main { display: grid; grid-template-columns: 912fr 523fr; align-items: start; gap: 2.55rem; margin: 1.625rem .65rem 0 .56rem }
+figure { background: var(--face); position: relative; border-radius: 1.5rem; aspect-ratio: 912/868; min-width: 0 }
+.bar {
+	position: absolute;
+	z-index: 1;
+	top: 2.15%;
+	left: 3.5%;
+	right: 3.3%;
+	justify-content: space-between;
+}
+#count { font-size: 2.06rem; font-weight: 750; letter-spacing: .005em }
+#path-label { font-size: 1.57rem; font-weight: 500; gap: .94rem; cursor: pointer }
+#path {
+	appearance: none;
+	margin: 0;
+	width: 3.88rem;
+	height: 2rem;
+	background: #99a5b3;
+	border-radius: 2rem;
+	cursor: inherit;
+	padding: .2rem;
+}
+#path::before {
+	content: "";
+	display: block;
+	width: 1.6rem;
+	height: 1.6rem;
+	background: white;
+	border-radius: 50%;
+	transition: transform .12s;
+}
+#path:checked { background: var(--teal) }
+#path:checked::before { transform: translateX(1.88rem) }
+#bed { width: 87.72%; position: absolute; top: .35%; left: 6.14%; border-radius: 50%; cursor: crosshair }
+#bed:focus-visible { outline: none }
+#bed:focus-visible > circle { stroke: #096fbf; stroke-width: 5 }
+#bed text { font: 600 27px "Segoe UI", system-ui, sans-serif; fill: var(--ink); text-anchor: middle }
+#bed circle, #bed path, #bed polyline { pointer-events: none }
+.readout {
+	position: absolute;
+	left: 5%;
+	right: 6%;
+	bottom: 4.1%;
+	font-size: 2rem;
+	font-weight: 700;
+	justify-content: space-between;
+	font-variant-numeric: tabular-nums;
+}
+.readout output { margin-left: .82em; font: 500 1.05em Consolas, monospace; letter-spacing: .018em }
+section { min-width: 0 }
+h2 { font-size: 3.1rem; letter-spacing: -.006em; font-weight: 750 }
+.caption { display: block; font-size: 1.94rem; font-weight: 720; letter-spacing: -.005em; margin: 1.8rem 0 1.14rem }
+h2 + .caption { margin-top: 1.42rem }
+.stepper, .choices {
+	display: grid;
+	align-items: stretch;
+	border: .125rem solid var(--quiet);
+	border-radius: var(--radius);
+}
+.stepper { grid-template-columns: 1fr 3fr 1fr; min-height: 5.12rem }
+.stepper button { font-size: 2rem; padding: 0 }
+#size {
+	font-size: 2.84rem;
+	font-weight: 700;
+	letter-spacing: -.02em;
+	text-align: center;
+	align-content: center;
+	border-inline: .09rem solid #939fad;
+}
+.choices { grid-template-columns: 1fr 1fr; min-height: 4.66rem }
+.choices label { display: grid; place-items: center; cursor: pointer; font-size: 1.88rem; font-weight: 500; position: relative }
+.choices label:first-child { border-radius: .5rem 0 0 .5rem }
+.choices label:last-child { border-radius: 0 .5rem .5rem 0 }
+.choices label:has(:checked) {
+	color: var(--teal);
+	background: #e0f6f5;
+	box-shadow: 0 0 0 .15rem var(--teal);
+	font-weight: 700;
+	z-index: 1;
+}
+.choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.hint, #bytes, .note { font-size: 1.56rem; color: var(--quiet); font-weight: 480 }
+.hint { margin-top: .77rem }
+.file { justify-content: space-between; margin: 2.28rem 0 1.12rem; border-top: .1rem solid var(--rule); padding-top: 2rem }
+.file strong { font-size: 2rem; letter-spacing: -.025em }
+pre {
+	font: 2.04rem/1.2 Consolas, monospace;
+	border: .1rem solid #abbed0;
+	background: #e6eef6;
+	border-radius: var(--radius);
+	padding: .88rem 1.14rem;
+}
+.save {
+	width: 100%;
+	min-height: 5.65rem;
+	margin-top: 2.47rem;
+	background: var(--teal);
+	color: white;
+	font-size: 2.28rem;
+	font-weight: 700;
+}
+.save:hover { background: #005e5b }
+@media (min-width: 921px) {
+	section:has(.choices label:last-child :checked) .save { margin-top: 1.88rem }
+}
+.note { margin-top: 2.2rem; gap: 1.2rem; padding-left: .1rem; font-size: 1.62rem }
+.note .icon { width: 1.6em; height: 1.6em }
+#error { margin-top: 1rem; font-size: 1.25rem; color: #a22d1e }
+@media (max-width: 920px) {
+	:root { font-size: clamp(12px, 2.5vw, 14px) }
+	body { padding: 0 1rem 2rem; max-width: 44rem }
+	header { height: 5.1rem; padding: 0 }
+	.brand { font-size: clamp(18px, 5.2vw, 30px) }
+	h1 { font-size: clamp(14px, 3.8vw, 22px); margin-left: .55rem; padding-left: .55rem }
+	#open { gap: .45rem; padding: 0 .6rem; font-size: clamp(12px, 3.35vw, 18px); min-height: 3.1rem }
+	main { grid-template-columns: 1fr; gap: 1.25rem; margin: 1rem 0 0 }
+	figure { aspect-ratio: 1; border-radius: 1rem }
+	.bar { top: 3.5% }
+	#count, .readout { font-size: clamp(12px, 3.75vw, 20px) }
+	#path-label { gap: .4rem; font-size: clamp(12px, 3.3vw, 17px) }
+	#path { width: 2.8rem; height: 1.56rem; padding: .18rem }
+	#path::before { width: 1.2rem; height: 1.2rem }
+	#path:checked::before { transform: translateX(1.24rem) }
+	#bed { top: 2.4% }
+	.readout { left: 4%; right: 4%; bottom: 3.6% }
+	.readout output { margin-left: .28em; font-size: .92em; letter-spacing: 0 }
+	h2 { font-size: 2rem }
+	.caption, .file strong { font-size: 1.36rem }
+	.caption, h2 + .caption { margin: 1rem 0 .55rem }
+	.stepper, .choices { min-height: 3.85rem }
+	#size { font-size: 1.7rem }
+	.stepper button { font-size: 1.5rem }
+	.choices label, .save { font-size: 1.42rem }
+	.hint, #bytes, .note { font-size: 1.19rem }
+	.file { margin: 1.35rem 0 .8rem; padding-top: 1.25rem }
+	pre { font-size: 1.36rem }
+	.save { margin-top: 1rem; min-height: 4rem; gap: .7rem }
+	.note { margin-top: 1.35rem; gap: .6rem }
+}
+@media (prefers-reduced-motion: reduce) { #path::before { transition: none } }
+</style>
+</head>
+<body>
+<header>
+	<div class="brand">Open<span>Q5</span></div>
+	<h1>Grid editor</h1>
+	<button id="open" type="button">
+		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6l2 3h10a1.8 1.8 0 0 1 1.8 1.8v9.4A1.8 1.8 0 0 1 21 20H3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3 4Z"/></svg>
+		Open Q5.CFG
+	</button>
+	<input id="file" type="file" accept=".cfg" hidden>
+</header>
+<p id="error" role="alert" hidden></p>
+<main>
+	<figure aria-label="Survey positions in scan order">
+		<div class="bar">
+			<output id="count"></output>
+			<label id="path-label"><input id="path" type="checkbox" role="switch">Show path</label>
+		</div>
+		<svg id="bed" viewBox="-400 -400 800 800" role="slider" aria-label="Survey point" aria-valuemin="1" tabindex="0">
+			<circle r="337" stroke="#596474" stroke-width="1.85" fill="white"/>
+			<g id="ticks" stroke="#596474" stroke-width="1.6"></g>
+			<path d="M-336 0H336 M0 -336V336" stroke="#707d90" stroke-dasharray="6 6" stroke-width="1.5"/>
+			<g id="rings" stroke="#b6c3d0" stroke-width="1.35" fill="none"></g>
+			<text y="-361">+Y</text>
+			<text x="367" y="7">+X</text>
+			<polyline id="route" stroke="#489fa2" stroke-width="2.5" stroke-linejoin="round" fill="none" visibility="hidden"/>
+			<g id="dots" fill="#00736d"></g>
+			<g id="active">
+				<circle r="13.4" fill="white" stroke="#ff9000" stroke-width="1.5"/>
+				<circle r="7.1" fill="#ff9000"/>
+			</g>
+		</svg>
+		<figcaption class="readout">
+			<span id="number"></span>
+			<span>X<output id="x"></output></span>
+			<span>Y<output id="y"></output></span>
+		</figcaption>
+	</figure>
+	<section aria-labelledby="settings">
+		<h2 id="settings">Grid settings</h2>
+		<div class="caption" id="size-label">Grid size</div>
+		<div class="stepper" role="group" aria-labelledby="size-label">
+			<button id="minus" type="button" aria-label="Decrease grid size">
+				<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19"/></svg>
+			</button>
+			<output id="size"></output>
+			<button id="plus" type="button" aria-label="Increase grid size">
+				<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H19M12 5V19"/></svg>
+			</button>
+		</div>
+		<div class="caption" id="spacing">Ring spacing</div>
+		<div class="choices" role="radiogroup" aria-labelledby="spacing">
+			<label><input name="rim" type="radio" value="0" checked>Uniform</label>
+			<label><input name="rim" type="radio" value="89">89 mm inner</label>
+		</div>
+		<p class="hint">The outer ring stays at 95 mm.</p>
+		<div class="file"><strong>Q5.CFG</strong><output id="bytes"></output></div>
+		<pre id="preview"></pre>
+		<a id="save" class="save" download="Q5.CFG">
+			<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M2 16v4q0 1.5 1.5 1.5h17Q22 21.5 22 20v-4"/></svg>
+			Save Q5.CFG
+		</a>
+		<p class="note">
+			<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.1"/><path d="M11 11h1v5m-1 0h2m-1-9v.1"/></svg>
+			Preview only. The printer stays still.
+		</p>
+	</section>
+</main>
+<script id="grid-core">
+"use strict";
+
+// Keep the input as raw bytes. Text decoders can discard a leading byte-order mark.
+function parseProfile(bytes) {
+	if (!(bytes instanceof Uint8Array)) {
+		throw new Error("The profile must be supplied as raw file bytes.");
+	}
+	if (bytes.length < 1) {
+		throw new Error("The profile file is empty.");
+	}
+	if (bytes.length > 128) {
+		throw new Error("The profile file is too large. The limit is 128 bytes.");
+	}
+	let text = "";
+	for (let i = 0; i < bytes.length; i++) {
+		const code = bytes[i];
+		if (code > 127) {
+			throw new Error("The profile must contain plain ASCII text only, without a byte-order mark.");
+		}
+		if (code === 0) {
+			throw new Error("The profile contains a NUL byte.");
+		}
+		if (code === 13) {
+			if (i + 1 >= bytes.length || bytes[i + 1] !== 10) {
+				throw new Error("The profile contains a carriage return without a line feed.");
+			}
+			continue;
+		}
+		text += String.fromCharCode(code);
+	}
+	if (text.endsWith("\n")) {
+		text = text.slice(0, -1);
+	}
+	let grid = null;
+	let rim = null;
+	for (const line of text.split("\n")) {
+		if (line === "") {
+			throw new Error("The profile contains a blank line.");
+		}
+		const match = /^([a-z]+)=([0-9]+)$/.exec(line);
+		if (match === null) {
+			throw new Error("Each profile line must be a lowercase key, an equals sign and a decimal number, with no spaces or comments.");
+		}
+		const value = Number(match[2]);
+		if (match[1] === "grid") {
+			if (grid !== null) {
+				throw new Error("The grid setting appears more than once.");
+			}
+			if (value < 5 || value > 13) {
+				throw new Error("The grid setting must be from 5 through 13.");
+			}
+			grid = value;
+		} else if (match[1] === "rim") {
+			if (rim !== null) {
+				throw new Error("The rim setting appears more than once.");
+			}
+			if (value !== 89) {
+				throw new Error("The rim setting must be 89 when present.");
+			}
+			rim = value;
+		} else {
+			throw new Error("The profile contains an unknown setting. Only grid and rim are allowed.");
+		}
+	}
+	if (grid === null) {
+		throw new Error("The required grid setting is missing.");
+	}
+	return {grid: grid, rim: rim === null ? 0 : rim};
+}
+
+function profileText(grid, rim) {
+	return "grid=" + grid + "\n" + (rim ? "rim=89\n" : "");
+}
+
+// Match firmware/f103/survey.c. Visit odd rows in reverse, but keep the
+// map index in row order. All coordinates are integer units of 1/80 mm.
+function survey(grid, rim) {
+	const last = grid - 1;
+	return Array.from({length: grid * grid}, (_, order) => {
+		const row = Math.floor(order / grid);
+		const col = row % 2 ? last - order % grid : order % grid;
+		const i = 2 * col - last;
+		const j = 2 * row - last;
+		const ring = Math.max(Math.abs(i), Math.abs(j));
+		const inner = rim && ring < last;
+		const radius = ring * (inner ? rim : 95) * 80;
+		const denominator = inner ? last - 2 : last;
+		const bottom = denominator ** 2 * (i * i + j * j);
+		// All squared integers fit exactly in a JavaScript number.
+		function axis(a) {
+			if (!ring) return 0;
+			const square = (a * radius) ** 2;
+			return Math.sign(a) * Math.floor(Math.sqrt(square / bottom));
+		}
+		return {x: axis(i), y: axis(j), index: row * grid + col, radius: radius / denominator};
+	});
+}
+</script>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+const bed = byId("bed");
+const file = byId("file");
+const error = byId("error");
+const save = byId("save");
+const choices = document.querySelectorAll('input[name="rim"]');
+const scale = 275 / (95 * 80);
+let grid = 10;
+let rim = 0;
+let points = [];
+let selected = 0;
+
+function draw(parent, tag, attributes) {
+	const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+	for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+	parent.append(node);
+}
+
+function mm(steps) {
+	return String(steps / 80).replace("-", "−") + " mm";
+}
+
+function selectPoint(order) {
+	selected = Math.max(0, Math.min(points.length - 1, order));
+	const {x, y} = points[selected];
+	byId("active").setAttribute("transform", "translate(" + x * scale + " " + -y * scale + ")");
+	byId("number").textContent = "Point " + (selected + 1);
+	byId("x").textContent = mm(x);
+	byId("y").textContent = mm(y);
+	bed.setAttribute("aria-valuenow", selected + 1);
+	bed.setAttribute("aria-valuetext", "Point " + (selected + 1) + ", X " + mm(x) + ", Y " + mm(y));
+}
+
+function render() {
+	error.hidden = true;
+	byId("minus").disabled = grid === 5;
+	byId("plus").disabled = grid === 13;
+	byId("size").textContent = grid + " × " + grid;
+	for (const choice of choices) choice.checked = Number(choice.value) === rim;
+	const text = profileText(grid, rim);
+	const blob = new Blob([text], {type: "text/plain"});
+	if (save.href) URL.revokeObjectURL(save.href);
+	save.href = URL.createObjectURL(blob);
+	byId("preview").textContent = text;
+	byId("bytes").textContent = blob.size + " bytes";
+
+	points = survey(grid, rim);
+	byId("count").textContent = points.length + " points";
+	bed.setAttribute("aria-valuemax", points.length);
+	const dots = byId("dots");
+	const rings = byId("rings");
+	dots.replaceChildren();
+	rings.replaceChildren();
+	for (const r of new Set(points.map(p => p.radius))) {
+		if (r) draw(rings, "circle", {r: r * scale});
+	}
+	const route = [];
+	for (const point of points) {
+		const cx = point.x * scale;
+		const cy = -point.y * scale;
+		draw(dots, "circle", {cx, cy, r: 6.5});
+		route.push(cx + "," + cy);
+	}
+	byId("route").setAttribute("points", route.join(" "));
+	selectPoint(0);
+}
+
+byId("minus").onclick = () => { grid--; render(); };
+byId("plus").onclick = () => { grid++; render(); };
+for (const choice of choices) {
+	choice.onchange = () => { rim = Number(choice.value); render(); };
+}
+byId("path").onchange = event => {
+	byId("route").setAttribute("visibility", event.target.checked ? "visible" : "hidden");
+};
+
+function inspect(event) {
+	const rect = bed.getBoundingClientRect();
+	const x = (event.clientX - rect.left) * 800 / rect.width - 400;
+	const y = (event.clientY - rect.top) * 800 / rect.height - 400;
+	let distance = Math.max(18, 12 * 800 / rect.width);
+	let nearest = selected;
+	for (const [order, point] of points.entries()) {
+		const d = Math.hypot(x - point.x * scale, y + point.y * scale);
+		if (d < distance) {
+			distance = d;
+			nearest = order;
+		}
+	}
+	if (nearest !== selected) selectPoint(nearest);
+}
+bed.onpointerdown = inspect;
+bed.onpointermove = event => {
+	if (event.pointerType === "mouse") inspect(event);
+};
+bed.onkeydown = event => {
+	const keys = {
+		ArrowLeft: selected - 1, ArrowDown: selected - 1,
+		ArrowRight: selected + 1, ArrowUp: selected + 1,
+		PageDown: selected - grid, PageUp: selected + grid,
+		Home: 0, End: points.length - 1
+	};
+	if (Object.hasOwn(keys, event.key)) {
+		event.preventDefault();
+		selectPoint(keys[event.key]);
+	}
+};
+
+byId("open").onclick = () => file.click();
+file.onchange = async () => {
+	const input = file.files[0];
+	if (!input) return;
+	file.value = "";
+	try {
+		if (input.size > 128) throw new Error("The profile file is too large. The limit is 128 bytes.");
+		const profile = parseProfile(new Uint8Array(await input.arrayBuffer()));
+		grid = profile.grid;
+		rim = profile.rim;
+		render();
+	} catch (reason) {
+		error.textContent = "Settings unchanged. " + (reason instanceof Error && !(reason instanceof DOMException)
+			? reason.message : "The file could not be read.");
+		error.hidden = false;
+	}
+};
+
+for (let angle = 0; angle < 360; angle += 10) {
+	draw(byId("ticks"), "path", {d: "M0 -337v17", transform: "rotate(" + angle + ")"});
+}
+render();
+</script>
+</body>
+</html>

@@ -4,6 +4,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. The current native controller uses virtual contacts.
+
 **[DEV-13 two-pass homing](docs/F103-two-pass.md) passed in the ARM emulator.** The controller checks each switch a second time, applies the three saved offsets and keeps the motors on for one planned 8 mm move. The two USB slots passed with simulated inputs. No DEV-13 motion has been tested on the printer.
 
 **[DEV-12 homing on the Q5](docs/F103-full-home.md#dev-12-hardware-result).** All three carriages reached their own switches in one continuous approach. The Q5 then sent 800 steps down to each tower, a nominal 10 mm. The owner saw the carriages move down together and stay in place after the motors released. The test clears the position at restart. It does not establish a calibrated origin for printing.
@@ -342,6 +344,8 @@ The output is `build/reconstruction/libopenq5.a`. It cannot boot a printer. Read
 <summary>Show the SD card configuration, patch builders and test instructions</summary>
 
 ## Configure the F103 leveling survey
+
+For the current native application, use the [grid editor and guide](docs/F103-grid-editor.md). The following limits apply only to the earlier patch.
 
 The experimental **2.8 CFG** patch reads [Q5.CFG](Q5.CFG) from the root of SD drive 1 before a G33 survey. The example uses 81 measurements with the last two rings at 89 and 95 mm.
 

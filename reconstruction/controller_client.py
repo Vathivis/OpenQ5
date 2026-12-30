@@ -5,6 +5,7 @@
 """Check the output-locked examples on DEV-04 through DEV-13. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from pathlib import Path
 import re
 import time
 
@@ -235,15 +236,47 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	return current
 
 
-def main():
-	import serial
-	from serial.tools.list_ports import comports
+def grid_profile(data):
+	# Match firmware/f103/profile.c on the original bytes. Only the two
+	# numbers can reach the serial request. Never forward a line from disk.
+	require(1 <= len(data) <= 128, "Q5.CFG must contain 1 through 128 bytes")
+	fields = {}
+	for line in data.replace(b"\r\n", b"\n").removesuffix(b"\n").split(b"\n"):
+		pair = re.fullmatch(rb"(grid|rim)=([0-9]+)", line)
+		require(pair is not None, "Use only grid and optional rim, one setting per line")
+		key, value = pair.groups()
+		require(key not in fields, "Duplicate Q5.CFG setting")
+		fields[key] = int(value)
+	require(5 <= fields.get(b"grid", 0) <= 13, "Q5.CFG needs grid=5 through grid=13")
+	require(b"rim" not in fields or fields[b"rim"] == 89, "Use rim=89 or omit rim")
+	return fields[b"grid"], fields.get(b"rim", 0)
+
+
+def options(argv=None):
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("action", choices=("status", "gains", "demo", "grid", "path", "fast", "arc"))
 	parser.add_argument("--port", required=True)
 	parser.add_argument("--grid", type=int, choices=range(5, 14), help="Temporary grid size for DEV-05 or later")
-	parser.add_argument("--rim", type=int, choices=(0, 89), default=0, help="Optional second ring in mm")
-	args = parser.parse_args()
+	parser.add_argument("--rim", type=int, choices=(0, 89), help="Optional second ring in mm")
+	parser.add_argument("--profile", type=Path, help="Read a local Q5.CFG for one temporary grid simulation")
+	args = parser.parse_args(argv)
+	if args.profile is not None:
+		require(args.action == "grid" and args.grid is None and args.rim is None,
+			"Use --profile only with grid and without --grid or --rim")
+		with args.profile.open("rb") as file:
+			args.grid, args.rim = grid_profile(file.read(129))
+	elif args.rim is None:
+		args.rim = 0
+	require((args.grid is None and not args.rim) or (args.action == "grid" and args.grid is not None),
+		"Use --grid only with grid, and --rim with an explicit size")
+	return args
+
+
+def main():
+	# Reject a bad file before listing adapters or opening a port.
+	args = options()
+	import serial
+	from serial.tools.list_ports import comports
 	ports = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(ports) == 1, "Q5 serial adapter unavailable")

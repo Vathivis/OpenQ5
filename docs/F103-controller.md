@@ -15,6 +15,8 @@ The reader accepts up to 32 G-code files in the FAT32 root. A rescan cancels an 
 
 ### Set the grid
 
+Use the [offline grid editor](F103-grid-editor.md) to create the file or check an existing one. You can also try it from the PC without changing the card on DEV-05 through DEV-13.
+
 Put a small text file named `Q5.CFG` in the root of the card. This example selects 169 points. The outer ring is 95 mm from the center. The next ring is 89 mm from the center.
 
 ```ini
