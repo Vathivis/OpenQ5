@@ -1,6 +1,6 @@
 # OpenQ5 F103 USB updates
 
-**Experimental. USB programming still needs a hardware test.** This target is for the Q5 Robin Nano V1.2 with a 512 KiB STM32F103. DIAG-02 Tools has no firmware receiver. A first installation via the working SD route is necessary. Do not copy a raw ELF, raw binary or USB bundle to the card.
+**Experimental. [One Q5 completed a USB update from A to B](#first-hardware-test).** This target is for the Q5 Robin Nano V1.2 with a 512 KiB STM32F103. DIAG-02 Tools has no firmware receiver. A first installation via the working SD route is necessary. Do not copy a raw ELF, raw binary or USB bundle to the card.
 
 The [Q5 USB wiring](F103-recovery.md#why-the-usb-socket-is-not-the-fallback) connects the CH340 to USART3. The factory system loader for this F103 uses USART1. The updater runs inside OpenQ5 and leaves the original SD loader in place. It uses no vendor image, SD writes or option byte changes.
 
@@ -19,6 +19,22 @@ The [build](../reconstruction/usb_f103.py) generates three ARM executables under
 The firmware starts with all existing output checks. It uses the two slots to keep the last confirmed application during an upload. Each new application must pass a checksum and vector check and start as a trial. A power cycle before confirmation selects the previous valid build. The host must verify the trial before it requests confirmation.
 
 Use only a trusted PC and a physically controlled USB connection. The CRC detects transmission errors. It cannot authenticate the sender. The firmware does not offer a general memory reader, arbitrary address writer, mass erase command or bootloader replacement. A CPU fault or power loss during an actual flash operation needs a separate hardware review. Keep an independent SD recovery copy.
+
+## First hardware test
+
+The owner installed USB1 by SD on 30 December 2026. A query on the Q5 returned `APP A`, sequence 1, length 15,432 and CRC `DF8068BB`. The diagnostic reported heat and motion locked.
+
+The first client sent each line in one write. The printer rejected some commands with `ERR LINE`. A 36-byte RAM header passed when split into smaller writes, but sending four characters per write still failed on a full data block. The PC now sends individual characters with a 1.2 ms delay for text commands and 2.4 ms for transfer packets. Keep the port at 115200 baud. The cause of the serial errors is still open. These delays worked on this board.
+
+The first complete RAM transfer took 96.63 seconds including the application handoff and checks. The receiver accepted all 61 blocks of the B image and returned `CHECKED 2AE01C44`. The client restarted the original default and read back `APP A`, sequence 1, CRC `DF8068BB` and the diagnostic locks. The `recover` command also returned from the monitor to A after an earlier rejected transfer.
+
+The first flash test used the same diagnostic linked for slot B. The PC first repeated the RAM test and confirmed A was still the default. The updater then accepted the B image over USB. About 192 seconds after the start of the combined test, it returned `STAGED 2AE01C44` and started B as a trial. The trial reported the expected image, identity and locks.
+
+The first confirmation timed out. Two queries still showed `TRIAL`. In a new serial session we checked the exact trial, identity and locks again. We shortened the delay between confirmation characters to 0.65 ms and received `OK K`. The client re-entered the monitor, read `BOOT B` and started the selected default. The application returned `APP B`, sequence 2, length 15,432, CRC `2AE01C44` and `OK`. A separate USB connection confirmed the same result and both locks.
+
+The transfer required a separate confirmation step on this first test. The PC client now uses the shorter interval for confirmation and rechecks the trial automatically after a timeout. We tested the automatic retry in the simulator. No second hardware flash was needed.
+
+This verifies a USB installation and software restart on one Q5. We did not test a cold boot, a failed trial on hardware, loss of power during programming or physical recovery. The CRC came from the board. The PC did not read back the full flash contents.
 
 ## One-time SD installation
 
@@ -50,7 +66,7 @@ uv run --offline --python 3.15t reconstruction/usb_client.py install --port COM7
 
 The PC checks both SHA-256 values, selects the other slot and runs the RAM pass again. It sends 256-byte blocks, then checks the result of the flash readback. The updater writes the header last and starts a trial. The PC must see the expected slot, sequence, length, CRC, diagnostic identity and heater and motion locks before it requests confirmation. It then restarts the selector and verifies the default. Installing the same diagnostic in the other slot tests the update path without changing the displayed version.
 
-If a trial fails a health check, the client tries to start the previous confirmed application. If a reply to confirmation is lost, the client reads the state before it reports success. After any error, run `status` before another action. For a responsive trial or monitor, the command below starts the confirmed default without an erase or a new confirmation.
+If a trial fails a health check, the client tries to start the previous confirmed application. The receiver rejects lines with serial errors before it runs the command. The PC can repeat an explicitly rejected line. After a confirmation timeout, it checks the selected image. If the image is already confirmed, the PC sends no further confirmation. It retries once only if two queries identify the same unconfirmed trial and the identity and lock checks pass again. After any error, run `status` before another action. For a responsive trial or monitor, the command below starts the confirmed default without an erase or a new confirmation.
 
 ```powershell
 uv run --offline --python 3.15t reconstruction/usb_client.py recover --port COM7
