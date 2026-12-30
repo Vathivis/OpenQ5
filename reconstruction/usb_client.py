@@ -74,6 +74,7 @@ def packet(body):
 
 
 def decode(text):
+	require(text != "OQ5/1 BOOT NO VALID SLOT", "NO VALID SLOT. Use the independent Q5 SD recovery image")
 	match = re.fullmatch(r"OQ5/1 (BOOT|APP) ([AB]) ([0-9A-F]{8}) ([0-9A-F]{8}) ([0-9A-F]{8}) (OK|TRIAL)", text)
 	require(match, "Unknown USB updater or no valid confirmed slot")
 	mode, slot, seq, length, crc, state = match.groups()
@@ -89,6 +90,20 @@ def info(link):
 def healthy(link):
 	require(link.request("M115") == FIRMWARE, "Unexpected application identity")
 	require(link.request("STATUS") == LOCKS, "Diagnostic lock report missing")
+
+
+def status(link):
+	try:
+		mode, image, state = info(link)
+	except UpdateError as error:
+		# Only the explicit legacy reply permits an M115/STATUS fallback.
+		# USB1 has the same Tools identity and can also lose a serial reply.
+		if str(error) != "Error:Diagnostic only":
+			raise
+		healthy(link)
+		return "DIAG-02 Tools is online. USB updater unavailable. One SD bootstrap is required."
+	return (f"OpenQ5 USB {mode} {image.slot} sequence {image.sequence} "
+		f"{image.length} bytes CRC {image.crc:08X} {state}")
 
 
 def monitor(link, current):
@@ -253,11 +268,7 @@ def main():
 			print("Confirmed default", recover(link))
 			return
 		if args.action == "status":
-			try:
-				print("OpenQ5 USB", *info(link))
-			except (UpdateError, TimeoutError):
-				healthy(link)
-				print("DIAG-02 Tools is online. USB updater unavailable. One SD bootstrap is required.")
+			print(status(link))
 			return
 		def progress(n, total):
 			if n == total or n%4096 == 0:

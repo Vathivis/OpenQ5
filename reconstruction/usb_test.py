@@ -16,7 +16,7 @@ from diagnostic_gpio import OUTPUTS
 from diagnostic_package import archive
 from diagnostic_test import VTOR
 from usb_client import (Image, SerialLink, UpdateError, decode, healthy, info, load_bundle, monitor, recover,
-	packet, transfer, update, validate)
+	packet, status, transfer, update, validate)
 from usb_f103 import PREFIX, SIZE, SLOTS, header, images
 from usb_model import Machine
 
@@ -58,8 +58,8 @@ class Cable:
 def rejected(function, *args, **kwargs):
 	try:
 		function(*args, **kwargs)
-	except UpdateError:
-		return
+	except UpdateError as error:
+		return str(error)
 	raise AssertionError("Expected the PC client to stop")
 
 
@@ -105,6 +105,7 @@ def complete(raw, slots, names):
 	b = start(raw, names, first, 0x8552)
 	cable = Cable(b)
 	link = SerialLink(cable)
+	check(status(link) == f"OpenQ5 USB APP A sequence 1 {first.length} bytes CRC {first.crc:08X} OK")
 	before = b.cold_image()
 	check(update(link, slots) == first and b.cold_image() == before and not b.erase and not b.program)
 	check(b.panel.png() and not b.card.starts and b.panel.reg[0x36] == 0x64)
@@ -153,6 +154,8 @@ def damage(ab, slots, names):
 		bad[slot-ORIGIN] = 0
 	b = Machine(bytes(bad), names)
 	check(b.transact() == ["OQ5/1 BOOT NO VALID SLOT"])
+	wire = Cable(b)
+	check("NO VALID SLOT" in rejected(status, SerialLink(wire)) and wire.records == [b"Q5?\n"])
 	check(b.request("Q5RUN") == "ERR Q5")
 	rejected(update, b, slots, install=True)
 	check(not b.erase and not b.program)
