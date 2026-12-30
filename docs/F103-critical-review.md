@@ -37,7 +37,7 @@ uv run --offline --python 3.15t reconstruction/grid_editor_test.py
 uv run --offline --python 3.15t reconstruction/clock_profile_test.py
 ```
 
-The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview defaults to the historical DEV-13 behavior. Select `--revision 14` for the new file checks.
+The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses the installed DEV-14 behavior by default. Select `--revision 13` for the earlier file checks.
 
 ## Where the evidence ends
 

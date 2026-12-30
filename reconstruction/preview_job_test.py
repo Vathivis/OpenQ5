@@ -6,6 +6,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -240,14 +241,32 @@ console.log(JSON.stringify(Module.imports(m).map(x => [x.module, x.name, x.kind]
 	print("PASS two imports, input validation, optional grid, default stop and explicit resume", flush=True)
 
 
+def cli(folder):
+	# A final pause with no newline distinguishes the two interpreters.
+	path = folder/"last line.gcode"
+	path.write_bytes(b"M25")
+	for args, revision, code in (([], 14, 2), (["--revision", "14"], 14, 2), (["--revision", "13"], 13, 0),
+			(["--resume-pauses"], 14, 0)):
+		run = subprocess.run([sys.executable, "-B", pc.__file__, path, "--json", *args], stdout=subprocess.PIPE)
+		require(run.returncode == code, args, run)
+		data = json.loads(run.stdout)
+		require(data["revision"] == revision and data["job"]["state"] == (2 if code == 2 else 3), data)
+		require(data["resumed"] == int("--resume-pauses" in args) and path.read_bytes() == b"M25", data)
+	require(pc.preview(path)["job"]["state"] == 2)
+	print("PASS DEV-14 defaults, explicit DEV-13 and DEV-14, pause exit status and resume", flush=True)
+
+
 def run():
-	model = pc.compile_model()
+	latest = pc.compile_model()
 	with TemporaryDirectory(dir=pc.OUT) as work:
 		folder = Path(work)
-		inputs(model, folder)
-		large(model, folder)
-		compare(model, folder, *images(True, revision=13))
-		candidate(pc.compile_model(14), folder, *images(True, revision=14))
+		cli(folder)
+		legacy = pc.compile_model(13)
+		for model in (legacy, latest):
+			inputs(model, folder)
+			large(model, folder)
+		compare(legacy, folder, *images(True, revision=13))
+		candidate(latest, folder, *images(True, revision=14))
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ import sys
 from controller_client import grid_profile, result
 from usb_client import UpdateError, require
 
+DEFAULT_REVISION = 14
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/"build/openq5-f103/pc"
 UNITS = ("executor", "override", "feed", "travel", "path", "arc", "delta", "survey", "homing",
@@ -22,7 +23,7 @@ SOURCES = [f"firmware/f103/{s}.c" for s in UNITS]+["src/f103/sd_file.c", "src/f1
 	"diagnostic/f103/sensors.c", "tools/q5-preview.c"]
 
 
-def compile_model(revision=13):
+def compile_model(revision=DEFAULT_REVISION):
 	require(revision in (13, 14), "Unsupported interpreter revision")
 	# wasm32 uses the same pointer size and file layouts as the Cortex-M3.
 	# Keep the firmware's static layout and atomic-access assertions enabled.
@@ -42,7 +43,7 @@ def report(rows):
 	return dict(asdict(result(rows[:4])), location=rows[5], grid=rows[7], queue=rows[9])
 
 
-def preview(path, *, profile=None, correct=False, resume=False, binary=None, revision=13):
+def preview(path, *, profile=None, correct=False, resume=False, binary=None, revision=DEFAULT_REVISION):
 	require(path.is_file() and 0 < path.stat().st_size <= 0xffffffff, "Select a nonempty FAT32-size G-code file")
 	require(not correct or profile is not None, "--correct needs a survey profile")
 	config = b""
@@ -75,8 +76,8 @@ def preview(path, *, profile=None, correct=False, resume=False, binary=None, rev
 def main(argv=None):
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("file", type=Path)
-	parser.add_argument("--revision", type=int, choices=(13, 14), default=13,
-		help="Select DEV-13 (default) or the experimental DEV-14 file interpreter")
+	parser.add_argument("--revision", type=int, choices=(13, 14), default=DEFAULT_REVISION,
+		help="Select the file interpreter revision (default DEV-%(default)s)")
 	parser.add_argument("--profile", type=Path, help="Build a simulated survey from Q5.CFG before the file")
 	parser.add_argument("--correct", action="store_true", help="Start with the simulated grid enabled")
 	parser.add_argument("--resume-pauses", action="store_true", help="Resume virtual job pauses in this run")

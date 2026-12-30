@@ -31,7 +31,7 @@ To preview a local G-code file with the survey on your PC, use the [offline job 
 
 For the [native controller](F103-controller.md#set-the-grid), the file belongs in the root of the SD card. The controller reads the file when it mounts the card. The grid is for the survey simulation. There is no physical probing, heating or calibration write.
 
-For a temporary preview on DEV-05 through DEV-13, the PC client can use the local file without moving the card. The following command **opens the specified USB port**. Opening the port can reset the control board. Use the actual Q5 port and file path.
+For a temporary preview on DEV-05 through DEV-14, the PC client can use the local file without moving the card. The following command **opens the specified USB port**. Opening the port can reset the control board. Use the actual Q5 port and file path.
 
 ```powershell
 uv run --python 3.15t reconstruction/controller_client.py grid --profile Q5.CFG --port COM7
@@ -49,4 +49,4 @@ The following command needs Node.js and the project Python packages. It does not
 uv run --offline --python 3.15t reconstruction/grid_editor_test.py
 ```
 
-The [test](../reconstruction/grid_editor_test.py) runs the JavaScript from the editor, the PC parser and both linked DEV-13 ARM programs. It compares 7,435 byte sequences. It mounts all 18 exported profiles on a simulated FAT32 card and compares all 1,578 point indices and coordinates with the serial `GRID?` report in each slot. A final invalid profile must clear the preceding card result. A separate client test uses a local 13 × 13 file while the virtual card has a 7 × 7 grid.
+The [test](../reconstruction/grid_editor_test.py) runs the JavaScript from the editor, the PC parser and both linked ARM slots of DEV-13 and DEV-14. It compares 7,435 byte sequences. It mounts all 18 exported profiles on a simulated FAT32 card and compares all 1,578 point indices and coordinates with the serial `GRID?` report in each slot. A final invalid profile must clear the preceding card result. A separate client test uses a local 13 × 13 file while the virtual card has a 7 × 7 grid.

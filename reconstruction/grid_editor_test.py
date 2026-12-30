@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Compare the offline editor with both linked DEV-13 slots and a modeled FAT32 card."""
+"""Compare the offline editor with both slots of DEV-13 and DEV-14 and a modeled FAT32 card."""
 import json
 from pathlib import Path
 import subprocess
@@ -11,11 +11,12 @@ from tempfile import TemporaryDirectory
 
 import controller_client as client
 from controller_client_test import SplitCable
-from firmware_f103 import TWO_PASS, images
+from firmware_f103 import images
 import firmware_test as board
 from machine import Machine, SRAM, require
 from reference_test import slot_b
-from two_pass_test import TwoPassBoard
+from two_pass_test import PrehomeBoard, TwoPassBoard
+from usb_client import validate
 from usb_f103 import PREFIX, SLOTS, unpack_slot
 from usb_test import rejected
 
@@ -67,8 +68,8 @@ process.stdout.write(JSON.stringify([answers, profiles]));
 	return json.loads(result.stdout)
 
 
-def compare_parser(name, slot, pairs):
-	_, symbols = unpack_slot((TWO_PASS/(name+".elf")).read_bytes(), name)
+def compare_parser(model, name, slot, pairs):
+	_, symbols = unpack_slot((model.output/(name+".elf")).read_bytes(), name)
 	m = Machine({SLOTS[name]: bytes(PREFIX)+slot}, {})
 	address, source = SRAM+0x200, SRAM+0x400
 	empty = b"\xa5"*12
@@ -90,8 +91,8 @@ def compare_parser(name, slot, pairs):
 	print(f"PASS {name} {len(pairs)} profiles, {yes} valid, {len(pairs)-yes} invalid", flush=True)
 
 
-def compare_files(name, raw, names, profiles):
-	b = TwoPassBoard(raw, names, 0x8552).boot(name)
+def compare_files(model, name, raw, names, profiles):
+	b = model(raw, names, 0x8552).boot(name)
 	total = 0
 	for i, (n, rim, data, points) in enumerate(profiles):
 		require(n == 5+i//2 and rim == (0, 89)[i%2] and len(points) == n*n)
@@ -114,7 +115,7 @@ def compare_files(name, raw, names, profiles):
 	print(f"PASS {name} FAT32 import of all 18 editor files, {total} points, stale profile cleared", flush=True)
 
 
-def compare_client(raw, names, profiles, pairs):
+def compare_client(model, raw, names, profiles, pairs):
 	for data, expected in pairs:
 		try:
 			values = list(client.grid_profile(data))
@@ -126,7 +127,7 @@ def compare_client(raw, names, profiles, pairs):
 	saved = client.options(base)
 	explicit = client.options(base+["--grid", "10", "--rim", "89"])
 	require((saved.grid, saved.rim, explicit.grid, explicit.rim) == (None, 0, 10, 89))
-	with TemporaryDirectory(dir=TWO_PASS) as folder:
+	with TemporaryDirectory(dir=model.output) as folder:
 		path = Path(folder)/"Q5.CFG"
 		file = ["--profile", str(path)]
 		for args in (["demo", "--port", "MODEL"]+file, base+file+["--grid", "7"],
@@ -142,7 +143,7 @@ def compare_client(raw, names, profiles, pairs):
 
 	# Use the last editor profile for a temporary survey. The card must
 	# still report a different, unchanged configuration after 169 contacts.
-	b = TwoPassBoard(raw, names).boot()
+	b = model(raw, names).boot()
 	board.profile(b, b"grid=7\n", jobs=0)
 	require("SD READY" in b.command("M21"))
 	b.expect("M503", "Q5 grid=7 rim=0 source=Q5.CFG", "ok")
@@ -168,11 +169,14 @@ def run():
 	files = cases()
 	answers, profiles = editor(files)
 	pairs = list(zip(files, answers, strict=True))
-	raw, slots, names = images(True, revision=13)
-	for name, slot in slots.items():
-		compare_parser(name, slot, pairs)
-		compare_files(name, raw if name == "A" else slot_b(raw, slot), names, profiles)
-	compare_client(raw, names, profiles, pairs)
+	for revision, model in ((13, TwoPassBoard), (14, PrehomeBoard)):
+		raw, slots, names = images(True, revision=revision)
+		for name, slot in slots.items():
+			validate(name, slot, f"dev-{revision}")
+			compare_parser(model, name, slot, pairs)
+			compare_files(model, name, raw if name == "A" else slot_b(raw, slot), names, profiles)
+		compare_client(model, raw, names, profiles, pairs)
+		print(f"PASS DEV-{revision} in both slots", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Check a G-code file on the PC
 
-Run a local file through the [DEV-13 interpreter](F103-native-executor.md) before you try it on a machine. The PC computes the commands, the simulated heater response and the steps for each tower and the extruder. It never opens a serial port or writes to the input file. A successful result does not establish that the job is safe to print.
+Run a local file through the [DEV-14 interpreter](F103-native-executor.md) before you try it on a machine. The PC computes the commands, the simulated heater response and the steps for each tower and the extruder. It never opens a serial port or writes to the input file. A successful result does not establish that the job is safe to print.
 
 ## Run a check
 
@@ -19,7 +19,7 @@ uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profi
 - `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
 - `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
 - The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
-- `--revision 14` selects the experimental DEV-14 interpreter. The default stays at DEV-13.
+- The default is DEV-14, the revision installed on the test Q5. Use `--revision 13` to compare earlier results.
 - `--json` returns the selected revision, the complete survey and job reports and the number of pauses resumed.
 
 ## Read the result
@@ -35,22 +35,22 @@ Line numbers start at 1. The offset is the number of bytes before the line. The 
 For a reproducible rejection, run the supplied [motion fixture](../fixtures/moves.gcode) by itself.
 
 ```powershell
-uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode
+uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode --revision 13
 ```
 
 DEV-13 reports `POSITION UNKNOWN` on line 5 at `G92 E0`, with zero steps. The fixture normally runs after an earlier homing command in the reconstruction tests. The standalone preview starts with an unknown position. It does not insert homing, heating or any other command.
 
-To check the same file with the DEV-14 interpreter, run this command.
+Run the same file with the default DEV-14 interpreter.
 
 ```powershell
-uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode --revision 14
+uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode
 ```
 
 DEV-14 accepts `G92 E0` before homing and after `M84`. This changes only the extruder coordinate. The next line is `G1 Z0.20 F1200`. The interpreter stops there, on line 6, with `POSITION UNKNOWN` and zero steps. A reset that also specifies X, Y, Z or feed still fails before homing. The live USB command remains disabled.
 
 ## Check a pause on the last line
 
-With `--revision 14`, a final `M0`, `M1`, `M25` or `M400 U1` pauses even if the file ends without a newline. Add `--resume-pauses` to complete that file. The report counts one resume for each pause. With the default DEV-13 interpreter, a final pause without a newline is skipped.
+With DEV-14, a final `M0`, `M1`, `M25` or `M400 U1` pauses even if the file ends without a newline. Add `--resume-pauses` to complete that file. The report counts one resume for each pause. With `--revision 13`, a final pause without a newline is skipped.
 
 When the interpreter already knows the file has ended, it clears the simulated heater targets, power, fan and position before it waits. With a line ending, it reads the end of the file after resume. In both cases the preview clock stops during the pause. Resume does not repeat the last command.
 
@@ -108,4 +108,4 @@ The [test](../reconstruction/preview_job_test.py) compares 12 complete job repor
 
 Nine additional DEV-14 cases check final pauses, a comment, two pauses, CRLF, cancellation and invalid parameters. The test records the ARM calls that open the file, close it and end the SD session. The session must stay open while paused. Each exit must close it once.
 
-A separate PC check reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.
+The CLI test checks that `M25` with no newline returns exit code 2 by default, returns 0 after one resume and keeps the DEV-13 result when requested. A separate PC check of each revision reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.
