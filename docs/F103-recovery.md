@@ -1,12 +1,14 @@
 # Q5 F103 boot and recovery
 
-**DIAG-01 passed the offline SD format checks.** The controller has a history of successful SD updates. Both local recovery applications match the recorded SHA-256 values. Keep the image off the printer. No physical boot, rollback or electrical test of DIAG-01 has taken place.
+**The owner reported a successful DIAG-01 boot on 30 December 2026.** The screen was upside down. [DIAG-02](F103-diagnostic.md#display-orientation) changes the orientation and build identifiers. Only DIAG-01 has a hardware report. Neither electrical output levels nor a physical rollback have been verified.
 
 ## What applies to this printer
 
 The owner read V1.2 on the board and confirmed it is the same controller that ran GRID9 and GRID10. On 25 December, the SD file after the first update was `ROBIN_NANO.CUR`. Its recorded SHA-256 matched the GRID9 application. A later update used `Robin_nano.bin` alone. The printer then reported [GRID10-F103 and 100 map readings](GRID10.md#hardware-checks). These two installations establish the SD route on this controller. Both were modifications of the original application.
 
 The read-only card check on 29 December found FAT32, 4,096-byte allocation units and `ROBIN_NANO.CUR` in the root. It found no pending `.bin` update. It did not open the card's firmware. A name alone cannot identify the installed version or prove that the file is a usable backup.
+
+On 30 December, the 38,956-byte DIAG-01 file written to the card matched the SD candidate below and the independent rebuild byte for byte. The owner reported that the update finished and the application was running. This supports the SD filename, packaging and entry address on this controller. There was no readback from the printer. The first boot provides no test of DIAG-02, the serial port, temperature accuracy or the touch and SD interfaces in the application.
 
 | Question | Evidence and conclusion |
 | --- | --- |
@@ -20,14 +22,20 @@ The read-only card check on 29 December found FAT32, 4,096-byte allocation units
 
 [Makerbase](https://github.com/makerbase-mks/MKS-Robin-Nano-V1.X#compare-between-robin-nano-v12-and-v13) specifies the F103VE and offset `0x7000` for V1.2. V1.3 uses the F407 and offset `0x8000`. The [ST memory table](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=56) gives 2 KiB flash pages for the high-density F103. The [Cortex-M3 manual](https://www.st.com/resource/en/programming_manual/pm0056-stm32f10xxx20xxx21xxxl1xxxx-cortexm3-programming-manual-stmicroelectronics.pdf#page=35) describes the stack and reset vectors.
 
-| Item | DIAG-01 review-03 |
+| Item | DIAG-01 and DIAG-02 |
 | --- | --- |
 | Reserved below the application | `0x08000000` through `0x08006FFF`. No program segment starts there. |
 | Program | 38,956 bytes from `0x08007000` to `0x0801082C` exclusive. This spans pages 14 through 33, numbered from zero. It does not establish which pages the loader erases. |
 | Entry | Stack `0x2000F690`, Thumb reset vector `0x0800F001`, vector table `0x08007000`. The [entry code](../diagnostic/f103/entry.S) sets MSP and VTOR before it calls C. |
-| Raw application SHA-256 | `3a33b50561587724044aea30039f4d7b7983149b56ca36537e90133157824f23` |
-| SD candidate SHA-256 | `068a1359e855147cbc95ff2f0946ec61ce2455496980795c44935dacf074d6d0` |
-| SD review ZIP SHA-256 | `d00413254f055b0e04cf689088f2eaa4c2c059300746bf08355009406cf2813f` |
+
+| Build | File | SHA-256 |
+| --- | --- | --- |
+| DIAG-01 | Raw application | `3a33b50561587724044aea30039f4d7b7983149b56ca36537e90133157824f23` |
+| DIAG-01 | SD candidate | `068a1359e855147cbc95ff2f0946ec61ce2455496980795c44935dacf074d6d0` |
+| DIAG-01 | SD review ZIP | `d00413254f055b0e04cf689088f2eaa4c2c059300746bf08355009406cf2813f` |
+| DIAG-02 | Raw application | `89c8378141ba05337f2a4fd3bf38d8556ba26287bb2084f2a1703edf6ce9053a` |
+| DIAG-02 | SD candidate | `5aef7ddf9943f74baa950a8fdc9f8679bdb6635dee8873230209d68c87303faf` |
+| DIAG-02 | SD review ZIP | `5463983d3c3efc772add568d08fcd20b4d24f868c0a5166c8d42ed70675898a0` |
 
 The [raw archive](F103-diagnostic.md#build-and-test-offline) remains unchanged. Do not rename its binary for installation. The separate [offline packaging check](../reconstruction/diagnostic_update.py) uses the normal [Q5 build utility specified by Klipper](https://github.com/Klipper3d/klipper/blob/v0.14.0/config/printer-flsun-q5-2020.cfg#L1-L13). Only the reviewed OpenQ5 program is supplied to that utility. There is no Klipper runtime, vendor firmware or bootloader in the diagnostic.
 
@@ -48,7 +56,7 @@ Both checks on 29 December 2026 used the application bytes for SHA-256 only. The
 
 **If the application fails but the SD loader still works**, the recovery route is a separate, verified F103 application using the same Q5 SD update path. The power-on updater runs before the application. This does not require the broken application to answer commands. For an authorized recovery, the card root should contain only one update target, the chosen recovery application under the Q5 F103 name. Leave out configuration resets, unrelated images, fonts and display assets for an application-only rollback. Do not copy the full dual-target factory archive to the card.
 
-**If the loader processes a file**, check application identity separately. DIAG-01 reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-01 UNVERIFIED`. GRID10 reports `FIRMWARE_NAME:Robin Q5-2.6-GRID10-F103`. A blank screen alone does not establish a loader failure. For rollback, confirm the expected identity again after a normal startup without an update pending. Restoring an application does not restore EEPROM, the mesh or Z offset. Check [calibration compatibility](GRID10.md#storage-and-rollback) before any return to service.
+**If the loader processes a file**, check application identity separately. The new diagnostic reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-02 UNVERIFIED` and displays `F103 / DIAG 02`. GRID10 reports `FIRMWARE_NAME:Robin Q5-2.6-GRID10-F103`. A blank screen alone does not establish a loader failure. For rollback, confirm the expected identity again after a normal startup without an update pending. Restoring an application does not restore EEPROM, the mesh or Z offset. Check [calibration compatibility](GRID10.md#storage-and-rollback) before any return to service.
 
 **If a known good Q5 file is ignored**, stop before trying another board family, a generic loader or an erase. Check whether the file is in the root, has the correct extension and matches the intended recovery build. A card fault, incompatible file and a damaged loader require different repairs. A second known good card can help isolate a media fault during an authorized bench test.
 
@@ -60,11 +68,11 @@ In both the [V1.2_003 drawing](https://github.com/makerbase-mks/MKS-Robin-Nano-V
 
 Sheet 1 of both V1.2 drawings identifies J11 as the SWD header with SWDIO, SWCLK, RESET, 3.3 V and ground. The connector diagrams in the Makerbase service README are labeled V1.3. The actual board suffix and connector orientation still need confirmation. Do not use a V1.3 diagram as a wiring instruction for this printer.
 
-## What remains before first power-up with this application
+## Remaining hardware checks
 
 1. Keep the verified recovery files separate from the test medium. Arrange access to board service if a failed loader would leave the machine unavailable.
 2. Plan an isolated controller test with heater and motor loads disconnected. Verify the fitted board, output polarities and the off levels at reset and through the loader interval. Firmware cannot enforce those levels before it starts. Never work on energized printer wiring.
-3. A separately authorized test must establish actual loader acceptance, stable startup, inactive outputs and the return to a known working application. The [diagnostic safety tests](F103-diagnostic.md#startup-and-output-checks) cover software behavior only. Neither display status nor serial text can measure heater power.
+3. A separately authorized test must confirm DIAG-02 startup, screen orientation, inactive outputs and the return to a known working application. The [diagnostic safety tests](F103-diagnostic.md#startup-and-output-checks) cover software behavior only. Neither display status nor serial text can measure heater power.
 
 ## Repeat the offline check
 
@@ -75,4 +83,4 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/diagnostic_update_test.py
 ```
 
-The check saves `build/diagnostic-f103/OpenQ5-F103-DIAG-UNVERIFIED-SD-REVIEW.zip`. Neither command accepts a file, drive letter or device argument. Keep the output local and off all removable media.
+The check saves `build/diagnostic-f103/diag-02/OpenQ5-F103-DIAG-02-UNVERIFIED-SD-REVIEW.zip`. Neither command accepts a file, drive letter or device argument. DIAG-01 remains in its original directory. Its packaging code is in commit `97692674`. Keep the review archives off removable media.

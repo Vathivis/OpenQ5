@@ -14,7 +14,7 @@ import diagnostic_test
 PRODUCTS = tuple(STEM+"."+ext for ext in ("bin", "elf", "map", "json"))
 SCREEN = STEM+"-screen.png"
 ARCHIVE = STEM+"-OFFLINE.zip"
-NOTICE = b"""OPENQ5 F103 DIAG-01  |  UNVERIFIED  |  OFFLINE REVIEW ONLY
+NOTICE = b"""OPENQ5 F103 DIAG-02  |  UNVERIFIED  |  OFFLINE REVIEW ONLY
 
 DO NOT INSTALL, RENAME FOR INSTALLATION OR COPY TO REMOVABLE MEDIA.
 Do not connect to a printer to test this package.

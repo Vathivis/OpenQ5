@@ -15,8 +15,8 @@ from elftools.elf.elffile import ELFFile
 import build
 
 SOURCE = Path("diagnostic/f103")
-OUT = Path("build/diagnostic-f103")
-STEM = "OpenQ5-F103-DIAG-UNVERIFIED"
+OUT = Path("build/diagnostic-f103/diag-02")
+STEM = "OpenQ5-F103-DIAG-02-UNVERIFIED"
 ORIGIN, TEXT, LIMIT = 0x08007000, 0x0800f000, 0x0807a800
 RAM, STACK = 0x20000000, 0x2000f690
 RESERVED = {7, 8, 9, 10, 13}
@@ -125,7 +125,7 @@ def main():
 	report = {
 		"status": "UNVERIFIED OFFLINE ONLY. Do not install.",
 		"format": "Plain application bytes. No bootloader or vendor update wrapper.",
-		"target": "OpenQ5 F103 DIAG-01, assumed Robin Nano V1.2 STM32F103VE",
+		"target": "OpenQ5 F103 DIAG-02, Robin Nano V1.2 STM32F103VE",
 		"base": hex(ORIGIN), "bytes": len(raw), "vectors": 76,
 		"reset": hex(symbols["diag_reset"]), "fault": hex(symbols["diag_fault"]),
 		"stack_top": hex(STACK), "sections": sections,

@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Check the Q5 SD build process on the reviewed DIAG-01 only. No device I/O."""
+"""Check the Q5 SD build process on the reviewed DIAG-02 only. No device I/O."""
 from io import BytesIO
 import json
 from pathlib import Path
@@ -17,14 +17,14 @@ from diagnostic_session import session
 
 # These identify the frozen review, the external build tool and its output.
 # Never use this as a converter for an arbitrary file or a vendor application.
-REVIEW_SHA = "911f8b0edfb3c5f11aa932af897c3ad97507472ce9703bb2211731033470fc72"
-RAW_SHA = "3a33b50561587724044aea30039f4d7b7983149b56ca36537e90133157824f23"
+REVIEW_SHA = "9b9c6ac63161da2c690b2fc0b33c377305a9a27fb252ca415c12a8e1f7f2f955"
+RAW_SHA = "89c8378141ba05337f2a4fd3bf38d8556ba26287bb2084f2a1703edf6ce9053a"
 TOOL_SHA = "3a31d672edc333b79345be753906e88f069b782504a18310632b73d690c57811"
-CANDIDATE_SHA = "068a1359e855147cbc95ff2f0946ec61ce2455496980795c44935dacf074d6d0"
-TOOL = OUT/"tools/klipper-v0.14.0/update_mks_robin.py"
+CANDIDATE_SHA = "5aef7ddf9943f74baa950a8fdc9f8679bdb6635dee8873230209d68c87303faf"
+TOOL = OUT.parent/"tools/klipper-v0.14.0/update_mks_robin.py"
 RESULT = OUT/(STEM+"-SD-REVIEW.zip")
 MEMBER = STEM+".candidate"
-NOTICE = b"""OPENQ5 DIAG-01 | SD FORMAT REVIEW ONLY | DO NOT INSTALL
+NOTICE = b"""OPENQ5 DIAG-02 | SD FORMAT REVIEW ONLY | DO NOT INSTALL
 
 Keep this archive off removable media. No file in it uses an update name.
 This is the result of a host packaging check for the Q5 V1.2 F103.
@@ -35,7 +35,7 @@ See docs/F103-recovery.md in the OpenQ5 checkout.
 
 
 def reviewed(blob):
-	check(digest(blob) == REVIEW_SHA, "Need the exact DIAG-01 review-03 ZIP")
+	check(digest(blob) == REVIEW_SHA, "Need the exact DIAG-02 review ZIP")
 	with ZipFile(BytesIO(blob)) as package:
 		raw, symbols, sections = inspect(package.read(STEM+".elf"))
 		check(digest(raw) == RAW_SHA and raw == package.read(STEM+".bin"), "Wrong diagnostic")

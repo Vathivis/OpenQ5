@@ -1,8 +1,8 @@
-# OpenQ5 F103 DIAG-01
+# OpenQ5 F103 DIAG-02
 
-**Offline review only. Do not install this image.** The build contains our own application, startup code and display font. It has no bootloader or vendor update wrapper. The first release name, 2.6, remains reserved.
+**DIAG-02 is for offline review.** On 30 December 2026 the owner reported that DIAG-01 started on the Q5 and the display was upside down. DIAG-02 changes the screen orientation and the build identifiers. It has no hardware result yet. The first release name, 2.6, remains reserved.
 
-This is a small program for the assumed Robin Nano V1.2 with an STM32F103VE. It tests a separate boot path. It cannot print, move, heat, home, calibrate, upload a file or save settings. It does not link the printer application. The [stock reconstruction count](F103-readiness.md) is unchanged.
+This is a small program for the Robin Nano V1.2 with an STM32F103VE. It contains our own startup code, application and font. It cannot print, move, heat, home, calibrate, upload a file or save settings. It does not link the printer application. The [stock reconstruction count](F103-readiness.md) is unchanged.
 
 The [SD compatibility and recovery review](F103-recovery.md) uses the frozen raw archive as input to a separate packaging check. It covers the actual V1.2 update history, SD format, rollback options and limits of USB recovery. Never use the raw archive or a renamed raw binary for an update.
 
@@ -16,23 +16,23 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 
 The [package script](../reconstruction/diagnostic_package.py) builds twice, compares the results and runs the [Cortex-M3 tests](../reconstruction/diagnostic_test.py). It then verifies the archive contents, checksums and load addresses. It takes no device or firmware path. The Python script header lists the dependency versions. The local run used free-threaded Python 3.15.3 and Zig 0.14.1.
 
-The output directory is `build/diagnostic-f103/`. The file `OpenQ5-F103-DIAG-UNVERIFIED-OFFLINE.zip` contains the following files. The adjacent `.zip.sha256` file identifies the complete archive.
+The output directory is `build/diagnostic-f103/diag-02/`. This keeps the earlier DIAG-01 files intact. The file `OpenQ5-F103-DIAG-02-UNVERIFIED-OFFLINE.zip` contains the following files. The adjacent `.zip.sha256` file identifies the complete archive.
 
 | File | Purpose |
 | --- | --- |
 | `OFFLINE-ONLY.txt` | Limits and open hardware checks |
-| `OpenQ5-F103-DIAG-UNVERIFIED.bin` | Plain application bytes for the emulator |
+| `OpenQ5-F103-DIAG-02-UNVERIFIED.bin` | Plain application bytes for the emulator |
 | `.elf` and `.map` with the same name | Linked program, sections, symbols and memory locations |
 | `.json` with the same name | File hashes, source hashes and memory layout |
-| `OpenQ5-F103-DIAG-UNVERIFIED-screen.png` | Pixels written by the ARM program to the simulated display |
+| `OpenQ5-F103-DIAG-02-UNVERIFIED-screen.png` | Pixels written by the ARM program to the simulated display |
 | `OFFLINE-TESTS.json` | Test counts and the SHA-256 of the tested application |
 | `SHA256SUMS` | SHA-256 of each of the seven other files |
 
-The reviewed application is 38,956 bytes. Its SHA-256 is `3a33b50561587724044aea30039f4d7b7983149b56ca36537e90133157824f23`. The build needs 17 input files and no vendor file. A later source change requires a new review. Earlier test builds used the same console identity. Use the complete digest to distinguish them.
+The reviewed application is 38,956 bytes. Its SHA-256 is `89c8378141ba05337f2a4fd3bf38d8556ba26287bb2084f2a1703edf6ce9053a`. The build needs 17 input files and no vendor file. A later source change requires a new review.
 
 ## Replay the packaged program
 
-The [session test](../reconstruction/diagnostic_session.py) loads the binary from the local ZIP and checks it against the ELF. The reviewed archive is 19,816 bytes. Its SHA-256 is `911f8b0edfb3c5f11aa932af897c3ad97507472ce9703bb2211731033470fc72`.
+The [session test](../reconstruction/diagnostic_session.py) loads the binary from the local ZIP and checks it against the ELF. The reviewed archive is 19,919 bytes. Its SHA-256 is `9b9c6ac63161da2c690b2fc0b33c377305a9a27fb252ca415c12a8e1f7f2f955`.
 
 ```powershell
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/diagnostic_session.py
@@ -40,11 +40,22 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 
 In each display model, the program reads a simulated card and reports the touch point and temperatures. It rejects nine control commands. The test then forces a temperature conversion timeout, a touch transfer timeout and a card data error. It restores the inputs and checks that every pixel returns to its previous value. The test keeps the output checks active during all three failures.
 
-Open `build/diagnostic-f103/session/` to see `simulated-read-only.png`, `simulated-timeouts.png` and the two serial transcripts. They come from the program in the archive. They contain no measurements from the printer.
+Open `build/diagnostic-f103/diag-02/session/` to see `simulated-read-only.png`, `simulated-timeouts.png` and the two serial transcripts. They come from the program in the archive. They contain no measurements from the printer.
+
+## Display orientation
+
+The [diagnostic](../diagnostic/f103/panel.c) now uses the reversed landscape values from the [reconstructed Q5 controller setup](../src/f103/lcd_setup.c). LCD command `0x36` reverses both address directions. The pixel format, color order and 320 × 240 window stay the same. The diagnostic reports raw touch samples. It has no touch buttons or coordinate conversion.
+
+| Panel ID | DIAG-01 | DIAG-02 |
+| --- | --- | --- |
+| `9341` | `0xE8` | `0x28` |
+| `8552` | `0xA4` | `0x64` |
+
+The previous simulator ignored the address mode. The [display model](../reconstruction/diagnostic_panel.py) now uses the observed mounting for each possible panel ID. It checks the header stripe at the top left, the touch row and a small window written in the old mode. Replaying both archived programs showed exactly 56 changed pixels after accounting for the rotation, all in the last digit of the header. This held at startup, after a touch and after an SD read on both models. The installed panel ID is unknown.
 
 ## What the program reports
 
-The [console](../diagnostic/f103/board.c) reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-01 UNVERIFIED` and the lock status at startup. The emulator tests these six exact requests. End a line with CR or LF. The diagnostic has no other command handler.
+The [console](../diagnostic/f103/board.c) reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-02 UNVERIFIED` and the lock status at startup. The emulator tests these six exact requests. End a line with CR or LF. The diagnostic has no other command handler.
 
 | Request | Result |
 | --- | --- |
@@ -109,14 +120,14 @@ The [output tests](../reconstruction/diagnostic_gpio.py) observe register writes
 | Interrupted transfers | Six touch transfers and three card transfers entered the fault handler. The select and bus pins were released. All nine restarted and completed a new read. |
 | Reports and peripherals | 72 rejected command lines, 12 serial error cases, ADC and SPI timeouts, two known panel IDs, one unsupported ID, five successful sector reads and 19 SD failure cases. |
 
-An independent offline review of the same application checked all 69 nonreserved exception and interrupt vectors by direct dispatch. It interrupted the startup sequence at 569 instruction boundaries in two initial states. These 1,138 runs and four clock cases completed 1,142 simulated restarts. The checks began after the vector table change and its two barriers. They cannot establish behavior before that point or reproduce hardware exception latency. These separate review counts are outside `OFFLINE-TESTS.json`.
+The separate thermal test harness ran on DIAG-02 with its expected serial identity updated. It checked all 69 nonreserved exception and interrupt vectors by direct dispatch. It interrupted the startup sequence at 569 instruction boundaries in two initial states. These 1,138 runs and four clock cases completed 1,142 simulated restarts. The checks began after the vector table change and its two barriers. They cannot establish behavior before that point or reproduce hardware exception latency. These separate review counts are outside `OFFLINE-TESTS.json`.
 
 The independent review also interrupted 44 peripheral operations. Each case restarted successfully. Seven interruptions left the SDIO power register at 3 with the controller clock off. When a latch was stuck active and the mode was writable, 39 cases returned the pin to input mode. **If the output was already active and both the latch and mode were stuck, the program detected the fault but could not stop the drive.** The review forced that combination separately on all 13 pins. This is a simulated failure condition. The actual board has not been tested.
 
-## What blocks a first board test
+## Remaining hardware checks
 
 1. The owner confirmed V1.2 and previous successful F103 updates on this board. Verify the exact MCU marking, heater and driver polarity, and pin mapping before electrical tests. Record the physical off levels across power-up, reset, the bootloader handoff and faults with the loads isolated. Firmware cannot control the interval before its first instruction. A register check cannot measure connector voltage.
-2. Keep the two verified recovery applications separate from the test card. The published Q5 format and application offset match the offline checks. The actual loader's acceptance, erase behavior, watchdog state and handoff remain untested. The application assumes privileged Cortex-M3 execution and usable SRAM.
+2. Keep the two verified recovery applications separate from the test card. The owner reported a successful DIAG-01 update. DIAG-02 still needs a hardware check. The first boot did not measure erase behavior, watchdog timing or electrical states during handoff.
 3. Validate the actual clock, display controller, touch wiring, sensor types, SD timing and serial interface under a separately authorized bench test. Keep the printer out of service until the results support the next step.
 
-**Do not rely on USB for recovery.** The [archived GRID10 log](GRID10.md#hardware-checks) shows a previous application answered serial commands. The [board drawings and ST bootloader table](F103-recovery.md#why-the-usb-socket-is-not-the-fallback) explain why this does not establish a USB update path. No connection or installation was attempted.
+**Do not rely on USB for recovery.** The [archived GRID10 log](GRID10.md#hardware-checks) shows a previous application answered serial commands. The [board drawings and ST bootloader table](F103-recovery.md#why-the-usb-socket-is-not-the-fallback) explain why this does not establish a USB update path.

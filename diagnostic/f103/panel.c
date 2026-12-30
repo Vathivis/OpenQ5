@@ -72,7 +72,7 @@ static void draw_page(void) {
 	box(0, 0, 320, 41, HEADER);
 	box(0, 0, 5, 41, MINT);
 	label(16, 10, 3, "OPENQ5", WHITE, HEADER);
-	label(138, 14, 2, "F103 / DIAG 01", MUTED, HEADER);
+	label(138, 14, 2, "F103 / DIAG 02", MUTED, HEADER);
 	box(16, 55, 10, 10, MINT);
 	label(34, 53, 2, "HEAT OFF", WHITE, BACKGROUND);
 	box(162, 55, 10, 10, MINT);
@@ -115,8 +115,10 @@ const char *diag_panel_start(void) {
 	}
 	COMMAND = 0x11;  // leave sleep
 	diag_delay_us(120000);
+	// Use the Q5's reversed landscape setting on both controllers.
+	// Change both address directions and keep the original color order.
 	COMMAND = 0x36;
-	DATA = display == 0x9341 ? 0xe8 : 0xa4;
+	DATA = display == 0x9341 ? 0x28 : 0x64;
 	COMMAND = 0x3a;
 	DATA = display == 0x9341 ? 0x55 : 5;
 	COMMAND = 0x29;

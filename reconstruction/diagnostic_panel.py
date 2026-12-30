@@ -10,6 +10,9 @@ COMMAND, DATA = 0x6001fffe, 0x60020000
 FSMC = 0xa0000000
 AHB, D, C = 0x40021014, 0x40011400, 0x40011000
 WIDTH, HEIGHT = 320, 240
+# The owner saw DIAG-01 upside down. Model that mounting for either
+# supported ID. Only the two landscape settings are used by the Q5.
+DIAG01_MODE = {0x9341: 0xe8, 0x8552: 0xa4}
 
 
 class Panel:
@@ -17,6 +20,7 @@ class Panel:
 		self.board, self.identifier = board, identifier
 		self.command = self.pixels = self.remaining = 0
 		self.reg = {}
+		self.inverted = None
 		self.screen = [None]*(WIDTH*HEIGHT)
 		self.ids = []
 		u = board.u
@@ -44,6 +48,7 @@ class Panel:
 			if value in (0xd3, 4):
 				self.ids.append(value)
 			elif value == 0x2c:
+				check(self.inverted is not None, "Missing LCD address mode")
 				x0, x1 = self.reg[0x2a] >> 16, self.reg[0x2a] & 65535
 				y0, y1 = self.reg[0x2b] >> 16, self.reg[0x2b] & 65535
 				check(0 <= x0 <= x1 < WIDTH and 0 <= y0 <= y1 < HEIGHT)
@@ -54,12 +59,19 @@ class Panel:
 		elif self.command == 0x2c:
 			check(self.remaining > 0)
 			y, x = divmod(self.index, self.w)
-			self.screen[self.start+y*WIDTH+x] = value
+			# Reverse the position on the whole panel, including for a
+			# single changed glyph in a small address window.
+			index = self.start+y*WIDTH+x
+			self.screen[-1-index if self.inverted else index] = value
 			self.pixels += 1
 			self.remaining -= 1
 			self.index += 1
 		else:
 			check(self.command in (0x2a, 0x2b, 0x36, 0x3a) and value < 256)
+			if self.command == 0x36:
+				change = value ^ DIAG01_MODE[self.identifier]
+				check(change in (0, 0xc0), "Unexpected landscape address mode", hex(value))
+				self.inverted = change == 0
 			self.reg[self.command] = self.reg[self.command] << 8 | value
 
 	def png(self):
@@ -75,9 +87,27 @@ class Panel:
 		return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR", header)+chunk(b"IDAT", zlib.compress(data))+chunk(b"IEND", b"")
 
 
+def check_previous_orientation(panel):
+	# Exercise the old mode on the display model alone. The address
+	# window and pixel order must both rotate, including on a partial draw.
+	def send(command, *values):
+		panel.write(None, None, COMMAND, 2, command, None)
+		for value in values:
+			panel.write(None, None, DATA, 2, value, None)
+
+	send(0x36, DIAG01_MODE[panel.identifier])
+	send(0x2a, 0, 8, 0, 9)
+	send(0x2b, 0, 4, 0, 5)
+	send(0x2c, 1, 2, 3, 4)
+	for y in range(2):
+		start = (HEIGHT-6+y)*WIDTH + WIDTH-10
+		check(panel.screen[start:start+2] == ([4, 3] if y == 0 else [2, 1]),
+			"DIAG-01 window did not rotate")
+
+
 def tests(board, raw, names):
 	screens = []
-	for identifier, mode, colors in ((0x9341, 0xe8, 0x55), (0x8552, 0xa4, 5)):
+	for identifier, mode, colors in ((0x9341, 0x28, 0x55), (0x8552, 0x64, 5)):
 		b = board(raw, names, display=identifier)
 		panel = b.panel
 		b.exchange()
@@ -85,8 +115,10 @@ def tests(board, raw, names):
 		check(panel.ids == ([0xd3] if identifier == 0x9341 else [0xd3, 4]))
 		check(panel.reg[0x36] == mode and panel.reg[0x3a] == colors)
 		check(not panel.remaining and None not in panel.screen and b.get(D+12) & (1 << 13))
+		check(panel.screen[0] == 0x572f and panel.screen[-1] == 0x11a7, "Header stripe is not at top left")
 		check(b.get(0xe000e010) == 5 and b.get(0xe000e014) == 1999999)
 		initial = panel.png()
+		pixels = panel.screen.copy()
 		count = panel.pixels
 		b.tick = True
 		b.exchange()
@@ -95,11 +127,15 @@ def tests(board, raw, names):
 		b.tick = True
 		b.exchange()
 		check(0 < panel.pixels-count < 5000 and panel.png() != initial)
+		changed = [divmod(i, WIDTH) for i, pixel in enumerate(panel.screen) if pixels[i] != pixel]
+		check(changed and all(160 <= y < 174 and 16 <= x < 304 for y, x in changed),
+			"Touch update outside the displayed row")
 		screens.append(initial)
 		b.sensors.touch[0x90] = 0
 		b.tick = True
 		b.exchange()
 		check(panel.png() == initial)
+		check_previous_orientation(panel)
 	check(screens[0] == screens[1])
 	(OUT/(STEM+"-screen.png")).write_bytes(screens[0])
 	b = board(raw, names, display=0x9325)

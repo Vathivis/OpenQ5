@@ -153,7 +153,7 @@ static int matches(const char *input, const char *expected) {
 	return !*input && !*expected;
 }
 
-static const char identity[] = "FIRMWARE_NAME:OpenQ5 F103 DIAG-01 UNVERIFIED\r\n";
+static const char identity[] = "FIRMWARE_NAME:OpenQ5 F103 DIAG-02 UNVERIFIED\r\n";
 static const char status[] = "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF\r\n";
 static DiagReadings readings;
 static const char *panel_id;
