@@ -1,6 +1,6 @@
 # Q5 F103 boot and recovery
 
-**The owner reported a successful DIAG-01 boot on 30 December 2026.** The screen was upside down. [DIAG-02 Tools](F103-diagnostic.md#using-the-menu) adds a read-only menu to the orientation fix. Only DIAG-01 has a hardware report. Neither electrical output levels nor a physical rollback have been verified.
+**DIAG-01 and DIAG-02 Tools both booted on this Q5.** The [DIAG-02 Tools hardware report](F103-diagnostic.md#first-hardware-observations) confirms the upright screen, basic touch input and USB serial identification. Temperature accuracy, electrical output levels and physical rollback remain unverified.
 
 ## What applies to this printer
 
@@ -78,7 +78,7 @@ Sheet 1 of both V1.2 drawings identifies J11 as the SWD header with SWDIO, SWCLK
 
 1. Keep the verified recovery files separate from the test medium. Arrange access to board service if a failed loader would leave the machine unavailable.
 2. Plan an isolated controller test with heater and motor loads disconnected. Verify the fitted board, output polarities and the off levels at reset and through the loader interval. Firmware cannot enforce those levels before it starts. Never work on energized printer wiring.
-3. A separately authorized test must confirm DIAG-02 startup, screen orientation, inactive outputs and the return to a known working application. The [diagnostic safety tests](F103-diagnostic.md#startup-and-output-checks) cover software behavior only. Neither display status nor serial text can measure heater power.
+3. A separate bench test is still needed for inactive outputs and the return to a known working application. The [diagnostic safety tests](F103-diagnostic.md#startup-and-output-checks) cover software behavior only. Neither display status nor serial text can measure heater power.
 
 ## Repeat the offline check
 

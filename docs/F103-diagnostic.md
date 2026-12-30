@@ -1,10 +1,25 @@
 # OpenQ5 F103 DIAG-02 Tools
 
-**DIAG-02 Tools has passed simulation only.** On 30 December 2026 the owner reported that DIAG-01 started on the Q5 and the display was upside down. DIAG-02 Tools keeps the rotation correction from the first DIAG-02 build and adds read-only diagnostics. It has no hardware result yet. The first release name, 2.6, remains reserved.
+**DIAG-02 Tools booted on the Q5. Temperature accuracy is unresolved.** The owner reported that the DIAG-01 display was upside down. DIAG-02 Tools corrects the orientation and adds read-only diagnostics. The first release name, 2.6, remains reserved.
 
 This is a small program for the Robin Nano V1.2 with an STM32F103VE. It contains our own startup code, application and font. It cannot print, move, heat, home, calibrate the printer, upload a file or save settings. It does not link the printer application. The [stock reconstruction count](F103-readiness.md) is unchanged.
 
 The [SD compatibility and recovery review](F103-recovery.md) uses the frozen raw archive as input to a separate packaging check. It covers the actual V1.2 update history, SD format, rollback options and limits of USB recovery. Never use the raw archive or a renamed raw binary for an update.
+
+## First hardware observations
+
+The owner installed the 46,012-byte DIAG-02 Tools build on 30 December 2026. The owner confirmed an upright menu, advancing uptime and working touch buttons. The photo of the TEMP page at 00:03:20 shows 28.0 °C for the tool (ADC 3886) and 27.8 °C for the bed (ADC 3888). The owner reported room air at 18.7 °C and no recent bed heating.
+
+USB at 115200 baud returned `FIRMWARE_NAME:OpenQ5 F103 DIAG-02 TOOLS UNVERIFIED`. The first full report at 00:05:40 showed 27.9 °C and 27.7 °C. Some requests timed out or returned an error. A retry with complete lines returned nine pairs from 00:07:01 through 00:07:14. The following table separates those readings from the device history.
+
+| Channel | ADC in nine readings | Mean | Difference from room air | Device range since startup |
+| --- | --- | --- | --- | --- |
+| Tool | 3884–3886 | 28.1 °C | +9.4 °C | 27.6–28.6 °C |
+| Bed | 3886–3890 | 27.7 °C | +9.0 °C | 27.1–28.1 °C |
+
+There was no sustained rise in the recorded samples. Room air is not a measurement of either sensor. The readings do not establish bed temperature or heater power. Replaying the four ADC counts from the photo and first USB report in the linked ARM program reproduced the displayed values. The type 1 table gives 18.8 °C at 3952 counts. A shared measurement error is possible. The [diagnostic ADC sequence](../diagnostic/f103/sensors.c) resets ADC1 for each batch and omits the calibration in [the reconstructed startup](../src/f103/thermal_adc.c#L113-L118). [ST describes ADC self-calibration](https://www.st.com/resource/en/application_note/an2834-how-to-get-the-best-adc-accuracy-in-stm32-microcontrollers-stmicroelectronics.pdf#page=20). Test calibrated and uncalibrated counts against a separate temperature measurement before considering any correction.
+
+The USB report identified LCD `8552`, 320 × 240 and 512 KiB flash. The MCU and revision fields were zero and do not identify the part. Touch alignment passed in RAM with swapped axes, X reversed and Y forward. The tower inputs were low and the probe input high. All four showed open. Switch transitions and the application SD reader remain untested. The firmware reported heater and motor locks and disabled writes. Their electrical effect was not measured.
 
 ## Using the menu
 
@@ -70,7 +85,7 @@ The [diagnostic](../diagnostic/f103/panel.c) now uses the reversed landscape val
 | `9341` | `0xE8` | `0x28` |
 | `8552` | `0xA4` | `0x64` |
 
-The previous simulator ignored the address mode. The [display model](../reconstruction/diagnostic_panel.py) now uses the observed mounting for each possible panel ID. It checks the header stripe at the top left, the touch row and a small window written in the old mode. The DIAG-02 Tools menu has identical startup pixels in both models. The installed panel ID is unknown.
+The previous simulator ignored the address mode. The [display model](../reconstruction/diagnostic_panel.py) now uses the observed mounting for each possible panel ID. It checks the header stripe at the top left, the touch row and a small window written in the old mode. The DIAG-02 Tools menu has identical startup pixels in both models. The installed panel reported ID `8552`.
 
 ## What the program reports
 
@@ -150,7 +165,7 @@ The independent review also interrupted 44 peripheral operations. Each case rest
 ## Remaining hardware checks
 
 1. The owner confirmed V1.2 and previous successful F103 updates on this board. Verify the exact MCU marking, heater and driver polarity, and pin mapping before electrical tests. Record the physical off levels across power-up, reset, the bootloader handoff and faults with the loads isolated. Firmware cannot control the interval before its first instruction. A register check cannot measure connector voltage.
-2. Keep the two verified recovery applications separate from the test card. The owner reported a successful DIAG-01 update. DIAG-02 still needs a hardware check. The first boot did not measure erase behavior, watchdog timing or electrical states during handoff.
-3. Validate the actual clock, display controller, touch wiring, sensor types, SD timing and serial interface under a separately authorized bench test. Keep the printer out of service until the results support the next step.
+2. Keep the two verified recovery applications separate from the test card. The owner reported successful DIAG-01 and DIAG-02 Tools updates. These boots did not measure erase behavior, watchdog timing or electrical states during handoff.
+3. Check the clock frequency, temperature accuracy, switch transitions, SD timing and intermittent serial timeouts. Keep the printer out of service until the results support the next step.
 
 **Do not rely on USB for recovery.** The [archived GRID10 log](GRID10.md#hardware-checks) shows a previous application answered serial commands. The [board drawings and ST bootloader table](F103-recovery.md#why-the-usb-socket-is-not-the-fallback) explain why this does not establish a USB update path.
