@@ -70,7 +70,7 @@ static void acknowledge(void) {
 }
 
 static int chunk(const char *line, unsigned length, uint32_t checksum) {
-	if (!rx.mode || length < 18 || length > 9+2*CHUNK || (length-9)%8 ||
+	if (!rx.mode || length < 9+8 || length > 9+2*CHUNK || (length-9)%8 ||
 			!hexadecimal(line+1, length-1))
 		return 0;
 	unsigned offset = parse(line+1, 8);

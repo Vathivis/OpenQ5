@@ -6,14 +6,16 @@
 from collections import deque
 from unicorn import arm_const as arm
 from dataclasses import replace
+from io import BytesIO
 from struct import pack_into
 import sys
 import zlib
 
 from diagnostic_f103 import ORIGIN, check
 from diagnostic_gpio import OUTPUTS
+from diagnostic_package import archive
 from diagnostic_test import VTOR
-from usb_client import (Image, SerialLink, UpdateError, decode, healthy, info, monitor, recover,
+from usb_client import (Image, SerialLink, UpdateError, decode, healthy, info, load_bundle, monitor, recover,
 	packet, transfer, update, validate)
 from usb_f103 import PREFIX, SIZE, SLOTS, header, images
 from usb_model import Machine
@@ -74,6 +76,30 @@ def start(raw, names, expected, lcd=0xffff):
 	return b
 
 
+def pages(length):
+	return (PREFIX+length+2047)//2048
+
+
+def final_blocks(raw, slots, names):
+	# A valid application can end on a page boundary or just four bytes later.
+	# Pad the linked image after its code. Never launch or confirm a test variant.
+	old, new = target(slots, "A", 1), target(slots)
+	b = start(raw, names, old)
+	monitor(b, old)
+	size = pages(new.length)*2048-PREFIX
+	for length in (size, size+4):
+		data = slots["B"].ljust(length, b"\xa5")
+		item = replace(new, length=length, crc=zlib.crc32(data))
+		before = b.cold_image()
+		transfer(b, item, data, False)
+		check(b.cold_image() == before)
+		erased = b.erase
+		transfer(b, item, data, True)
+		check(b.erase-erased == pages(length))
+		check(b.flash_snapshot("B")[PREFIX:PREFIX+length] == data)
+		start(b.cold_image(), names, old)
+
+
 def complete(raw, slots, names):
 	first, second = target(slots, "A", 1), target(slots)
 	b = start(raw, names, first, 0x8552)
@@ -85,7 +111,7 @@ def complete(raw, slots, names):
 	old = b.flash_snapshot("A")
 	result = update(link, slots, install=True)
 	check(result == second and b.flash_snapshot("A") == old)
-	check(b.get(VTOR) == SLOTS["B"]+PREFIX and b.erase == 8)
+	check(b.get(VTOR) == SLOTS["B"]+PREFIX and b.erase == pages(second.length))
 	check(b.flash_snapshot("B")[:32] == header("B", slots["B"], 2))
 	check(b.flash_snapshot("B")[PREFIX:PREFIX+second.length] == slots["B"])
 	check(b.cold_image()[:SLOTS["A"]-ORIGIN] == before[:SLOTS["A"]-ORIGIN])
@@ -100,7 +126,7 @@ def complete(raw, slots, names):
 	check(next_a == target(slots, "A", 3) and b.flash_snapshot("B") == old)
 	check(b.flash_snapshot("A")[PREFIX:PREFIX+next_a.length] == slots["A"])
 	start(b.cold_image(), names, next_a)
-	check(b.erase == 8)
+	check(b.erase == pages(next_a.length))
 	return ab
 
 
@@ -172,16 +198,17 @@ def failures(raw, slots, names):
 	monitor(b, old)
 	rejected(transfer, b, replace(new, crc=new.crc ^ 1), slots["B"], True)
 	start(b.cold_image(), names, old)
-	for count in (1, 6, 32, 61):
+	total = (new.length+255)//256
+	for count in (1, 6, total//2, total):
 		b = start(raw, names, old)
 		monitor(b, old)
 		blocks(b, new, slots["B"], count)
 		start(b.cold_image(), names, old)
 	b = start(raw, names, old)
 	monitor(b, old)
-	b.dropped = {"00000000", "00000500", "00003C00"}
+	b.dropped = {"00000000", "00000500", f"{(total-1)*256:08X}"}
 	transfer(b, new, slots["B"], True)
-	check(not b.dropped and b.erase == 8)
+	check(not b.dropped and b.erase == pages(new.length))
 	start(b.cold_image(), names, old)
 	check(b.request(packet("T"+replace(new, sequence=4).fields())) == "ERR Q5")
 	check(decode(b.request(packet("T"+new.fields()), transition=True)) == ("APP", new, "TRIAL"))
@@ -218,12 +245,25 @@ def safety(raw, slots, names):
 		b.guard.check_idle()
 
 
+def bundles(slots):
+	a, b = slots["A"], slots["B"]
+	expected = {"A.slot": a, "B.slot": b}
+	check(load_bundle(BytesIO(archive(expected))) == slots)
+	for files in ({"A.slot": a}, {**expected, "extra.slot": a}, {"A.slot": b, "B.slot": a},
+			{**expected, "A.slot": a[:-4]}, {**expected, "B.slot": b[:-1]+bytes([b[-1]^1])}):
+		rejected(load_bundle, BytesIO(archive(files)))
+
+
 def verify():
 	raw, slots, names = images()
 	for slot in slots:
 		validate(slot, slots[slot])
+	bundles(slots)
+	print("PASS USB archive and five invalid bundles", flush=True)
 	ab = complete(raw, slots, names)
 	print("PASS RAM check, A-B-A, both displays, cold defaults and exact byte comparison", flush=True)
+	final_blocks(raw, slots, names)
+	print("PASS page-aligned and four-byte final blocks in RAM and staging", flush=True)
 	damage(ab, slots, names)
 	print("PASS 12 damaged slots, six incorrect contracts with correct CRC and no valid slot", flush=True)
 	failures(raw, slots, names)
