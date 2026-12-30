@@ -1,6 +1,6 @@
 # Native temperature controller
 
-This controller runs in offline ARM tests and the DEV-04 preview. It has no GPIO backend and is absent from DEV-03. Do not use the test settings as calibration data. The [real cold pulses](F103-bench.md#cold-heater-response) have not established the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
+This controller runs in offline ARM tests and the file preview from DEV-04 onward. It has no GPIO backend and is absent from DEV-03. Do not use the test settings as calibration data. The [real cold pulses](F103-bench.md#cold-heater-response) have not established the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
 
 ## Configuration
 
@@ -18,12 +18,23 @@ The [controller](../firmware/f103/temperature.c) returns a pair of requested dut
 - Stop at an overshoot of 10 °C during active control or after five seconds more than 5 °C from a previously reached target. In the off or cooling state a rise of 10 °C from the lowest reading also stops the controller. A long ambient rise can trip this conservative test.
 - Require three readings within 1 °C before reporting ready. For simulated extrusion require at least 170 °C at both the target and the sensor and a fresh ready state. No command in DEV-03 can request an extrusion.
 
+## DEV-14 target changes
+
+The preview clears the requested power, the ready flag and the stored PID error when a target changes. It uses the next sensor pair to decide if the previous fault timer can end. Commands between samples cannot restart a warmup or drift timer by themselves. A lower target can start passive cooling. A new warmup has its normal time limit. The minimum reading persists across off and passive cooling. The last passive sample must pass the rise check before the model can request power again.
+
+For example, the model holds 60 °C, then reads 65.1 °C for 49 samples. The target changes to 64.1 °C and the next two readings are 69.2 °C. Both readings are still more than 5 °C above their target. DEV-13 stopped after 9.9 seconds of continuous error. DEV-14 stops after 5.0 seconds on either channel. A reading of 69.1 °C is exactly 5 °C high and clears the drift timer. A rise to 10 °C above an active target still stops the model immediately.
+
+The [retarget tests](../reconstruction/native_retarget_test.py) check 77 starts and 7,263 simulated sensor pairs. They include timestamp wrap, changes between samples, cooling, renewed warmup, high and low drift, and a new target during a passive rise. Two abrupt temperature jumps now trip the passive rise test before the first active request. The active fault tests also run after a normal sample with power requested.
+
+The [file preview](F103-job-preview.md#check-a-lower-nozzle-target) uses the same checks. A loss of the ready condition during a simulated extrusion must stop the move before the next extruder pulse. These changes apply to the model only. The physical heater controls remain separate.
+
 ## Verification
 
 Run the [ARM test](../reconstruction/native_temperature_test.py) with the project interpreter.
 
 ```powershell
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_temperature_test.py
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_retarget_test.py
 ```
 
 The test accepted one settings record and rejected 31 invalid records. It checked 43 initializations and 3,615 paired samples, including counter wrap, output limits, sensor failures, missed samples, stalled heating, drift, overheating and an external stop. The test also checks the three-sample derivative, integral and on/off hysteresis against known duty values.

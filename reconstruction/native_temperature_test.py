@@ -112,7 +112,7 @@ def profiles(arm):
 	print("PASS temperature settings, one decoded profile and 31 rejections")
 
 
-def faults(m):
+def faults(m, *, wait_for_duty=False):
 	for i, value in ((0, 2), (1, 0), (1, 256), (2, 0), (2, -1), (2, 500001),
 			(3, -1), (3, 100001), (4, -1), (4, 600001)):
 		g = list(TOOL)
@@ -151,6 +151,10 @@ def faults(m):
 		m.sample(211, 201, expect=SLOW, channel=i)
 	m.start()
 	m.target(0, 600)
+	# DEV-14 monitors the final passive interval. Establish active
+	# duty before injecting a jump intended for the active regulator.
+	if wait_for_duty:
+		require(m.sample(210, 200)[0])
 	for _ in range(3):
 		m.sample(600, 200)
 	require(m.ready(0))
@@ -159,6 +163,8 @@ def faults(m):
 	m.sample(540, 200, expect=LOST, channel=0)
 	m.start()
 	m.target(1, 600)
+	if wait_for_duty:
+		require(m.sample(210, 200)[1])
 	m.sample(210, 700, expect=HIGH, channel=1)
 	m.warm()
 	m.target(0, 0)

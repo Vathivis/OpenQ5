@@ -46,6 +46,10 @@ int q5_heat_init(Q5Thermal *t, const Q5HeatGain gain[2], unsigned now) {
 				g->ki < 0 || g->ki > 100000 || g->kd < 0 || g->kd > 600000)
 			return shutdown(t, Q5_HEAT_PROFILE, i);
 		r->gain = *g;
+#if OPENQ5_REVISION >= 14
+		r->observed_target = 0;
+		r->requested_at = now;
+#endif
 		t->temperature[i] = t->target[i] = t->duty[i] = 0;
 		stage(r, OFF, 0, now);
 		reset(r, 0);
@@ -73,6 +77,12 @@ int q5_heat_set(Q5Thermal *t, unsigned i, int target, unsigned now) {
 	t->target[i] = target;
 	t->duty[i] = 0;
 	reset(r, value);
+#if OPENQ5_REVISION >= 14
+	// A command changes the request immediately. Only an observed
+	// temperature pair can end an existing supervision interval.
+	r->stable = 0;
+	r->requested_at = now;
+#else
 	if (!target)
 		stage(r, OFF, value, now);
 	else if (value > target+10)
@@ -82,8 +92,45 @@ int q5_heat_set(Q5Thermal *t, unsigned i, int target, unsigned now) {
 	else if (r->stage != RISING)
 		stage(r, RISING, value, now);
 	// A repeated or increased target must not extend an existing rise test.
+#endif
 	return 1;
 }
+
+#if OPENQ5_REVISION >= 14
+static void apply_request(Q5Regulator *r, int previous, int value, int target) {
+	if (target == r->observed_target)
+		return;
+	if (r->stage == HOLDING) {
+		// Raising the target during an overshoot is not a request
+		// to cool. Keep the active high and loss checks in force.
+		// A previous reading inside the new band is not a recovery
+		// if the next pair is still more than 5 C high.
+		int still_high = r->away && previous > r->observed_target+50 && value > target+50;
+		if (target >= r->observed_target && (previous > target+10 || still_high)) {
+			r->observed_target = target;
+			return;
+		}
+		// Preserve the old loss deadline while both targets are
+		// missed, or until a new in-band target actually settles.
+		int error = target-value;
+		if (r->away && r->observed_target-value > 50 &&
+				(error > 50 || (error >= -10 && error <= 10)))
+			return;
+	}
+	r->observed_target = target;
+	if (!target || previous > target+10) {
+		// OFF and COOLING share the low point until heating resumes.
+		int low = previous;
+		if ((r->stage == OFF || r->stage == COOLING) && r->base < low)
+			low = r->base;
+		stage(r, target ? COOLING : OFF, low, r->requested_at);
+	} else if (previous >= target-10) {
+		stage(r, HOLDING, previous, r->requested_at);
+	} else if (r->stage != RISING) {
+		stage(r, RISING, previous, r->requested_at);
+	}
+}
+#endif
 
 static enum Q5HeatFault monitor(Q5Regulator *r, unsigned i, int value, int target, unsigned now) {
 	int error = target-value;
@@ -113,6 +160,13 @@ static enum Q5HeatFault monitor(Q5Regulator *r, unsigned i, int value, int targe
 		} else {
 			r->stable = 0;
 		}
+#if OPENQ5_REVISION >= 14
+		if (r->stable && r->observed_target != target) {
+			if (r->stable < LOCK_SAMPLES)
+				return Q5_HEAT_OK;
+			r->observed_target = target;
+		}
+#endif
 		if (error > 50 || error < -50) {
 			if (!r->away)
 				r->started = now;
@@ -170,6 +224,13 @@ int q5_heat_sample(Q5Thermal *t, unsigned now, int tool, int bed, unsigned bad) 
 			stage(r, OFF, value, now);
 			reset(r, value);
 		}
+#if OPENQ5_REVISION >= 14
+		// The reading still belongs to the interval before the new
+		// request. Check passive rise before allowing active duty.
+		if ((r->stage == OFF || r->stage == COOLING) && value-r->base >= 100)
+			return shutdown(t, Q5_HEAT_OFF_RISE, i);
+		apply_request(r, t->temperature[i], value, t->target[i]);
+#endif
 		enum Q5HeatFault reason = monitor(r, i, value, t->target[i], now);
 		if (reason)
 			return shutdown(t, reason, i);

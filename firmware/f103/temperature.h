@@ -18,7 +18,14 @@ typedef struct {
 typedef struct {
 	Q5HeatGain gain;
 	int32_t integral, history[3], base;
-	unsigned cursor, stage, started, away, stable;
+	unsigned cursor, stage, started;
+#if OPENQ5_REVISION >= 14
+	uint8_t away, stable;
+	uint16_t observed_target;
+	unsigned requested_at;
+#else
+	unsigned away, stable;
+#endif
 } Q5Regulator;
 
 typedef struct {

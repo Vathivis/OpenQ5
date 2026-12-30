@@ -89,6 +89,7 @@ def candidate(model, folder, raw, slots, names):
 	rim = b"G28\nG1 Z100\nG1 X74.2375 Y74.25\n"
 	upper = b"M323 S1\nG28\nG1 Z100 F3600\nG1 X-89\nG1 Z196.8375\nG1 Z100\n"
 	switch = b"G28\nG1 Z100 F3600\nG1 X-89\nG1 Z196.6875\nM323 S1\nG1 Z100\n"
+	cooling = b"G28\nM109 S215\nM109 S200\nG1 X1 E0.1\nM104 S0\nM84\n"
 	active = b"G92 E1.25\nG28\nM109 S200\nG1 E1.5 F320\nM104 S0\nM84\n"
 	cases = (
 		(b"G92 E0\n", "COMPLETE", (0, 0, 0, 0)),
@@ -104,6 +105,8 @@ def candidate(model, folder, raw, slots, names):
 		(switch, "COMPLETE", (27375, 32452, 27400, 0)),
 		(upper, "COMPLETE", (27383, 32476, 27424, 0)),
 		(upper.replace(b"8375", b"8500"), "MOVE LIMIT", (11889, 16982, 11930, 0)),
+		(cooling, "COLD EXTRUSION", (832, 816, 780, 0)),
+		(cooling.replace(b"S200", b"R200"), "COMPLETE", (872, 855, 781, 36)),
 	)
 	identity = "FIRMWARE_NAME:OpenQ5 F103 DEV-14"
 	for i, (job, status, steps) in enumerate(cases):
@@ -112,6 +115,8 @@ def candidate(model, folder, raw, slots, names):
 		data = pc.preview(path, profile=profile if grid else None, binary=model)
 		result = data["job"]
 		require(result["status"] == status and result["steps"] == steps, i, result)
+		if job == cooling:
+			require(result["location"] == "LINE 4 OFFSET 24 G1" and result["commands"] == 4, result)
 		if job == toggle:
 			require(result["location"] == "LINE 5 OFFSET 35 M323" and result["grid"].endswith("FILE OFF"), result)
 		if job == file:

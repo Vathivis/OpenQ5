@@ -71,6 +71,21 @@ DEV-14 checks the logical coordinates against the bed radius and height. It adds
 
 The planner and the switch checks are separate. At Y105 with a uniform −2 mm test map, a legal geometric endpoint at Z191.9375 also closes the simulated rear switch. The file preview stops when it checks that last step. It reads no further commands. The separate, unbuffered interpreter stops on the next move before its first step. One step lower, at Z191.9250, the file can switch the grid off and on and return to Z180. A target one step above the limit fails during planning.
 
+## Check a lower nozzle target
+
+This example is for the PC preview only. All temperatures and steps are simulated.
+
+```gcode
+G28
+M109 S215
+M109 S200
+G1 X1 E0.1
+M104 S0
+M84
+```
+
+With `--revision 14`, the third line requests 200 °C and skips the wait for cooling. The nozzle is outside the ready range. The preview reports `COLD EXTRUSION` at line 4, byte 24. It generates zero extruder steps. Replace line 3 with `M109 R200` to wait for cooling as well as heating. The preview then completes with 36 extruder steps. See the [temperature tests](F103-native-temperature.md#dev-14-target-changes) for the fault timers.
+
 ## What runs
 
 The [Python launcher](../reconstruction/preview_job.py) compiles the firmware C sources for 32-bit WebAssembly. The [adapter](../tools/q5-preview.c) supplies a fixed Q5 machine profile, simulated heater settings and a single file on a virtual FAT32 volume. It uses a contiguous cluster chain and reads one sector at a time. The [Node runner](../tools/q5-preview.mjs) supplies only two operations to WebAssembly. It reads from the selected input file and receives report lines.
@@ -83,6 +98,6 @@ The controller, file reader, command parser, travel planner, temperature model a
 uv run --offline --python 3.15t reconstruction/preview_job_test.py
 ```
 
-The [test](../reconstruction/preview_job_test.py) compares 12 complete job reports across both linked DEV-13 ARM slots. It runs the ARM controller with emulated peripherals and selects each file by touch. It compares all reported counters, line positions, errors, grid state and queue results. Cases include two slicer patterns, four pauses in one file, 169 virtual contacts, cold extrusion, missing homing, a stop command, and CRLF across a sector boundary. Thirteen more reports compare the PC and the DEV-14 ARM code. Seven check rim travel, grid changes and the corrected tower limits. Six cover the reset alone, the fixture, a mixed-axis reset, cold extrusion after homing and two heated simulations. From `G92 E1.25`, the virtual move `G1 E1.5` gives 92 steps in absolute mode and 551 in relative mode at 367 steps/mm. The controller truncates each endpoint separately.
+The [test](../reconstruction/preview_job_test.py) compares 12 complete job reports across both linked DEV-13 ARM slots. It runs the ARM controller with emulated peripherals and selects each file by touch. It compares all reported counters, line positions, errors, grid state and queue results. Cases include two slicer patterns, four pauses in one file, 169 virtual contacts, cold extrusion, missing homing, a stop command, and CRLF across a sector boundary. Fifteen more reports compare the PC and the DEV-14 ARM code. Two compare the cooling waits above. Seven check rim travel, grid changes and the corrected tower limits. Six cover the reset alone, the fixture, a mixed-axis reset, cold extrusion after homing and two heated simulations. From `G92 E1.25`, the virtual move `G1 E1.5` gives 92 steps in absolute mode and 551 in relative mode at 367 steps/mm. The controller truncates each endpoint separately.
 
 A separate PC check reads 240,020 bytes with 20,003 commands. It then adds an invalid command and verifies the line, byte offset and unchanged step totals.
