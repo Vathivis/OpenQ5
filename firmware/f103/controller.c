@@ -177,6 +177,13 @@ static void start(Q5State *app) {
 #endif
 			q5_card(app);
 	}
+#if OPENQ5_REVISION >= 9
+	// Decode gains from the same checked record as the geometry.
+	// Reject bad settings before opening the card stream.
+	Q5HeatGain gain[2];
+	if (!error && view.source == Q5_FILE && !q5_saved_heat(gain))
+		error = "EEPROM HEATER PROFILE";
+#endif
 	if (!error && view.source == Q5_FILE)
 		error = q5_job_open(app, &stream, selected);
 	if (error) {
@@ -188,6 +195,13 @@ static void start(Q5State *app) {
 	if (override_grid) {
 		grid = override_grid;
 		rim = override_rim;
+	}
+#endif
+#if OPENQ5_REVISION >= 9
+	if (view.source == Q5_FILE) {
+		if (!q5_preview_with_heat(&view, &machine, Q5_FILE, grid, rim, &stream, gain))
+			q5_job_close();
+		return;
 	}
 #endif
 	if (!q5_preview_begin(&view, &machine, view.source, grid, rim,

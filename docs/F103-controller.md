@@ -32,11 +32,11 @@ The supported grid sizes are 5 through 13. Omit `rim` for uniform spacing. A rea
 | `SIM GRID` | Read the profile and simulate homing and a survey. |
 | `SIM?` | Show the source, state, command count, event count, virtual time, contacts, byte count, step totals and fault. |
 | `SIM PAUSE`, `SIM RESUME`, `SIM CANCEL` | Control only the preview. Pausing freezes the model clock. |
-| `HEATCFG?` | Read both saved heater modes, output limits and PID gains in thousandths. These values do not control the model or the physical heaters. |
+| `HEATCFG?` | Read both saved heater modes, output limits and PID gains in thousandths. DEV-04 through DEV-08 use fixed gains for the preview. [The later file model](F103-native-executor.md#q5-slicer-checks-in-the-development-model) uses the checked gains. No preview controls a heater. |
 | `M105`, `M119`, `STATUS` | Read the physical sensors, switches and lock state. |
 | `M112`, `M81` | Cancel a preview, close the SD reader and stop the application. |
 
-The state codes are 0 ready, 1 running, 2 paused, 3 complete, 4 rejected and 5 cancelled. A count of simulated steps is not a measured position. The preview has no clock synchronization with the printer. The preview time does not predict the duration of a print. The model uses fixed sample gains and a simplified thermal response. It cannot verify safe heater operation.
+The state codes are 0 ready, 1 running, 2 paused, 3 complete, 4 rejected and 5 cancelled. A count of simulated steps is not a measured position. The preview has no clock synchronization with the printer. The preview time does not predict the duration of a print. The demo uses fixed sample gains and a simplified thermal response. It cannot verify safe heater operation.
 
 ### Check a connected controller
 

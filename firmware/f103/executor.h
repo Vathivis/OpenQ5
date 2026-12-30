@@ -43,6 +43,9 @@ typedef struct {
 #ifdef OPENQ5_OVERRIDES
 	Q5Override adjustment;
 #endif
+#if OPENQ5_REVISION >= 9
+	unsigned idle_ms, activity, model_lift, lifting;
+#endif
 } Q5Executor;
 
 // The owner keeps the machine and any completed survey immutable. Time

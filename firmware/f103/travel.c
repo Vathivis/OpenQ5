@@ -211,3 +211,49 @@ int q5_commit_travel(Q5Position *p, Q5Travel *travel) {
 	travel->ready = 0;
 	return 1;
 }
+
+#if OPENQ5_REVISION >= 9
+// A low point near the rim can put the opposite carriage more than
+// one nominal machine height below its switch. At a known position
+// the file model can lift straight up first, with normal path checks.
+// Do not change the limit on the subsequent unreferenced approach.
+enum Q5Plan q5_rehome_lift(Q5Travel *travel, const Q5Position *p, const Q5Delta *d,
+		const Q5Survey *survey, unsigned speed) {
+	travel->path.count = travel->path.index = 0;
+	travel->extrusion = travel->has_path = travel->ready = 0;
+	if (!p->located)
+		return Q5_NOT_HOMED;
+	Q5Point start = point(p), here = start;
+	if (survey) {
+		int correction;
+		if (!q5_survey_correction(survey, here.x, here.y, &correction))
+			return Q5_LIMIT;
+		here.z += correction;
+	}
+	int32_t tower[3];
+	if (!q5_delta_at(d, &here, tower))
+		return Q5_LIMIT;
+	int longest = 0;
+	for (unsigned i = 0; i < 3; ++i) {
+		int distance = d->ceiling[i]+d->trim[i]-tower[i];
+		if (distance < 1)
+			return Q5_LIMIT;
+		if (distance > longest)
+			longest = distance;
+	}
+	if (longest <= d->height+2*Q5_UNITS)
+		return Q5_MODAL;
+	int rise = longest-d->height;
+	for (unsigned i = 0; i < 3; ++i)
+		if (tower[i]+rise > d->ceiling[i]-2*Q5_UNITS)
+			return Q5_LIMIT;
+	Q5Line line = {start, start, speed, p->acceleration};
+	line.to.z += rise;
+	if (!q5_path_begin(&travel->path, d, survey, &line))
+		return Q5_LIMIT;
+	copy(&travel->next, p);
+	travel->next.xyz[2] += rise*(Q5_SCALE/Q5_UNITS);
+	travel->has_path = travel->ready = 1;
+	return Q5_LINE;
+}
+#endif

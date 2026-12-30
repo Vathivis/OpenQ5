@@ -16,7 +16,7 @@ class Algorithms:
 			obj = work/(source.stem+".o")
 			require(obj not in objects, "Duplicate test object", source)
 			build.zig("clang", *build.FLAGS, "-mno-unaligned-access", "-DOPENQ5_NATIVE", "-DOPENQ5_OVERRIDES",
-				"-DOPENQ5_ARCS", "-DOPENQ5_REVISION=6",
+				"-DOPENQ5_ARCS", "-DOPENQ5_REVISION=9",
 				"-c", source, "-o", obj)
 			objects.append(obj)
 		path = work/"check.elf"

@@ -65,6 +65,13 @@ static int sample(Q5Preview *v) {
 int q5_preview_begin(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource source,
 		unsigned grid, unsigned rim, Q5Stream *file) {
 	static const Q5HeatGain simulated[2] = {{1, 255, 14529, 557, 94802}, {0, 255, 196000, 33020, 290000}};
+#if OPENQ5_REVISION >= 9
+	return q5_preview_with_heat(v, m, source, grid, rim, file, simulated);
+}
+
+int q5_preview_with_heat(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource source,
+		unsigned grid, unsigned rim, Q5Stream *file, const Q5HeatGain simulated[2]) {
+#endif
 	unsigned char *bytes = (unsigned char *)v;
 	for (unsigned i = 0; i < sizeof(*v); ++i)
 		bytes[i] = 0;
@@ -73,6 +80,10 @@ int q5_preview_begin(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource sour
 	v->grid = grid;
 	v->rim = rim;
 	v->file = file;
+#if OPENQ5_REVISION >= 9
+	if (!simulated)
+		return 0;
+#endif
 	Q5Node test;
 	Q5Executor *x = &v->exec;
 	Q5Delta d;
@@ -95,6 +106,9 @@ int q5_preview_begin(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource sour
 			return 0;
 		}
 	}
+#if OPENQ5_REVISION >= 9
+	x->model_lift = source == Q5_FILE;
+#endif
 	v->state = Q5_RUNNING;
 	return 1;
 }

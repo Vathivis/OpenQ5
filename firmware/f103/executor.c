@@ -52,6 +52,13 @@ static int live(Q5Executor *x, unsigned now) {
 		return 0;
 	if (!q5_heat_guard(&x->heat, now, 0))
 		return temperature_error(x);
+#if OPENQ5_REVISION >= 9
+	// A dwell or temperature wait can outlast the stepper timeout.
+	// Never infer a known position from the next move after expiry.
+	if (x->idle_ms && x->position.located && x->mode != Q5_RUN_FEED &&
+			x->mode != Q5_RUN_LEVEL && now-x->activity >= x->idle_ms)
+		x->position.located = 0;
+#endif
 	if ((x->mode == Q5_RUN_PAUSED && now-x->started >= 60000) ||
 			(x->mode == Q5_RUN_HEAT && now-x->started >= 300000))
 		return q5_exec_stop(x, Q5_RUN_TIMING, x->mode);
@@ -73,6 +80,10 @@ int q5_exec_sample(Q5Executor *x, unsigned now, int tool, int bed, unsigned bad)
 }
 
 static int finish(Q5Executor *x, unsigned now) {
+#if OPENQ5_REVISION >= 9
+	if (x->mode == Q5_RUN_HOME || x->mode == Q5_RUN_FEED || x->mode == Q5_RUN_REMOVE)
+		x->activity = now;
+#endif
 	x->delay_us = 0;
 	if (x->eof) {
 		if (!q5_heat_set(&x->heat, 0, 0, now) || !q5_heat_set(&x->heat, 1, 0, now))
@@ -225,12 +236,26 @@ static int controls(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 		x->pause = 1;
 		break;
 	case 18: case 84:
+#if OPENQ5_REVISION >= 9
+		if (cmd->present == ARG('S')) {
+			if (VALUE('S') < 0 || VALUE('S')%Q5_SCALE)
+				return rejected(x, cmd);
+			x->idle_ms = (unsigned)(VALUE('S')/Q5_SCALE)*1000;
+			x->activity = now;
+			break;
+		}
+#endif
 		if (cmd->present)
 			return rejected(x, cmd);
 		x->position.located = 0;
 		break;
 	case 106: case 107: {
 		unsigned allowed = ARG('P') | (cmd->code == 106 ? ARG('S') : 0);
+#if OPENQ5_REVISION >= 9
+		// The Q5 Cura profile selects T0 when it turns the fan off.
+		if (cmd->code == 107 && (cmd->present & ARG('T')) && !VALUE('T'))
+			allowed |= ARG('T');
+#endif
 		if ((cmd->present & ~allowed) || ((cmd->present & ARG('P')) && VALUE('P')))
 			return rejected(x, cmd);
 		int speed = cmd->present & ARG('S') ? VALUE('S') : 255*Q5_SCALE;
@@ -253,6 +278,13 @@ static int controls(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 		break;
 	}
 	case 400: // This interpreter already waits for every move.
+#if OPENQ5_REVISION >= 9
+		// The Q5 OrcaSlicer profile uses this exact form to pause.
+		if (cmd->present == ARG('U') && VALUE('U') == Q5_SCALE) {
+			x->pause = 1;
+			break;
+		}
+#endif
 		if (cmd->present)
 			return rejected(x, cmd);
 		break;
@@ -267,6 +299,15 @@ static int queue(Q5Executor *x, unsigned now) {
 	if (rc < 0)
 		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_LIMIT);
 	if (!rc) {
+#if OPENQ5_REVISION >= 9
+		if (x->lifting) {
+			x->lifting = 0;
+			x->position.located = 0;
+			x->delay_us = x->home.delay_us;
+			x->mode = Q5_RUN_HOME;
+			return 1;
+		}
+#endif
 #ifdef OPENQ5_OVERRIDES
 		// The feed scheduler consumed the scaled rate. Keep the requested
 		// F for later lines, including a change back to 100 percent.
@@ -307,6 +348,18 @@ static int command(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 			return rejected(x, cmd);
 		if (!q5_home_begin(&x->home, &x->delta, x->machine, x->home_limit))
 			return q5_exec_stop(x, Q5_RUN_MACHINE, x->home.fault);
+#if OPENQ5_REVISION >= 9
+		if (x->model_lift && x->position.located && x->home_limit == (unsigned)x->delta.height+2*Q5_UNITS) {
+			enum Q5Plan lift = q5_rehome_lift(&x->travel, &x->position, &x->delta,
+				x->survey, x->machine->home[2]*60/1000);
+			if (lift == Q5_LINE && q5_feed_begin(&x->feed, &x->travel)) {
+				x->lifting = 1;
+				return queue(x, now);
+			}
+			if (lift != Q5_MODAL)
+				return q5_exec_stop(x, Q5_RUN_POSITION, Q5_LIMIT);
+		}
+#endif
 		x->position.located = 0;
 		x->delay_us = x->home.delay_us;
 		x->mode = Q5_RUN_HOME;

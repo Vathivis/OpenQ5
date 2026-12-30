@@ -19,6 +19,10 @@ typedef struct {
 
 int q5_preview_begin(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource source,
 	unsigned grid, unsigned rim, Q5Stream *file);
+#if OPENQ5_REVISION >= 9
+int q5_preview_with_heat(Q5Preview *v, const Q5Machine *m, enum Q5PreviewSource source,
+	unsigned grid, unsigned rim, Q5Stream *file, const Q5HeatGain gain[2]);
+#endif
 void q5_preview_step(Q5Preview *v);
 void q5_preview_cancel(Q5Preview *v);
 void q5_preview_pause(Q5Preview *v);

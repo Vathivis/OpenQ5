@@ -14,7 +14,7 @@ The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence 
 | T0, M104, M109, M140, M190 | One nozzle and one bed. S waits only for heating on M109 and M190. R also waits for cooling. |
 | M106, M107, M117 | Set the fan request or store a display message. |
 | M0, M1, M25 | Pause at a command boundary. A separate resume operation is required. |
-| M18, M84 | Discard the known position. |
+| M18, M84 | With no arguments, discard the known position. See [inactivity timing](#q5-slicer-checks-in-the-development-model). |
 | M110, M112, M81 | Reset line numbering or latch a stop. |
 | M220, M221 | Change the speed or flow percentage in DEV-06. See [limits](#speed-and-flow). |
 
@@ -76,3 +76,32 @@ The [interpreter test](../reconstruction/native_g33_test.py) ran the 169-contact
 The [preview](../firmware/f103/preview.c) supplies virtual endstops, probe contacts and paired sensor readings in C. It holds a separate grid, geometry, controller state, fan request and clock. A simulation pause freezes that clock. The preview never uses a measured temperature as a virtual input and never passes the calculated power or steps to GPIO.
 
 The [ARM test](../reconstruction/native_preview_test.py) ran the built-in job and the same commands from three synthetic FAT32 clusters. Both produced the same 18,262 X, 18,030 Y, 17,872 Z and 459 E steps as the independent Python feedback model. The fully automatic 13 by 13 virtual survey reached all 169 points and ended at the center after 338,120 events. The test also checked pause, cancel, invalid configuration, a file with an unarmed G33 and card loss. These examples do not qualify machine geometry or thermal performance.
+
+## Q5 slicer checks in the development model
+
+The [file tests](../reconstruction/native_slicer_test.py) use original, synthetic programs. They include two patterns from public Q5 profiles. Cura uses an absolute E coordinate, a fan-off command with T0 and a priming arc. [Cura Q5 definition](https://github.com/Ultimaker/Cura/blob/main/resources/definitions/flsun_q5.def.json#L16-L23) OrcaSlicer uses relative E, a similar arc, an optional pause command and a stepper timeout. [OrcaSlicer Q5 definition](https://github.com/OrcaSlicer/OrcaSlicer/blob/main/resources/profiles/FLSun/machine/FLSun%20Q5%200.4%20nozzle.json#L180-L185)
+
+The changes below apply to the model for revision 9 and later. They do not update a previously installed image.
+
+| Input | Result |
+| --- | --- |
+| `M107 T0` | Turn off the modeled part fan. Reject a different tool. The extra T form is specific to M107. |
+| `M400` | Finish prior motion. The interpreter already waits for each move. |
+| `M400 U1` | Pause at a command boundary. Resume through the existing control. Reject other U values. |
+| `M18 S180` or `M84 S180` | Set a 180 second inactivity timeout. A completed move restarts the timer. Expiry during a wait invalidates the position. S0 clears the timer. With no arguments the position becomes unknown immediately. [Marlin timeout reference](https://marlinfw.org/docs/gcode/M018.html) |
+| `G28 X0 Y0` | Reference all three towers. A known low point near the rim can first need a straight lift in the file model. |
+
+### Why a file could stop at the edge
+
+The new SD preview reads the heater gains from the same checked settings as the geometry. A missing or invalid record blocks the preview. Only the numerical heater model uses these values. The demo retains the fixed gains so its results stay comparable. A long arc with the original synthetic gains lost the required temperature hold. The same arc finished with the gains read from the test Q5. No change was made to the temperature limits.
+
+The opposite carriage can be more than one machine height from its upper switch after a move near the edge. For a known position the [lift calculation](../firmware/f103/travel.c) checks the three carriage coordinates, the surface correction if present and the saved switch trims. If necessary it raises all three towers by the same amount before the switch search. It validates every segment and leaves at least 2 mm below the nominal carriage limits after the lift. The lift keeps X, Y, E and the programmed feed unchanged. It cannot run from an unknown position or with a shorter custom search limit. The switch search has its original bound.
+
+**The original shutdown order still matters.** A retraction after a zero nozzle target stops with a cold extrusion error. In the successful synthetic programs the retraction comes before the heaters turn off. This is a deliberate safety difference. The tests do not establish that an unmodified slicer profile can print.
+
+| Synthetic FAT32 program | Commands | Events | Simulated time | X / Y / Z / E steps |
+| --- | ---: | ---: | ---: | --- |
+| Absolute E | 27 | 77,813 | 131.410 s | 37,250 / 52,984 / 55,480 / 15,634 |
+| Relative E, pause and resume | 20 | 83,861 | 197.488 s | 36,798 / 52,532 / 55,512 / 13,946 |
+
+Both arc commands cross a cluster boundary. Both programs return to the expected tower positions. The separate geometry check uses 120 low positions, with 96 lifts and 24 cases where the switch search can start immediately. No GPIO or physical card is used.

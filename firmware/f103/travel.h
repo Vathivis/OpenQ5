@@ -24,6 +24,10 @@ enum Q5Plan { Q5_UNSUPPORTED, Q5_MODAL, Q5_LINE, Q5_NOT_HOMED, Q5_LIMIT, Q5_COLD
 int q5_locate(Q5Position *position, const Q5Delta *geometry, const Q5Machine *machine, const Q5Point *known);
 enum Q5Plan q5_travel(Q5Travel *travel, const Q5Position *position, const Q5GCode *cmd,
 	const Q5Delta *geometry, const Q5Survey *survey, int extruder_ready);
+#if OPENQ5_REVISION >= 9
+enum Q5Plan q5_rehome_lift(Q5Travel *travel, const Q5Position *p, const Q5Delta *d,
+	const Q5Survey *survey, unsigned speed);
+#endif
 int q5_commit_travel(Q5Position *position, Q5Travel *travel);
 
 #endif
