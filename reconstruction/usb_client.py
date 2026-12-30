@@ -271,18 +271,24 @@ class SerialLink:
 			rejected_line = False
 			deadline = time.monotonic()+(5 if transition else 3)
 			lines = []
+			partial = bytearray()
 			while time.monotonic() < deadline:
 				raw = self.port.read_until(b"\n", 156)
 				if not raw:
-					if query:
+					if query and not partial:
 						break
 					continue
+				# A serial read can time out in the middle of a valid line,
+				# especially when the monitor first checks the entire slot.
+				partial.extend(raw)
+				require(len(partial) <= 156, "Overlong USB response")
+				if not partial.endswith(b"\n"):
+					continue
 				try:
-					row = raw.decode("ascii").strip()
+					row = partial.decode("ascii").strip()
 				except UnicodeDecodeError as error:
 					raise UpdateError("Unexpected USB encoding") from error
-				if not raw.endswith(b"\n"):
-					break
+				partial.clear()
 				if not row:
 					continue
 				if row.startswith(("ERR", "Error:")):
@@ -316,7 +322,7 @@ class SerialLink:
 			self.port.write(b"\n")
 			self.pause(0.09)
 			self.port.reset_input_buffer()
-		raise TimeoutError("USB response incomplete")
+		raise TimeoutError(f"USB response incomplete ({len(partial)} trailing bytes)")
 
 
 def main():

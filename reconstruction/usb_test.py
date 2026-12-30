@@ -79,6 +79,34 @@ class Cable:
 		self.pending.clear()
 
 
+def fragmented_replies():
+	# A timeout may split a line, even after CR. No command may be sent
+	# twice because its correctly framed reply crossed a read boundary.
+	class Fragmented(Cable):
+		def __init__(self, fragments):
+			super().__init__(None)
+			self.fragments = fragments
+
+		def write(self, data):
+			if data == b"\n":
+				check(not self.records, "Repeated request on a partial reply")
+				self.records.append(bytes(self.partial))
+				self.pending.extend(self.fragments)
+			else:
+				self.partial.extend(data)
+			return len(data)
+
+	message = b"STAGED 88FED147\r\n"
+	for split in range(1, len(message)):
+		wire = Fragmented([message[:split], b"", message[split:]])
+		check(wire.client().request("!F") == "STAGED 88FED147")
+		check(wire.records == [b"!F"] and not wire.pending)
+	wire = Fragmented([b"READY LOCK", b"ED ADC:OK PANEL:OK\r", b"\n", b"o", b"k\r\n"])
+	check(wire.client().request("CHECK?") == "READY LOCKED ADC:OK PANEL:OK")
+	for parts in ([b"B"*125, b"A"*32+b"\n"], [b"START", b"\xff\n"]):
+		rejected(Fragmented(parts).client().request, "!F")
+
+
 def rejected(function, *args, **kwargs):
 	try:
 		function(*args, **kwargs)
@@ -298,6 +326,7 @@ def verify():
 	raw, slots, names = images()
 	for slot in slots:
 		validate(slot, slots[slot])
+	fragmented_replies()
 	bundles(slots)
 	print("PASS USB archive and five invalid bundles", flush=True)
 	ab = complete(raw, slots, names)
