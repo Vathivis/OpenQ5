@@ -147,3 +147,15 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 ```
 
 The independent model checked 1,002 square roots and 5,687 targets including 1,262 rejected points. It tested 128 adjusted profiles and 16 invalid profiles. For the saved Q5 profile the two ARM programs gave identical carriage heights at the center, the top and all 1,578 survey positions at the configured probe height. Both programs ran without any original flash contents. No motor output was involved.
+
+### Travel paths
+
+The [path planner](../firmware/f103/path.c) checks the start, the end and every intermediate sample before it releases the first segment. It divides a line into chords of at most 0.5 mm before rounding. An optional completed survey changes the Z target at each sample. Both the uncorrected endpoints and the corrected samples must fit. A line starts and ends at rest. Each interval uses the speed limits from the requested feed, acceleration and braking distance. The scheduler spaces events by at least 200 microseconds and distributes the remaining time across the steps.
+
+One test moves from (−60, 40, 205) to (60, 40, 205) mm in the numerical model of this Q5. Both endpoints fit. The rear tower would pass its upper limit near the middle. The planner rejects the line and leaves no pending steps.
+
+The [ARM path test](../reconstruction/native_path_test.py) covered 225 lines, 13,343 segments and 17,494 scheduling events. It checked the full 13 by 13 route with an 89 mm ring, level correction, invalid requests, time totals, axis directions and final positions. These are scheduled events in RAM. The tests do not measure electrical timing or motor movement. The planner has no junction blending or extruder output. It is separate from the installed DEV-02 build.
+
+```powershell
+uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_path_test.py
+```
