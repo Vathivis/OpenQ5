@@ -1,4 +1,4 @@
-# DEV-11 full travel homing test
+# DEV-11 and DEV-12 full travel homing tests
 
 The [DEV-10 approach](F103-park.md#first-independent-approach) stopped after 320 upward pulses on all three towers. The owner had moved the carriages lower before the test. The estimated starting gaps were no longer suitable as travel limits.
 
@@ -79,3 +79,23 @@ The [test fixture](../reconstruction/contact_test.py) changes the modeled switch
 | DEV-12 | 4,224 / 6,327 / 3,458 | 800 / 800 / 800 | 7,127 | 7,134 | DONE |
 
 The test also closes several switches within one group, closes them on separate groups and checks the last valid settling sample. A switch that still needs a ninth sample stops the test before reversal. These results are independent of the stock comparison totals.
+
+The ARM tests also close each pair of switches between the input reads. The remaining tower must continue alone. The tests compare the selected towers at every rising edge. They require 12 more Z steps after X and Y stop, 15 more Y steps after X and Z stop, and 10 more X steps after Y and Z stop. All three cases then require 800 downward steps on each tower. No printer input is used for these cases.
+
+### DEV-12 hardware result
+
+On 30 December 2026 the Q5 accepted the 60,744-byte slot B application. The RAM check returned `CHECKED CF8FBC28`. The write pass returned `STAGED CF8FBC28`. The trial reported locked outputs with the ADC and panel ready. The PC confirmed B at sequence 14 after 476 data blocks in 306.76 s. Slot A retained DEV-11 at sequence 13. A separate watchdog check restarted B with all four inputs open and the heater and motion locks active.
+
+At 18:54:22 local time the PC requested one cycle. The owner confirmed it at the panel. Both temperature channels read 20.1 °C just before motion.
+
+| Tower | Upward step pulses | Nominal travel at 80 steps/mm | Downward pulses |
+| --- | ---: | ---: | ---: |
+| X | 4,863 | 60.7875 mm | 800 |
+| Y | 5,377 | 67.2125 mm | 800 |
+| Z | 3,644 | 45.5500 mm | 800 |
+
+Z stopped first, then X, then Y. The controller completed 5,377 upward pulse groups and 800 common downward groups. It reported `GUARD OK` and `DONE GROUPS 6177 LOCKED RESET`. There was no second approach or offset adjustment. The longest of 6,184 sensor scans took 2,875 µs. The PC sent 690 heartbeats with at most 63.8 ms between completed writes.
+
+The owner saw all three carriages move down together and stay in place when the motors released. The commanded distance was 10 mm per tower. The test did not measure the actual distance or the final height of the nozzle.
+
+After the restart, all three switches and the probe were open. The nozzle read 20.3 °C and the bed read 20.4 °C. Both power readings and both targets were zero. There were no reported serial errors or drops. `M114` returned `Position unknown. Not homed.` The next move that needs an absolute position must establish it again.

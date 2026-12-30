@@ -80,6 +80,15 @@ def late(raw, names, mask, distances, *, previous=False):
 		check(b.injected == mask)
 
 
+def paired_contacts(raw, names):
+	for mask, distances in (
+		(3, [17, 17, 29]),
+		(5, [23, 38, 23]),
+		(6, [41, 31, 31]),
+	):
+		late(raw, names, mask, distances)
+
+
 def settling(raw, names):
 	# A late last contact, four open samples, then three closed samples
 	# uses all eight checks. A fifth open sample must prevent reversal.
@@ -116,6 +125,7 @@ def verify(raw, slots, names):
 	# tick. A partial mask must preserve the pulses for the other towers.
 	late(raw, names, 7, [44, 80, 55])
 	late(raw, names, 7, [32]*3)
+	paired_contacts(raw, names)
 	settling(raw, names)
 
 

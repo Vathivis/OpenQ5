@@ -4,9 +4,9 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-12 switch timing](docs/F103-full-home.md#dev-12-contact-timing).** On the first continuous run the Q5 reached all three upper switches. Y closed just before its next pulse. DEV-11 stopped the entire test at that point. With that timing reproduced on ARM, DEV-12 stopped the Y motor, confirmed all three switches and sent the 800 downward steps to each tower.
+**[DEV-12 homing on the Q5](docs/F103-full-home.md#dev-12-hardware-result).** All three carriages reached their own switches in one continuous approach. The Q5 then sent 800 steps down to each tower, a nominal 10 mm. The owner saw the carriages move down together and stay in place after the motors released. The test clears the position at restart. It does not establish a calibrated origin for printing.
 
-**[Earlier DEV-11 full travel test](docs/F103-full-home.md).** All three towers travel upward continuously. Each stops at its own switch. Once all switches close, the carriages move down 10 mm together. The full travel ARM test passed with simulated switches. The controller disables the drives after the test and clears the position.
+**[Earlier DEV-11 full travel test](docs/F103-full-home.md#first-continuous-approach).** The carriages reached all three upper switches. Y closed between two input reads and stopped the run before descent. The [ARM replay](docs/F103-full-home.md#reproduce-the-stop) reproduced the stop and verified the DEV-12 fix.
 
 **[Earlier DEV-10 independent tower stops](docs/F103-park.md).** Each tower stops at its own upper switch. Once all three switches close, the carriages move down together by 800 steps each. That is 10 mm at the saved step setting. Both USB slots passed with simulated switches. The [first DEV-10 run](docs/F103-park.md#first-independent-approach) stopped at the 4 mm limit for Z before contact. This is a supervised check for a specific starting position. The drives switch off at the end and the controller clears the position.
 
