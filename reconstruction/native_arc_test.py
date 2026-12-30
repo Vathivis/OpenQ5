@@ -130,6 +130,11 @@ def paths(a, d):
 
 
 def circle_events(d):
+	for span, mask, _ in signed_circle_events(d):
+		yield span, mask
+
+
+def signed_circle_events(d):
 	# A 4 mm counterclockwise circle with a center at X4 Y0 and no E.
 	r = 4*80
 	length = ceil(tau*r)
@@ -145,6 +150,7 @@ def circle_events(d):
 		point = (round(r*(1-cos(angle))), round(-r*sin(angle)), START[2])
 		dest = project(d, point)
 		delta = [y-x for x, y in zip(last, dest)]
+		positive = sum(1 << j for j, v in enumerate(delta) if v > 0)
 		begin, end = length*(i-1)//n, length*i//n
 		span = ceil(2000000*(end-begin)/(velocity(begin)+velocity(end)))
 		count = max(1, *map(abs, delta))
@@ -154,7 +160,7 @@ def circle_events(d):
 			for j, v in enumerate(delta):
 				if (k*abs(v)+count//2)//count != ((k+1)*abs(v)+count//2)//count:
 					mask |= 1 << j
-			yield (k+1)*span//count-k*span//count, mask
+			yield (k+1)*span//count-k*span//count, mask, positive
 		last = dest
 
 
