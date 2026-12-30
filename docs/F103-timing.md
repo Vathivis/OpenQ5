@@ -169,3 +169,17 @@ The interrupt timing and inputs are synthetic. These tests do not generate motor
 ```powershell
 uv run --offline --python 3.15t reconstruction/timing_trace_test.py
 ```
+
+## DEV-14 timer measurements on the Q5
+
+The Q5 ran the [8 MHz application](F103-clocks.md) from slot A, sequence 15. The PC waited 250 ms between status requests during each example. TIM2 counted events in RAM. Its channel output remained off. The step counts below are totals in both directions. The event order test above also gives the signed totals.
+
+| Test | Events and interrupts | Model steps X / Y / Z | Timer elapsed (µs) | Samples | Longest sample gap (µs) | Longest ADC scan (µs) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| PATH | 782 | 775 / 660 / 389 | 724,007 | 10 | 106,699 | 11,290 |
+| FAST | 3,200 | 3,200 / 3,200 / 3,200 | 848,520 | 11 | 109,835 | 14,653 |
+| ARC | 1,110 | 768 / 706 / 740 | 1,190,544 | 14 | 106,959 | 11,032 |
+
+The three runs completed 5,092 events with zero extruder events and zero reported faults. Each run reported a maximum interrupt delay of 14 µs and a maximum handler time of 82 µs. The longest sample gap was 15,165 µs below the 125,000 µs limit. The switch counts did not change. The Q5 reported no serial errors or dropped bytes. Heater targets and power readings stayed at zero.
+
+These are single runs of the three fixed examples. The Q5 used its own clock to time them. They do not measure oscillator error, motor pulse widths, missed mechanical steps or timing during an actual print.

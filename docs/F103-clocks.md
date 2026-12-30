@@ -32,6 +32,8 @@ USART3 connects to the USB serial adapter. The application uses divisor 69 for t
 
 The [DEV-12 hardware run](F103-full-home.md#dev-12-hardware-result) passed the bench check, which requires a zero clock configuration register and SysTick settings for the 1 MHz count. USB status checks on the idle Q5 returned `HSI 8MHZ  00000000` on DEV-12 B at sequence 14 and DEV-14 A at sequence 15. This identifies the clock source and divider settings. It does not measure frequency error.
 
+The [DEV-14 measurements on the Q5](F103-timing.md#dev-14-timer-measurements-on-the-q5) cover 5,092 timed events with the outputs locked. The maximum handler time was 82 µs. The longest interval between sensor samples was 109,835 µs.
+
 The [offline test](../reconstruction/clock_profile_test.py) boots both slots for each revision. It reads clock registers and the application report, starts and cancels a virtual timing run, checks a simulated SD read and returns to the application through the USB monitor. The six cases check that flash stays unchanged and the output locks stay active.
 
 ```powershell
