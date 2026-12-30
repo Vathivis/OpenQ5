@@ -2,7 +2,7 @@
 
 **[DEV-14 runs on the Q5](F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, cold sensor scan and watchdog reset passed. [DEV-12](F103-full-home.md#dev-12-hardware-result) completed the last supervised motion. DEV-13 stayed offline.
 
-This review covers 16 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 17 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
@@ -11,6 +11,7 @@ This review covers 16 checks on the new OpenQ5 application and its PC tools. Eac
 | Clock selection | Both slots of DEV-12 through DEV-14 use an 8 MHz CPU and 1 MHz counters. Stock normally selects a 72 MHz CPU and configures its timers separately. | [Clock comparison](F103-clocks.md) and [monitor handoff](../reconstruction/clock_profile_test.py) |
 | Second homing contact | Two towers can stop on the same input sample while the third continues. The successful test aligned X, Y and Z by 186, 178 and 160 steps, then sent 640 steps to each tower. | [Handoff tests](../reconstruction/reference_boundary_test.py) |
 | Sensor and stop order | A serial stop just after the check can allow one more pulse group. A rail reading or timeout during the last pair of a sample window stopped the run before the next watchdog refresh. No shorter physical stop time is claimed. | [Cold windows](../reconstruction/cold_window_test.py) and [stop order](F103-two-pass.md) |
+| Probe input | A second press during the final identity check could hide behind an old result. The PC now checks the counters again and finishes with a direct read of all four pins. Both ARM slots rejected late probe and tower changes. | [Probe inputs](F103-probe-input.md) and [ARM tests](../reconstruction/probe_client_test.py) |
 | Repeat USB install | A repeat install after confirmation replaced DEV-12 in the emulator. The DEV-14 installer now requires confirmed DEV-12. A retry from DEV-14 stops after one status query, with both slots unchanged. | [Upgrade and recovery](F103-two-pass.md#dev-14-update-and-recovery) and [package test](../reconstruction/controller_package.py) |
 | USB confirmation | After a lost reply the PC checks the running slot, sequence, size, CRC, identity and output locks. It can recover a completed confirmation without repeating the write. A timeout alone cannot confirm a slot. | [Eight interruption cases](../reconstruction/usb_confirmation_test.py) and [USB procedure](F103-usb.md) |
 | Extruder origin | The DEV-14 file model accepts an E-only `G92` before homing. The next XYZ move still needs homing. A coordinate reset cannot enable extrusion. | [Origin tests](../reconstruction/native_extruder_origin_test.py) |
@@ -35,6 +36,7 @@ uv run --offline --python 3.15t reconstruction/preview_job_test.py
 uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
 uv run --offline --python 3.15t reconstruction/grid_editor_test.py
 uv run --offline --python 3.15t reconstruction/clock_profile_test.py
+uv run --offline --python 3.15t reconstruction/probe_client_test.py
 ```
 
 The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses the installed DEV-14 behavior by default. Select `--revision 13` for the earlier file checks.
