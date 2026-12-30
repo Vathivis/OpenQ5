@@ -213,6 +213,25 @@ int q5_commit_travel(Q5Position *p, Q5Travel *travel) {
 }
 
 #if OPENQ5_REVISION >= 9
+// M323 changes the logical height of a stationary tool. Carry the
+// fractional remainder and G92 origin through both transitions. A later
+// relative move must start at exactly the same three carriage heights.
+int q5_change_correction(Q5Position *p, const Q5Delta *d, const Q5Survey *survey, int enable) {
+	if (!p->located)
+		return 1;
+	Q5Point next = point(p);
+	int height;
+	if (!survey || survey->active > 1 || !q5_survey_correction(survey, next.x, next.y, &height))
+		return 0;
+	int shift = enable ? -height : height;
+	next.z += shift;
+	int32_t tower[3];
+	if (!q5_delta_at(d, &next, tower))
+		return 0;
+	p->xyz[2] += shift*(Q5_SCALE/Q5_UNITS);
+	return 1;
+}
+
 // A low point near the rim can put the opposite carriage more than
 // one nominal machine height below its switch. At a known position
 // the file model can lift straight up first, with normal path checks.

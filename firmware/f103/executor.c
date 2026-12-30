@@ -24,6 +24,18 @@ static int temperature_error(Q5Executor *x) {
 	return q5_exec_stop(x, Q5_RUN_TEMPERATURE, x->heat.fault);
 }
 
+#if OPENQ5_REVISION >= 9
+int q5_exec_map(Q5Executor *x, const Q5Survey *survey, unsigned enabled) {
+	if (x->mode != Q5_RUN_IDLE || x->commands || x->reader.used || x->reader.comment ||
+			x->reader.overflow || x->position.located || x->available || x->probe ||
+			enabled > 1 || !q5_survey_ready(survey))
+		return 0;
+	x->available = survey;
+	x->survey = enabled ? survey : 0;
+	return 1;
+}
+#endif
+
 int q5_exec_init(Q5Executor *x, const Q5Machine *m, const Q5HeatGain gain[2],
 		const Q5Survey *survey, unsigned limit, unsigned now) {
 	// No use of the C runtime or uninitialized startup RAM.
@@ -37,7 +49,12 @@ int q5_exec_init(Q5Executor *x, const Q5Machine *m, const Q5HeatGain gain[2],
 			!q5_home_begin(&x->home, &x->delta, m, limit))
 		return q5_exec_stop(x, Q5_RUN_MACHINE, 0);
 	x->machine = m;
+#if OPENQ5_REVISION >= 9
+	if (survey && !q5_exec_map(x, survey, 1))
+		return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_SETTINGS);
+#else
 	x->survey = survey;
+#endif
 	x->home_limit = limit;
 	x->position.feed = 1800;
 	x->position.acceleration = 300;
@@ -159,6 +176,9 @@ static int survey_tick(Q5Executor *x, unsigned inputs, unsigned elapsed_us) {
 	x->delay_us = x->level.delay_us;
 	if (x->level.phase == Q5_LEVEL_COMPLETE) {
 		x->survey = x->probe;
+#if OPENQ5_REVISION >= 9
+		x->available = x->probe;
+#endif
 		x->mode = Q5_RUN_REMOVE;
 	}
 	return 1;
@@ -227,6 +247,28 @@ static int controls(Q5Executor *x, const Q5GCode *cmd, unsigned now) {
 		if (!q5_override_set(&x->adjustment, cmd))
 			return rejected(x, cmd);
 		break;
+#endif
+#if OPENQ5_REVISION >= 9
+	case 323: {
+		// The stock P1 form stores the flag. The file model has no
+		// persistent settings. Reject writes and unsupported fields.
+		if ((cmd->present & ~(ARG('S') | ARG('P'))) ||
+				((cmd->present & ARG('P')) && VALUE('P')))
+			return rejected(x, cmd);
+		if (!(cmd->present & ARG('S')))
+			break;
+		if (VALUE('S')%Q5_SCALE)
+			return rejected(x, cmd);
+		int enable = VALUE('S') >= Q5_SCALE;
+		if (enable == (x->survey != 0))
+			break;
+		if (!x->available)
+			return q5_exec_stop(x, Q5_RUN_PROBE, cmd->code);
+		if (!q5_change_correction(&x->position, &x->delta, x->available, enable))
+			return q5_exec_stop(x, Q5_RUN_POSITION, Q5_LIMIT);
+		x->survey = enable ? x->available : 0;
+		break;
+	}
 #endif
 	case 104: case 109: case 140: case 190:
 		return temperature(x, cmd, now);

@@ -45,6 +45,7 @@ typedef struct {
 #endif
 #if OPENQ5_REVISION >= 9
 	unsigned idle_ms, activity, model_lift, lifting;
+	const Q5Survey *available;
 #endif
 } Q5Executor;
 
@@ -52,6 +53,10 @@ typedef struct {
 // is a wrapping millisecond counter. Supply a sensor pair each 100 ms.
 int q5_exec_init(Q5Executor *x, const Q5Machine *m, const Q5HeatGain gain[2],
 	const Q5Survey *survey, unsigned limit, unsigned now);
+#if OPENQ5_REVISION >= 9
+// Bind an immutable grid before the first byte of a new job.
+int q5_exec_map(Q5Executor *x, const Q5Survey *survey, unsigned enabled);
+#endif
 int q5_exec_sample(Q5Executor *x, unsigned now, int tool, int bed, unsigned bad);
 // Submit bytes only when idle. -1 ends the stream, including its last line.
 int q5_exec_byte(Q5Executor *x, unsigned now, int byte);

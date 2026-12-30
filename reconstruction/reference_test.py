@@ -397,6 +397,91 @@ def queue_stop(raw, names):
 	print("PASS frozen step queue, long periods, resume, cancel and M112 during an SD move", flush=True)
 
 
+def file_grid(raw, slots, names):
+	from controller_test import fixture as card, open_job, reach, select_job, touch
+	job = (b"G28\nG1 Z20 F3600\nG1 X89\nM25\nM323 S0\nM25\nG1 Z20\nG2 X0 Y-89 I-89\n"
+		b"M25\nM323 S1\nG1 Z20\nM25\nG28")
+	model = "SIM GRID 13X13 RIM 89 NEXT "
+	for slot, lcd in (("A", 0x8552), ("B", 0x9341)):
+		record = raw if slot == "A" else slot_b(raw, slots["B"])
+		b = ReferenceBoard(record, names, lcd).boot(slot)
+		b.expect("SIM MAP?", "SIM GRID NONE", "ok")
+		b.expect("SIM MAP ON", "Error:No completed model grid")
+		card(b, b"M323 S1")
+		select_job(b)
+		open_job(b)
+		check(reach(b, 4)[0].endswith(" / NO MODEL GRID"))
+		b.expect("SIM LINE?", "LINE 1 OFFSET 0 M323", "ok")
+		b.idle()
+		touch(b, 269, 20)
+		card(b, job, profile_text=b"grid=9\n")
+		b.expect("SIM PROFILE grid=13 rim=89", "SIM ONLY QUEUED", "ok")
+		r = reach(b, 3, limit=10800)
+		check(" CONTACTS 169 " in r[1])
+		b.expect("SIM MAP?", model+"OFF FILE NONE", "ok")
+		b.idle()
+
+		# Preserve the completed grid across a cancelled and a failed survey.
+		b.expect("SIM PROFILE grid=5", "SIM ONLY QUEUED", "ok")
+		for _ in range(420):
+			b.tick_us(0)
+		b.expect("SIM CANCEL", "ok")
+		b.summary("CANCELLED")
+		b.expect("SIM MAP?", model+"OFF FILE NONE", "ok")
+		b.idle()
+		card(b, profile_text=b"grid=23")
+		b.expect("SIM GRID", "SIM ONLY QUEUED", "ok")
+		reach(b, 4)
+		b.expect("SIM MAP?", model+"OFF FILE NONE", "ok")
+		b.idle()
+		card(b, job, profile_text=b"grid=9\n")
+		select_job(b)
+		b.expect("M503", "Q5 grid=9 rim=0 source=Q5.CFG", "ok")
+		touch(b, 125, 136)
+		b.expect("SIM MAP?", model+"OFF FILE NONE", "ok")
+		touch(b, 205, 136)
+		b.tick_us(250000)
+		b.expect("SIM MAP?", model+"ON FILE NONE", "ok")
+		if slot == "A":
+			(REFERENCE/"model-grid.png").write_bytes(b.panel.png())
+		open_job(b)
+		rows = []
+		for line, active in ((4, "ON"), (6, "OFF"), (9, "OFF"), (12, "ON")):
+			r = reach(b, 2, limit=6400)
+			rows.append(tuple(map(int, r[2].split()[3:])))
+			check(b.command("SIM LINE?")[0].startswith(f"LINE {line} OFFSET "))
+			b.expect("SIM MAP OFF", "Error:Simulation unavailable")
+			b.expect("SIM MAP?", model+"ON FILE "+active, "ok")
+			check(r == b.summary())
+			if slot == "A" and line == 12:
+				b.tick_us(250000)
+				(REFERENCE/"model-grid-running.png").write_bytes(b.panel.png())
+			b.expect("SIM RESUME", "ok")
+		# A stationary S0 issues no steps. At (0,-89) the inclined model
+		# changes Z by 7120/800 = 8 whole steps for the same absolute Z20.
+		check(rows[0] == rows[1] and [a-b for a, b in zip(rows[3], rows[2])] == [8, 8, 8, 0], rows)
+		r = reach(b, 3, limit=6400)
+		check(r[1].startswith("STATE 3 COMMANDS 13 ") and r[3] == "FAULT 0 DETAIL 0", r)
+		b.idle()
+		b.expect("SIM MAP OFF", model+"OFF FILE ON", "ok")
+		touch(b, 269, 20)
+		card(b, b"G28\nM25\nM323 S1 P1")
+		select_job(b)
+		open_job(b)
+		reach(b, 2)
+		b.expect("SIM MAP?", model+"OFF FILE OFF", "ok")
+		b.expect("SIM RESUME", "ok")
+		check(reach(b, 4)[0].endswith(" / BAD PARAMETER"))
+		b.idle()
+		b.expect("SIM MAP ON", model+"ON FILE OFF", "ok")
+		b.expect("SIM PROFILE grid=5", "SIM ONLY QUEUED", "ok")
+		reach(b, 3, limit=6400)
+		b.expect("SIM MAP?", "SIM GRID 5X5 RIM 0 NEXT OFF FILE NONE", "ok")
+		b.idle()
+		b.closed()
+	print("PASS both slots and displays, 169 contacts, grid selection, two file corrections and grid replacement", flush=True)
+
+
 def locations(raw, names):
 	from controller_test import fixture as card, open_job, reach, select_job, touch
 	from native_gcode_test import numbered
@@ -468,6 +553,7 @@ def verify(raw, slots, names, *, common=True):
 	faults(raw, names)
 	sd_jobs(raw, names)
 	queue_stop(raw, names)
+	file_grid(raw, slots, names)
 	locations(raw, names)
 	if common:
 		with patch.object(dev, "IDENTITY", IDENTITY), patch.object(dev, "NEXT", REFERENCE):

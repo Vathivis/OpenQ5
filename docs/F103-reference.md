@@ -79,3 +79,19 @@ The [event test](../reconstruction/native_buffered_test.py) compiles the direct 
 | Loss of temperature during a move | 42,851 | 32,492 | 32,492 |
 
 The test also checks that no further step occurs after a missing queue entry, a closed switch, a missed timer comparison, a direction mismatch or cancellation. The board test covers a pause with queued steps, resume, cancellation and `M112`. All tests use synthetic files and emulated peripherals.
+
+## Use a completed grid in a file preview
+
+The completed **model** grid stays in controller RAM until reset or another successful survey. The survey uses a simulated inclined surface. None of its points came from a physical probe. The model never stores these points in the Q5 settings or writes to the card.
+
+1. In the board emulator, run `SIM PROFILE grid=13 rim=89` or select a grid on the screen. Wait for 169 contacts and `COMPLETE`.
+2. Select a file under **SD FILES**. The file page shows the grid size and the ring setting. Touch **GRID OFF** to change it to **GRID ON**, then touch **SIMULATE**. You can also use `SIM MAP ON` or `SIM MAP OFF` before starting the file.
+3. Read `SIM MAP?`. For example, `SIM GRID 13X13 RIM 89 NEXT ON FILE OFF` means the next file starts with correction on. The current or last file has correction off. `FILE NONE` means no file has the grid. `SIM GRID NONE` means no survey has completed since reset.
+
+A new grid starts with correction off. A cancelled or failed survey preserves the previous grid and its setting. Starting a file takes a fixed reference to the grid. Neither a running file nor a paused one permits an external change. A different card profile does not replace the completed map. `M503` continues to show the card settings.
+
+The [stock command handler](../src/f103/dispatch_m.c) uses `M323` for Z correction. The file interpreter accepts whole `S` values. Values of one or more enable correction. Zero or less disables it. A bare `M323` leaves the state unchanged. Use `SIM MAP?` to read the state. Requests to enable a missing grid, fractional settings, unsupported arguments and requests for persistent writes such as `P1` stop the preview. `P0` is permitted. These commands apply only to the file model.
+
+This is a community implementation. It uses [circular interpolation](../firmware/f103/survey.c) at each planned point, without the original 5×5 grid or its height fade. At a known position a change of state adjusts logical Z by the opposite of the correction change. It preserves fractional coordinates, `G92` offsets and all three tower positions. An invalid new position stops the preview. No setting can establish an unknown position.
+
+The [interpreter test](../reconstruction/native_correction_test.py) compares independent tower calculations at both 89 and 95 mm. It also checks a nonzero center height, opposite arcs, fractional Z, relative motion, homing, invalid grids and both Z limits. The [linked board test](../reconstruction/reference_test.py) checks both display types and both application slots. On the synthetic surface at X0 Y−89 mm, returning to the same programmed Z with correction enabled adds eight steps on each tower. Switching correction alone adds none.

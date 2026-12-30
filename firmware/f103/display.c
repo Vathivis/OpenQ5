@@ -202,7 +202,12 @@ static void simulation(Q5State *app) {
 	} else {
 		char *p = number(append(text, "COMMANDS "), v->exec.commands);
 		p = number(append(p, "    TIME "), v->total_ms/1000);
-		append(p, " S");
+#if OPENQ5_REVISION >= 9
+		if (v->source == Q5_FILE && v->exec.available)
+			append(p, v->exec.survey ? " S GRID ON" : " S GRID OFF");
+		else
+#endif
+			append(p, " S");
 		field(3, 12, 109, 1, 46, text, WHITE, BACKGROUND);
 #if OPENQ5_REVISION >= 9
 		if (!q5_sim_line(text))
@@ -231,7 +236,17 @@ static void simulation(Q5State *app) {
 	}
 }
 
+#if OPENQ5_REVISION >= 9
+static unsigned shown_enabled;
+#endif
+
 static void selected(Q5State *app) {
+#if OPENQ5_REVISION >= 9
+	const Q5Map *map = q5_sim_map();
+	shown_grid = map ? map->grid : 0;
+	shown_rim = map ? map->rim : 0;
+	shown_enabled = q5_sim_enabled();
+#endif
 	if (selected_file >= app->files) {
 		label(12, 65, 2, "FILE UNAVAILABLE", DANGER, BACKGROUND);
 		return;
@@ -242,8 +257,21 @@ static void selected(Q5State *app) {
 	char text[32];
 	append(number(text, job->bytes), " BYTES");
 	label(12, 98, 1, text, MUTED, BACKGROUND);
-	label(12, 121, 1, "SIMULATED MOVEMENT AND TEMPERATURES.", WHITE, BACKGROUND);
-	label(12, 140, 1, "THE PRINTER WILL STAY IDLE.", AMBER, BACKGROUND);
+#if OPENQ5_REVISION >= 9
+	if (map) {
+		char *p = number(append(text, "MODEL GRID "), map->grid);
+		p = number(append(p, "X"), map->grid);
+		append(p, map->rim ? " RIM 89" : " AUTO");
+		label(12, 123, 1, text, WHITE, BACKGROUND);
+		label(12, 142, 1, "PRINTER STAYS IDLE.", AMBER, BACKGROUND);
+		if (!app->stopped && !app->trial)
+			button(164, 119, shown_enabled ? "GRID ON" : "GRID OFF");
+	} else
+#endif
+	{
+		label(12, 121, 1, "SIMULATED MOVEMENT AND TEMPERATURES.", WHITE, BACKGROUND);
+		label(12, 140, 1, "THE PRINTER WILL STAY IDLE.", AMBER, BACKGROUND);
+	}
 	button(9, 168, "BACK");
 	if (!app->stopped && !app->trial)
 		button(164, 168, "SIMULATE");
@@ -431,6 +459,14 @@ void q5_ui_update(Q5State *app) {
 		page = MEDIA;
 		redraw = 1;
 	}
+#if OPENQ5_REVISION >= 9
+	if (page == SELECTED) {
+		const Q5Map *map = q5_sim_map();
+		if (shown_grid != (map ? map->grid : 0) || shown_rim != (map ? map->rim : 0) ||
+				shown_enabled != q5_sim_enabled())
+			redraw = 1;
+	}
+#endif
 	if (was_trial != app->trial) {
 		was_trial = app->trial;
 		redraw = 1;
@@ -557,6 +593,14 @@ void q5_ui_touch(Q5State *app) {
 		show(SIMULATION);
 		return;
 	}
+#if OPENQ5_REVISION >= 9
+	if (page == SELECTED && p.x >= 164 && p.x < 311 && p.y >= 119 && p.y < 157) {
+		if (q5_sim_map() && shown_enabled == q5_sim_enabled() && shown_grid &&
+				q5_sim_enable(app, !shown_enabled))
+			redraw = 1;
+		return;
+	}
+#endif
 	if (page == MEDIA && p.y >= 56 && p.y < 152 && !app->stopped && !app->trial) {
 		selected_file = first_file+(p.y-56)/24;
 		if (selected_file < app->files)

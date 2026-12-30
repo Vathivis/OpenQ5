@@ -28,6 +28,9 @@ int q5_survey_begin(Q5Survey *survey, unsigned grid, unsigned rim);
 int q5_survey_next(const Q5Survey *survey, Q5Node *point);
 void q5_survey_abort(Q5Survey *survey);
 int q5_survey_record(Q5Survey *survey, const Q5Node *point, int height);
+#if OPENQ5_REVISION >= 9
+int q5_survey_ready(const Q5Survey *survey);
+#endif
 int q5_survey_correction(const Q5Survey *survey, int x, int y, int *height);
 
 #endif

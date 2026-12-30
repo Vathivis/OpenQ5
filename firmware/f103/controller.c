@@ -8,6 +8,12 @@ static Q5Stream stream;
 static const char *error;
 static unsigned pending, selected;
 static char title[32];
+#if OPENQ5_REVISION >= 9
+// Only the file model can consume this copy. A scan in progress lives
+// in view.map, so a failed scan cannot destroy the last complete one.
+static Q5Survey saved;
+static unsigned use_grid;
+#endif
 #ifdef OPENQ5_TIMED
 static unsigned override_grid, override_rim;
 #endif
@@ -67,7 +73,11 @@ const char *q5_sim_status(void) {
 		case Q5_RUN_TIMING: return "MODEL TIMEOUT";
 		case Q5_RUN_CANCEL: return "STOP COMMAND";
 		case Q5_RUN_SOURCE: return "FILE ERROR";
+#if OPENQ5_REVISION >= 9
+		case Q5_RUN_PROBE: return view.exec.detail == 323 ? "NO MODEL GRID" : "PROBE REQUIRED";
+#else
 		case Q5_RUN_PROBE: return "PROBE REQUIRED";
+#endif
 		default: return "INVALID PROFILE";
 		}
 	case Q5_RUNNING:
@@ -209,6 +219,55 @@ static int temporary(Q5State *app, const char *line) {
 }
 #endif
 
+#if OPENQ5_REVISION >= 9
+const Q5Map *q5_sim_map(void) {
+	return saved.map[0].grid ? &saved.map[0] : 0;
+}
+
+unsigned q5_sim_enabled(void) {
+	return use_grid;
+}
+
+int q5_sim_enable(const Q5State *app, unsigned enabled) {
+	if (enabled > 1 || !q5_sim_map() || app->stopped || app->trial || !usb_safe() ||
+			q5_sim_active() || q5_timing_busy())
+		return 0;
+	use_grid = enabled;
+	return 1;
+}
+
+static void remember_grid(void) {
+	if (view.source != Q5_GRID || view.state != Q5_FINISHED || view.exec.mode != Q5_RUN_DONE ||
+			view.exec.probe || view.exec.survey != &view.map || !q5_survey_ready(&view.map))
+		return;
+	const Q5Map *map = &view.map.map[view.map.active];
+	if (map->grid != view.grid || map->rim != view.rim || view.contacts != view.grid*view.grid)
+		return;
+	Q5Map *dest = &saved.map[0];
+	for (unsigned i = 0; i < view.contacts; ++i)
+		dest->height[i] = map->height[i];
+	dest->rim = map->rim;
+	dest->grid = map->grid;
+	use_grid = 0;
+}
+
+static void map_report(void) {
+	const Q5Map *map = q5_sim_map();
+	if (!map) {
+		q5_line("SIM GRID NONE");
+		return;
+	}
+	char text[64];
+	char *p = number(append(text, "SIM GRID "), map->grid);
+	p = number(append(p, "X"), map->grid);
+	p = number(append(p, " RIM "), map->rim);
+	p = append(p, use_grid ? " NEXT ON" : " NEXT OFF");
+	append(p, view.source != Q5_FILE || view.exec.available != &saved ? " FILE NONE" :
+		view.exec.survey ? " FILE ON" : " FILE OFF");
+	q5_line(text);
+}
+#endif
+
 static void start(Q5State *app) {
 	pending = 0;
 	error = q5_inspect_settings(&machine);
@@ -240,8 +299,14 @@ static void start(Q5State *app) {
 #endif
 #if OPENQ5_REVISION >= 9
 	if (view.source == Q5_FILE) {
-		if (!q5_preview_with_heat(&view, &machine, Q5_FILE, grid, rim, &stream, gain))
+		if (!q5_preview_with_heat(&view, &machine, Q5_FILE, grid, rim, &stream, gain)) {
 			q5_job_close();
+		} else if (q5_sim_map() && !q5_exec_map(&view.exec, &saved, use_grid)) {
+			q5_exec_stop(&view.exec, Q5_RUN_PROBE, Q5_LEVEL_SETTINGS);
+			error = "INVALID MODEL GRID";
+			view.state = Q5_REJECTED;
+			q5_job_close();
+		}
 		return;
 	}
 #endif
@@ -269,8 +334,12 @@ void q5_sim_service(Q5State *app) {
 		if (mode == Q5_RUN_IDLE || view.exec.mode == Q5_RUN_IDLE)
 			break;
 	}
-	if (!q5_sim_active())
+	if (!q5_sim_active()) {
+#if OPENQ5_REVISION >= 9
+		remember_grid();
+#endif
 		q5_job_close();
+	}
 }
 
 static void summary(void) {
@@ -333,6 +402,14 @@ int q5_sim_command(Q5State *app, const char *line) {
 		queue_report();
 #endif
 #if OPENQ5_REVISION >= 9
+	} else if (q5_equal(line, "SIM MAP?")) {
+		map_report();
+	} else if (q5_equal(line, "SIM MAP ON") || q5_equal(line, "SIM MAP OFF")) {
+		if (!q5_sim_enable(app, q5_equal(line, "SIM MAP ON"))) {
+			q5_line(q5_sim_map() ? "Error:Simulation unavailable" : "Error:No completed model grid");
+			return 1;
+		}
+		map_report();
 	} else if (q5_equal(line, "SIM LINE?")) {
 		char location[48];
 		q5_line(q5_sim_line(location) ? location : "NO SD LINE");

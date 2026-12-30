@@ -25,6 +25,8 @@ int q5_locate(Q5Position *position, const Q5Delta *geometry, const Q5Machine *ma
 enum Q5Plan q5_travel(Q5Travel *travel, const Q5Position *position, const Q5GCode *cmd,
 	const Q5Delta *geometry, const Q5Survey *survey, int extruder_ready);
 #if OPENQ5_REVISION >= 9
+int q5_change_correction(Q5Position *position, const Q5Delta *geometry,
+	const Q5Survey *survey, int enable);
 enum Q5Plan q5_rehome_lift(Q5Travel *travel, const Q5Position *p, const Q5Delta *d,
 	const Q5Survey *survey, unsigned speed);
 #endif

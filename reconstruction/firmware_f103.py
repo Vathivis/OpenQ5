@@ -116,6 +116,7 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check((symbol in syms) == (revision >= 8))
 				check((b"BENCH SENSE\0" in data) == (revision >= 8))
 				check((b"SIM QUEUE?\0" in data) == (revision >= 9))
+				check((b"SIM MAP?\0" in data) == (revision >= 9))
 				if revision >= 7:
 					check(bench <= syms.keys() and b"BENCH WATCH\0" in data)
 					check((b"BENCH DESCEND\0" in data) == (revision in (7, 8)))

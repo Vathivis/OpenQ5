@@ -86,6 +86,22 @@ int q5_survey_record(Q5Survey *survey, const Q5Node *point, int height) {
 	return 1;
 }
 
+#if OPENQ5_REVISION >= 9
+// A new consumer may take a completed map only after the survey owner
+// has finished writing. The owner then keeps it immutable for this job.
+int q5_survey_ready(const Q5Survey *survey) {
+	if (!survey || survey->active > 1 || survey->next || survey->map[survey->active ^ 1].grid)
+		return 0;
+	const Q5Map *map = &survey->map[survey->active];
+	if (!valid(map->grid, map->rim))
+		return 0;
+	for (int i = 0; i < map->grid*map->grid; ++i)
+		if (magnitude(map->height[i]) > Q5_HEIGHT_LIMIT)
+			return 0;
+	return 1;
+}
+#endif
+
 static int distance(int x, int y) {
 	// Caller bounds x and y to the Q5 bed envelope.
 	unsigned sum = x*x+y*y;

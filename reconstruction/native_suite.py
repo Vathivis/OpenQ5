@@ -9,7 +9,7 @@ from time import monotonic
 
 TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "temperature", "saved_heat",
 	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview", "slicer",
-	"buffered")
+	"buffered", "correction")
 
 
 def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False,

@@ -28,6 +28,9 @@ const char *q5_sim_status(void);
 unsigned q5_sim_progress(void);
 #if OPENQ5_REVISION >= 9
 int q5_sim_line(char text[48]);
+const Q5Map *q5_sim_map(void);
+unsigned q5_sim_enabled(void);
+int q5_sim_enable(const Q5State *app, unsigned enabled);
 #endif
 
 #endif
