@@ -1,5 +1,4 @@
-// A single on-demand, read-only SD memory test. No filesystem, DMA,
-// file names or writes. The only data command is CMD17 at address zero.
+// On-demand SD v2 reader. Only CMD17 can transfer a data block.
 #include "diagnostic.h"
 
 #define SD 0x40018000u
@@ -52,16 +51,21 @@ static int command(unsigned index, uint32_t argument, uint32_t *reply) {
 	return 0;
 }
 
-static const char *sector_zero(int high_capacity) {
+static int high_capacity;
+static uint32_t buffer[128];
+
+const char *diag_sector(uint32_t lba, uint32_t *out) {
+	if (!high_capacity && lba > UINT32_MAX/512)
+		return "SD ADDRESS ERROR";
+	DCTRL = 0;
 	uint32_t reply;
 	ICR = 0x7ff;
 	DTIMER = 100000;
 	DLEN = 512;
 	DCTRL = (9u << 4) | BIT(1) | BIT(0);  // 512 bytes, card to controller
-	if (!command(17, 0, &reply))
+	if (!command(17, high_capacity ? lba : lba*512, &reply))
 		return "SD READ COMMAND ERROR";
 	unsigned words = 0;
-	uint32_t last = 0;
 	for (unsigned i = 0; i < 200000; ++i) {
 		uint32_t flags = STA;
 		if (flags & DATA_ERROR)
@@ -69,21 +73,17 @@ static const char *sector_zero(int high_capacity) {
 		if (flags & AVAILABLE) {
 			if (words == 128)
 				return "SD EXTRA DATA";
-			last = FIFO;
-			++words;
+			out[words++] = FIFO;
 		} else if ((flags & (DATA_END | BLOCK_END)) == (DATA_END | BLOCK_END)) {
 			if (words != 128)
 				return "SD SHORT READ";
-			// A boot signature alone does not identify a filesystem.
-			if (last >> 16 == 0xaa55)
-				return high_capacity ? "SDHC LBA0 OK 55AA" : "SDSC LBA0 OK 55AA";
-			return high_capacity ? "SDHC LBA0 OK RAW" : "SDSC LBA0 OK RAW";
+			return 0;
 		}
 	}
 	return "SD READ TIMEOUT";
 }
 
-static const char *probe(void) {
+static const char *probe(DiagCard *files) {
 	uint32_t reply;
 	if (!command(0, 0, &reply) || !command(8, 0x1aa, &reply))
 		return "SD NO V2 RESPONSE";
@@ -102,7 +102,7 @@ static const char *probe(void) {
 	} while (1);
 	if (!(reply & 0x00ff8000u))
 		return "SD VOLTAGE ERROR";
-	int high_capacity = !!(reply & BIT(30));
+	high_capacity = !!(reply & BIT(30));
 	if (!command(2, 0, &reply) || !command(3, 0, &reply))
 		return "SD ID ERROR";
 	uint32_t rca = reply & 0xffff0000u;
@@ -114,14 +114,21 @@ static const char *probe(void) {
 		if ((reply & 0x1f00) == 0x0900) {  // ready, transfer state
 			if (!high_capacity && !command(16, 512, &reply))
 				return "SD BLOCK SIZE ERROR";
-			return sector_zero(high_capacity);
+			const char *error = diag_sector(0, buffer);
+			if (error)
+				return error;
+			if (files)
+				return diag_volume(files, buffer);
+			if (buffer[127] >> 16 == 0xaa55)
+				return high_capacity ? "SDHC LBA0 OK 55AA" : "SDSC LBA0 OK 55AA";
+			return high_capacity ? "SDHC LBA0 OK RAW" : "SDSC LBA0 OK RAW";
 		}
 		diag_delay_us(1000);
 	}
 	return "SD BUSY";
 }
 
-const char *diag_sd_read(void) {
+const char *diag_sd_read(DiagCard *files) {
 	AHB |= BIT(10);
 	(void)AHB;
 	MASK = 0;
@@ -141,7 +148,7 @@ const char *diag_sd_read(void) {
 	diag_delay_us(1000);
 	CLKCR = BIT(8) | 38u;
 	diag_delay_us(2000);
-	const char *result = probe();
+	const char *result = probe(files);
 	DCTRL = 0;
 	CMD = 0;
 	ICR = 0x7ff;

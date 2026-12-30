@@ -153,16 +153,16 @@ static int matches(const char *input, const char *expected) {
 	return !*input && !*expected;
 }
 
-static const char identity[] = "FIRMWARE_NAME:OpenQ5 F103 DIAG-02 UNVERIFIED\r\n";
+static const char identity[] = "FIRMWARE_NAME:OpenQ5 F103 DIAG-02 TOOLS UNVERIFIED\r\n";
 static const char status[] = "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF\r\n";
 static DiagReadings readings;
-static const char *panel_id;
-static const char *card_status;
-
-static void refresh(void) {
-	diag_temperatures(&readings);
-	diag_touch(&readings);
-	diag_panel_update(&readings, card_status);
+void diag_scan(DiagReadings *r, int files) {
+	DiagCard *card = &r->card;
+	card->root[0] = card->file[0] = card->sample[0] = 0;
+	card->status = files ? "SD CHECKING FAT32" : "SD CHECKING LBA0";
+	diag_panel_update(r);
+	card->status = diag_sd_read(files ? card : 0);
+	diag_panel_update(r);
 }
 
 void diag_delay_us(uint32_t microseconds) {
@@ -170,6 +170,48 @@ void diag_delay_us(uint32_t microseconds) {
 	uint32_t n = microseconds*4;
 	if (n)
 		__asm volatile ("1: subs %0, #1\n bne 1b" : "+r"(n) : : "cc", "memory");
+}
+
+static void print_line(const char *line) {
+	if (*line) {
+		send(line);
+		send("\r\n");
+	}
+}
+
+static void card_report(void) {
+	print_line(readings.card.status);
+	print_line(readings.card.root);
+	print_line(readings.card.file);
+	print_line(readings.card.sample);
+}
+
+static void summary(void) {
+	diag_inputs(&readings);
+	diag_temperatures(&readings);
+	diag_touch(&readings);
+	send(identity);
+	send(status);
+	send("UPTIME ");
+	print_line(readings.time);
+	print_line(readings.chip);
+	print_line(readings.flash);
+	print_line(readings.clock);
+	print_line(readings.lcd);
+	print_line(diag_pattern());
+	for (unsigned i = 0; i < 4; ++i)
+		print_line(readings.input[i]);
+	print_line("TYPE 1 ESTIMATES / C / TIMED HISTORY");
+	print_line(readings.tool);
+	print_line(readings.history[0].range);
+	print_line(readings.bed);
+	print_line(readings.history[1].range);
+	print_line(readings.touch);
+	print_line(diag_pixels(&readings));
+	print_line(diag_alignment());
+	print_line(diag_mapping());
+	print_line("LAST SD TEST");
+	card_report();
 }
 
 static void report(const char *line) {
@@ -184,17 +226,15 @@ static void report(const char *line) {
 		send("\r\n");
 		send(readings.bed);
 		send("\r\n");
-	} else if (matches(line, "SD?")) {
-		send("SD CHECKING LBA0\r\n");
-		diag_panel_update(&readings, "SD CHECKING LBA0");
-		card_status = diag_sd_read();
-		diag_panel_update(&readings, card_status);
-		send(card_status);
-		send("\r\n");
+	} else if (matches(line, "SD?") || matches(line, "FILES?")) {
+		int files = matches(line, "FILES?");
+		print_line(files ? "SD CHECKING FAT32" : "SD CHECKING LBA0");
+		diag_scan(&readings, files);
+		card_report();
+	} else if (matches(line, "REPORT?")) {
+		summary();
 	} else if (matches(line, "LCD?")) {
-		send("LCD ID:");
-		send(panel_id);
-		send(diag_panel_present() ? " 320X240\r\n" : " UNSUPPORTED\r\n");
+		print_line(readings.lcd);
 	} else if (matches(line, "TOUCH?")) {
 		diag_touch(&readings);
 		send(readings.touch);
@@ -227,18 +267,52 @@ static void receive(unsigned sr) {
 	}
 }
 
+// One MHz nominal, polled without interrupts. The 24-bit subtraction also
+// counts time spent drawing a page or waiting for the read-only card test.
+static void poll(void) {
+	static uint32_t previous, fraction, touch, thermal;
+	unsigned now = REG32(0xe000e018);
+	unsigned elapsed = (previous-now) & 0xffffff;
+	previous = now;
+	fraction += elapsed;
+	touch += elapsed;
+	thermal += elapsed;
+	if (fraction >= 1000000) {
+		readings.seconds += fraction/1000000;
+		fraction %= 1000000;
+		diag_time(&readings);
+	}
+	if (thermal >= 250000) {
+		thermal %= 250000;
+		diag_temperatures(&readings);
+		diag_history(&readings);
+	}
+	if (touch >= 50000) {
+		touch %= 50000;
+		diag_inputs(&readings);
+		if (diag_panel_present()) {
+			diag_touch(&readings);
+			diag_navigate(&readings);
+		}
+	}
+}
+
 _Noreturn void diag_main(void) {
 	start_clock();
 	diag_sensors_start();
-	card_status = "SD NOT CHECKED";
-	panel_id = diag_panel_start();
+	REG32(0xe000e014) = 0xffffff;
+	REG32(0xe000e018) = 0;
+	REG32(0xe000e010) = 1;  // AHB/8, counter only
+	readings.card.status = "SD NOT CHECKED";
+	const char *panel = diag_panel_start();
+	diag_identify(&readings, panel);
+	diag_inputs(&readings);
+	diag_time(&readings);
+	diag_temperatures(&readings);
+	diag_history(&readings);
 	if (diag_panel_present()) {
-		refresh();
-		// Poll COUNTFLAG at a nominal four updates per second.
-		// No SysTick exception and no motion or heater timers.
-		REG32(0xe000e014) = 1999999;
-		REG32(0xe000e018) = 0;
-		REG32(0xe000e010) = 5;
+		diag_touch(&readings);
+		diag_panel_update(&readings);
 	}
 	serial_start();
 	if (!inhibited())
@@ -251,7 +325,6 @@ _Noreturn void diag_main(void) {
 		unsigned sr = SR;
 		if (sr & (BIT(5) | 15u))
 			receive(sr);
-		else if (diag_panel_present() && (REG32(0xe000e010) & BIT(16)))
-			refresh();
+		poll();
 	}
 }

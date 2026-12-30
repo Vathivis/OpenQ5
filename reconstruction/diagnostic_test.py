@@ -17,15 +17,17 @@ import diagnostic_devices
 import diagnostic_panel
 import diagnostic_card
 import diagnostic_gpio
+import diagnostic_workflow
 
 RCC, USART, VTOR = 0x40021000, 0x40004800, 0xe000ed08
 GPIOA, GPIOB, GPIOC, GPIOD, GPIOE = (0x40010800+i*0x400 for i in range(5))
-HELLO = b"FIRMWARE_NAME:OpenQ5 F103 DIAG-02 UNVERIFIED\r\n"
+HELLO = b"FIRMWARE_NAME:OpenQ5 F103 DIAG-02 TOOLS UNVERIFIED\r\n"
 STATUS = b"DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF\r\n"
 OK, REJECT, BAD = b"ok\r\n", b"Error:Diagnostic only\r\n", b"Error:Invalid line\r\n"
 SYSTEM = {VTOR, 0xe000e010, 0xe000e014, 0xe000e018, 0xe000e180, 0xe000e184, 0xe000e280, 0xe000e284,
 	0xe000ed04, 0xe0042004, 0x40010004}
 PINS = {port+off for port in (GPIOA, GPIOB, GPIOC, GPIOD, GPIOE) for off in (0, 4, 16)}
+INPUTS = {GPIOA+8, GPIOC+8, 0xe0042000}
 LATCHES = {port+12 for port in (GPIOA, GPIOB, GPIOC, GPIOD, GPIOE)}
 ALLOWED = SYSTEM | PINS | {RCC+i for i in range(0, 32, 4)}
 
@@ -81,7 +83,13 @@ class Board:
 		self.sensors = diagnostic_devices.Sensors(self)
 		self.panel = diagnostic_panel.Panel(self, display)
 		self.card = diagnostic_card.Card(self)
+		u.mem_map(0x1ffff000, 4096, uc.UC_PROT_READ)
+		u.hook_add(uc.UC_HOOK_MEM_READ, self.read, begin=0x1ffff000, end=0x1fffffff)
+		self.put(0x1ffff7e0, 512, 2)
+		self.put(0xe0042000, 0x10030414, 4)
+		self.put(GPIOA+8, 1 << 11, 4)
 		self.tick = False
+		self.elapsed = 0
 		self.tx = bytearray()
 		self.rx = deque()
 		self.empty = self.waits = 0
@@ -114,9 +122,13 @@ class Board:
 		return len(bytes(self.u.mem_read(start, STACK-start)).lstrip(bytes([self.fill])))
 
 	def read(self, u, access, addr, width, value, _):
-		if addr == 0xe000e010:
-			self.put(addr, 5 | (int(self.tick) << 16), width)
-			self.tick = False
+		if addr == 0xe000e018:
+			check(width == 4 and self.get(0xe000e010) == 1 and self.get(0xe000e014) == 0xffffff)
+			delta = self.elapsed + 50000*int(self.tick)
+			self.put(addr, (self.get(addr)-delta) & 0xffffff, width)
+			self.tick, self.elapsed = False, 0
+		elif addr in INPUTS or addr == 0x1ffff7e0:
+			check(width == (2 if addr == 0x1ffff7e0 else 4), "Wrong input width")
 		elif addr == USART:
 			if self.tx_busy:
 				self.tx_busy -= 1
@@ -155,6 +167,11 @@ class Board:
 			latch = (self.get(addr-4) & ~(value >> 16)) | (value & 65535)
 			self.put(addr-4, latch, 4)
 
+	def advance(self, microseconds=50000):
+		check(0 < microseconds <= 0xffffff)
+		self.elapsed = microseconds
+		check(self.exchange() == b"" and not self.elapsed)
+
 	def exchange(self, line=b"", *, errors=None, budget=8000000):
 		start = self.u.reg_read(arm.UC_ARM_REG_PC) | 1 if self.started else self.start
 		self.started = True
@@ -183,7 +200,7 @@ def verify(board, raw, names):
 		reject = (b"M104 S200", b"M140 S60", b"M109 S205", b"M190 S70", b"G1 X1",
 			b"G28", b"G33", b"M17", b"M42 P57 S255", b"M500", b"M206", b"M28 TEST",
 			b"M24", b"M30 TEST", b"M32 TEST", b"M997", b"STATUS M104", b"M115:GO",
-			b"M112", b"M81", b"STOP", b"M21", b"M29", b"SD? WRITE")
+			b"M112", b"M81", b"STOP", b"M21", b"M29", b"SD? WRITE", b"FILES? WRITE", b"REPORT? M17")
 		check(b.exchange(b"\n".join(reject)+b"\n") == REJECT*len(reject))
 		check(b.exchange(b"STATUS\n") == STATUS+OK)
 		boards.append(b)
@@ -223,6 +240,8 @@ def run_tests():
 	for key, module in (("outputs", diagnostic_gpio), ("sensors", diagnostic_devices),
 			("display", diagnostic_panel), ("card", diagnostic_card)):
 		results[key] = module.tests(TracedBoard, raw, names)
+	results["volumes"] = diagnostic_card.volumes(TracedBoard, raw, names)
+	results["workflow"] = diagnostic_workflow.tests(TracedBoard, raw, names)
 	check(visited == set(functions), "Untested entry points", [functions[pc] for pc in functions.keys()-visited])
 	results["trace"] = dict(linked_functions=len(functions), visited=len(visited),
 		sampled_stack_bytes=max(depths), reserved_stack_bytes=STACK-names["__stack_limit"])

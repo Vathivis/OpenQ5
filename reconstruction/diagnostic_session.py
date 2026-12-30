@@ -55,6 +55,9 @@ def session(raw, names, lcd, boot):
 	board.card.scenario = "hc"
 	check(exchange("repeat successful read", b"SD?\n") == success)
 	check(board.card.starts == 3 and board.panel.png() == good)
+	summary = exchange("all results", b"REPORT?\n")
+	check(summary.startswith(HELLO+STATUS+b"UPTIME 00:00:00\r\n") and b"TOUCH X:1770 Y:2119" in summary)
+	check(summary.endswith(b"LAST SD TEST\r\nSDHC LBA0 OK 55AA\r\nok\r\n") and board.card.starts == 3)
 	check(exchange("final status", b"STATUS\n") == STATUS+OK)
 	return (good, fault), "\n".join(log)
 

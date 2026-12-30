@@ -17,14 +17,14 @@ from diagnostic_session import session
 
 # These identify the frozen review, the external build tool and its output.
 # Never use this as a converter for an arbitrary file or a vendor application.
-REVIEW_SHA = "9b9c6ac63161da2c690b2fc0b33c377305a9a27fb252ca415c12a8e1f7f2f955"
-RAW_SHA = "89c8378141ba05337f2a4fd3bf38d8556ba26287bb2084f2a1703edf6ce9053a"
+REVIEW_SHA = "a1e2add1cf800ad2e263404df28b38b9dd16f3e4a08233432faa5fa6264facde"
+RAW_SHA = "de526bf56d9517c10f5095c8e71b9d89091f0417fe99087f17f36b25c9373637"
 TOOL_SHA = "3a31d672edc333b79345be753906e88f069b782504a18310632b73d690c57811"
-CANDIDATE_SHA = "5aef7ddf9943f74baa950a8fdc9f8679bdb6635dee8873230209d68c87303faf"
+CANDIDATE_SHA = "93fefbc97b5bd0d9b925d4f7fd08e35fc09854babebbc6432c8a7abe7df8a1d9"
 TOOL = OUT.parent/"tools/klipper-v0.14.0/update_mks_robin.py"
 RESULT = OUT/(STEM+"-SD-REVIEW.zip")
 MEMBER = STEM+".candidate"
-NOTICE = b"""OPENQ5 DIAG-02 | SD FORMAT REVIEW ONLY | DO NOT INSTALL
+NOTICE = b"""OPENQ5 DIAG-02 TOOLS | SD FORMAT REVIEW ONLY | DO NOT INSTALL
 
 Keep this archive off removable media. No file in it uses an update name.
 This is the result of a host packaging check for the Q5 V1.2 F103.
@@ -62,7 +62,7 @@ def prepare(raw, tool):
 
 def verify_payload(candidate, raw, sections):
 	check(ORIGIN == 0x08000000 + 28*1024, "Q5 F103 application offset")
-	check(len(candidate) == len(raw) == 38956, "Unexpected file size")
+	check(len(candidate) == len(raw) == 46012, "Unexpected file size")
 	# Only the three populated flash sections of our own application are
 	# checked here. No attempt to model the installed loader or its erase policy.
 	for name in (".vectors", ".text", ".rodata"):

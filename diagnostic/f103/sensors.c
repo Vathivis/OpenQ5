@@ -12,14 +12,14 @@
 #define FLASH_SELECT BIT(12)
 
 // The longest display line, "TOOL -55.0 C  ADC 4092", fits in 32 bytes.
-static char *append(char *p, const char *text) {
+char *append(char *p, const char *text) {
 	while (*text)
 		*p++ = *text++;
 	*p = 0;
 	return p;
 }
 
-static char *number(char *p, unsigned value) {
+char *number(char *p, unsigned value) {
 	char reversed[10];
 	unsigned count = 0;
 	do {
@@ -53,6 +53,11 @@ void diag_sensors_start(void) {
 	pin_mode(GPIOA, 7, 2);
 	pin_mode(GPIOC, 1, 0);  // tool, ADC1 input 11
 	pin_mode(GPIOC, 0, 0);  // bed, ADC1 input 10
+	// Q5 tower switches and removable probe. Use external board bias.
+	pin_mode(GPIOA, 15, 4);
+	pin_mode(GPIOA, 12, 4);
+	pin_mode(GPIOC, 4, 4);
+	pin_mode(GPIOA, 11, 4);
 	spi_start();
 }
 
@@ -90,22 +95,24 @@ static int estimate(unsigned sample) {
 	return -550;
 }
 
-static void format_reading(char *out, const char *name, unsigned count, int rail) {
-	char *p = append(out, name);
-	if (rail) {
-		p = append(p, "RANGE");
-	} else {
-		int t = estimate(count);
-		if (t < 0) {
-			*p++ = '-';
-			t = -t;
-		}
-		p = number(p, t/10);
-		*p++ = '.';
-		*p++ = '0'+t%10;
-		p = append(p, " C");
+char *decimal(char *p, int t) {
+	if (t < 0) {
+		*p++ = '-';
+		t = -t;
 	}
+	p = number(p, t/10);
+	*p++ = '.';
+	*p++ = '0'+t%10;
+	*p = 0;
+	return p;
+}
+
+static int format_reading(char *out, const char *name, unsigned count, int rail) {
+	char *p = append(out, name);
+	int t = rail ? INVALID_TEMP : estimate(count);
+	p = rail ? append(p, "RANGE") : append(decimal(p, t), " C");
 	number(append(p, "  ADC "), count);
+	return t;
 }
 
 void diag_temperatures(DiagReadings *r) {
@@ -125,6 +132,7 @@ void diag_temperatures(DiagReadings *r) {
 		int b = t < 0 ? -1 : sample(10);
 		if (b < 0) {
 			ADC_CR2 = 0;
+			r->temperature[0] = r->temperature[1] = INVALID_TEMP;
 			append(r->tool, "TOOL ADC TIMEOUT");
 			append(r->bed, "BED  ADC TIMEOUT");
 			return;
@@ -135,8 +143,8 @@ void diag_temperatures(DiagReadings *r) {
 		bed += b >> 2;
 	}
 	ADC_CR2 = 0;
-	format_reading(r->tool, "TOOL ", tool >> 4, bad_tool);
-	format_reading(r->bed, "BED  ", bed >> 4, bad_bed);
+	r->temperature[0] = format_reading(r->tool, "TOOL ", tool >> 4, bad_tool);
+	r->temperature[1] = format_reading(r->bed, "BED  ", bed >> 4, bad_bed);
 }
 
 static int exchange(unsigned data) {
@@ -165,6 +173,8 @@ static int axis(unsigned command) {
 void diag_touch(DiagReadings *r) {
 	int y = axis(0x90);
 	int x = y < 0 ? -1 : axis(0xd0);
+	r->x = r->y = 0;
+	r->touch_error = x < 0;
 	if (x < 0) {
 		// Both selects are high. Reset the controller before another
 		// request can pick up a reply from the failed transfer.
@@ -173,6 +183,8 @@ void diag_touch(DiagReadings *r) {
 	} else if (x < 11 || y < 11 || x > 4084 || y > 4084) {
 		append(r->touch, "TOUCH RELEASED");
 	} else {
+		r->x = x;
+		r->y = y;
 		char *p = number(append(r->touch, "TOUCH X:"), x);
 		number(append(p, " Y:"), y);
 	}

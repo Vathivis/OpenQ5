@@ -1,4 +1,6 @@
 """Model the F103 SDIO registers. Reject every command outside the read-only protocol."""
+from struct import pack_into, unpack_from
+
 from diagnostic_f103 import check
 
 SD = 0x40018000
@@ -13,6 +15,9 @@ class Card:
 		self.board = board
 		self.scenario = "empty"
 		self.commands = []
+		self.sectors = {}
+		self.addresses = []
+		self.fail_lba = None
 		self.flags = 0
 		self.words = self.starts = 0
 		self.reading = False
@@ -29,6 +34,7 @@ class Card:
 			check(value in (0, 3))
 			if value:
 				self.commands.clear()
+				self.addresses.clear()
 				self.words = 0
 				self.starts += 1
 		elif offset == 4:
@@ -49,7 +55,16 @@ class Card:
 		b = self.board
 		scenario = self.scenario
 		index = value & 63
-		check(index in ALLOWED and b.get(SD+8) == ALLOWED[index], "Forbidden SD command", index)
+		arg = b.get(SD+8)
+		if index == 17:
+			unit = 512 if scenario == "sdsc" else 1
+			lba, extra = divmod(arg, unit)
+			check(not extra and (lba in self.sectors if self.sectors else lba == 0),
+				"Unexpected SD address", hex(arg))
+			self.addresses.append(lba)
+			self.words = 0
+		else:
+			check(index in ALLOWED and arg == ALLOWED[index], "Forbidden SD command", index)
 		expected = 0 if index == 0 else 0xc0 if index in (2, 9) else 0x40
 		check(value == (0x400 | expected | index))
 		check(b.get(SD) == 3 and b.get(SD+4) == 0x126)
@@ -86,7 +101,7 @@ class Card:
 				self.flags = 4
 		elif index == 17:
 			check(b.get(SD+0x2c) == 0x93)
-			self.flags = 4 if scenario == "read_cmd" else 64
+			self.flags = 4 if scenario == "read_cmd" or lba == self.fail_lba else 64
 			self.reading = self.flags == 64
 
 	def read(self, addr, width):
@@ -113,7 +128,9 @@ class Card:
 		elif offset == 0x80:
 			check(self.reading and self.words < 128)
 			value = self.words
-			if self.words == 127 and self.scenario != "raw":
+			if self.sectors:
+				value = unpack_from("<I", self.sectors[self.addresses[-1]], self.words*4)[0]
+			elif self.words == 127 and self.scenario != "raw":
 				value |= 0xaa550000
 			self.words += 1
 		else:
@@ -159,3 +176,108 @@ def tests(board, raw, names):
 	check(b.panel.png() != before)
 	check(b.exchange(b"LCD?\n") == b"LCD ID:9341 320X240\r\nok\r\n")
 	return dict(success=5, failures=len(cases)-3, sector_bytes=512, commands=sorted(observed))
+
+def filesystem(card, *, base=2048, spc=8, size=1024, test_only=False):
+	"""Known FAT32 layout. Reads of the dummy update file are forbidden."""
+	total = 32+2*1024+100000*spc
+	start = base+32+2*1024
+	card.sectors = sectors = {}
+	card.fail_lba = None
+	if base:
+		mbr = sectors[0] = bytearray(512)
+		mbr[510:] = b"\x55\xaa"
+		mbr[450] = 0x0c
+		pack_into("<II", mbr, 454, base, total)
+	boot = sectors[base] = bytearray(512)
+	boot[:3] = b"\xeb\x58\x90"
+	boot[510:] = b"\x55\xaa"
+	pack_into("<HBHB", boot, 11, 512, spc, 32, 2)
+	pack_into("<IIHHI", boot, 32, total, 1024, 0, 0, 2)
+
+	def entry(sector, offset, name, attr, cluster, length):
+		check(len(name) == 11)
+		sector[offset:offset+11] = name
+		sector[offset+11] = attr
+		pack_into("<H", sector, offset+20, cluster >> 16)
+		pack_into("<HI", sector, offset+26, cluster & 65535, length)
+
+	fat = sectors[base+32] = bytearray(512)
+	pack_into("<I", fat, 8, 7)
+	for i in range(spc):
+		sectors[start+i] = bytearray(b"\xe5"+bytes(31))*16
+	root = sectors[start]
+	for i, flag in enumerate((0x0f, 0x08, 0x10)):
+		entry(root, i*32, b"Q5      CFG", flag, 101, 2)
+	entry(root, 96, b"ROBIN_~1CUR", 0x20, 200, 38956)
+	entry(root, 128, b"Q5TEST  TXT", 0x20, 10, 9)
+	second = sectors[start+5*spc] = bytearray(512)
+	if test_only:
+		sectors[start+8*spc] = bytearray(b"one\ntwo\n.").ljust(512, b"\n")
+	else:
+		entry(second, 0, b"Q5      CFG", 0x20, 70000, size)
+		sectors[start+69998*spc] = bytearray(b"M17\nM104 S230\n".ljust(512, b"x"))
+	return start
+
+
+def volumes(board, raw, names):
+	b = board(raw, names)
+	b.exchange()
+	c = b.card
+	attempts = 0
+
+	def scan(expected):
+		nonlocal attempts
+		attempts += 1
+		reply = b.exchange(b"FILES?\n", budget=16000000)
+		check(reply == b"SD CHECKING FAT32\r\n"+expected.replace("\n", "\r\n").encode()+b"\r\nok\r\n",
+			expected, reply)
+		check(c.starts == attempts and not b.get(AHB) & 0x400)
+		check(not any(b.get(SD+i) for i in (0, 4, 12, 0x2c, 0x3c)))
+		check(b.exchange(b"REPORT?\n").endswith(b"LAST SD TEST\r\n"+reply.split(b"\r\n", 1)[1]))
+		check(c.starts == attempts)
+
+	for base, spc, scenario in ((2048, 8, "hc"), (0, 1, "sdsc")):
+		c.scenario = scenario
+		start = filesystem(c, base=base, spc=spc)
+		scan("SD SAMPLE OK\nFAT32 ROOT FILES 3\nQ5.CFG 1024 BYTES\nQ5.CFG 512 B  LF 2")
+		check(c.addresses == [0]+([base] if base else [])+list(range(start, start+spc))
+			+[base+32, start+5*spc, start+69998*spc])
+		check(c.commands.count(16) == int(scenario == "sdsc"))
+	c.scenario = "hc"
+	start = filesystem(c, test_only=True)
+	scan("SD SAMPLE OK\nFAT32 ROOT FILES 2\nQ5.CFG ABSENT\nQ5TEST.TXT 9 B  LF 2")
+	c.sectors[start][128] = 0
+	scan("SD ROOT OK\nFAT32 ROOT FILES 1\nQ5.CFG ABSENT")
+	check(c.addresses == [0, 2048, start])
+	filesystem(c, size=0)
+	scan("SD ROOT OK\nFAT32 ROOT FILES 3\nQ5.CFG 0 BYTES\nQ5.CFG EMPTY")
+	filesystem(c, size=4)
+	scan("SD SAMPLE OK\nFAT32 ROOT FILES 3\nQ5.CFG 4 BYTES\nQ5.CFG 4 B  LF 1")
+	check(c.commands.count(17) == 13)
+	c.fail_lba = start+69998*8
+	scan("SD READ COMMAND ERROR\nFAT32 ROOT FILES 3\nQ5.CFG 4 BYTES")
+	c.fail_lba = start
+	scan("SD READ COMMAND ERROR")
+	c.fail_lba = 2080
+	scan("SD READ COMMAND ERROR")
+	c.fail_lba = 2048
+	scan("SD READ COMMAND ERROR")
+	for lba, pos, value, error in (
+			(0, 510, 0, "NO SIGNATURE"), (0, 450, 7, "NEED FAT32"),
+			(0, 454, 0xffffffff, "BAD PARTITION"), (2048, 13, 3, "BAD FAT32"),
+			(2048, 32, 0xffffffff, "BAD FAT32"), (2048, 36, 1, "BAD CAPACITY"),
+			(2048, 40, 0x0082, "BAD FAT INDEX"), (2048, 44, 1, "BAD ROOT CHAIN"),
+			(2080, 8, 0x0ffffff7, "BAD ROOT CHAIN"), (2080, 8, 2, "ROOT SCAN LIMIT")):
+		filesystem(c)
+		entry = c.sectors[lba]
+		length = min(4, 512-pos) if pos not in (450, 13) else 1
+		entry[pos:pos+length] = value.to_bytes(length, "little")
+		scan("SD "+error)
+	filesystem(c)
+	pack_into("<H", c.sectors[start+40], 20, 0xffff)
+	scan("SD BAD FILE CLUSTER\nFAT32 ROOT FILES 3\nQ5.CFG 1024 BYTES")
+	filesystem(c)
+	pack_into("<I", c.sectors[2080], 8, 0x0fffffff)
+	c.sectors[start][128] = 0xe5
+	scan("SD ROOT OK\nFAT32 ROOT FILES 1\nQ5.CFG ABSENT")
+	return dict(scans=attempts, layouts=2, maximum_file_bytes=512, no_update_reads=True)

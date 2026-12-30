@@ -72,7 +72,8 @@ def handoff(raw, symbols, sections, process_stack, masked, retained):
 	check(board.events[0] == (VTOR, ORIGIN))
 	check(u.reg_read(arm.UC_ARM_REG_CONTROL) == 0 and u.reg_read(arm.UC_ARM_REG_PRIMASK) == 1)
 	check(symbols["__stack_limit"] <= u.reg_read(arm.UC_ARM_REG_MSP) <= STACK)
-	check(board.get(0xe000e010) == 0 and not board.get(0xe0042004) & (1 << 5))
+	check(board.get(0xe000e010) == 1 and board.get(0xe000e014) == 0xffffff)
+	check(not board.get(0xe0042004) & (1 << 5))
 	check(not board.get(RCC+0x14) & 3 and not board.get(RCC+0x1c) & 3)
 	check(not board.card.starts and board.exchange(b"M115\nSTATUS\n") == HELLO+OK+STATUS+OK)
 

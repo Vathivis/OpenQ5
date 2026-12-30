@@ -116,7 +116,7 @@ def tests(board, raw, names):
 		check(panel.reg[0x36] == mode and panel.reg[0x3a] == colors)
 		check(not panel.remaining and None not in panel.screen and b.get(D+12) & (1 << 13))
 		check(panel.screen[0] == 0x572f and panel.screen[-1] == 0x11a7, "Header stripe is not at top left")
-		check(b.get(0xe000e010) == 5 and b.get(0xe000e014) == 1999999)
+		check(b.get(0xe000e010) == 1 and b.get(0xe000e014) == 0xffffff)
 		initial = panel.png()
 		pixels = panel.screen.copy()
 		count = panel.pixels
@@ -128,7 +128,7 @@ def tests(board, raw, names):
 		b.exchange()
 		check(0 < panel.pixels-count < 5000 and panel.png() != initial)
 		changed = [divmod(i, WIDTH) for i, pixel in enumerate(panel.screen) if pixels[i] != pixel]
-		check(changed and all(160 <= y < 174 and 16 <= x < 304 for y, x in changed),
+		check(changed and all(220 <= y < 227 and 164 <= x < 314 for y, x in changed),
 			"Touch update outside the displayed row")
 		screens.append(initial)
 		b.sensors.touch[0x90] = 0

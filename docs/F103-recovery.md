@@ -1,6 +1,6 @@
 # Q5 F103 boot and recovery
 
-**The owner reported a successful DIAG-01 boot on 30 December 2026.** The screen was upside down. [DIAG-02](F103-diagnostic.md#display-orientation) changes the orientation and build identifiers. Only DIAG-01 has a hardware report. Neither electrical output levels nor a physical rollback have been verified.
+**The owner reported a successful DIAG-01 boot on 30 December 2026.** The screen was upside down. [DIAG-02 Tools](F103-diagnostic.md#using-the-menu) adds a read-only menu to the orientation fix. Only DIAG-01 has a hardware report. Neither electrical output levels nor a physical rollback have been verified.
 
 ## What applies to this printer
 
@@ -25,7 +25,8 @@ On 30 December, the 38,956-byte DIAG-01 file written to the card matched the SD 
 | Item | DIAG-01 and DIAG-02 |
 | --- | --- |
 | Reserved below the application | `0x08000000` through `0x08006FFF`. No program segment starts there. |
-| Program | 38,956 bytes from `0x08007000` to `0x0801082C` exclusive. This spans pages 14 through 33, numbered from zero. It does not establish which pages the loader erases. |
+| DIAG-01 and rotation-only DIAG-02 | 38,956 bytes from `0x08007000` to `0x0801082C` exclusive. This spans pages 14 through 33, numbered from zero. It does not establish which pages the loader erases. |
+| DIAG-02 Tools | 46,012 bytes from `0x08007000` to `0x080123BC` exclusive. Pages 14 through 36. |
 | Entry | Stack `0x2000F690`, Thumb reset vector `0x0800F001`, vector table `0x08007000`. The [entry code](../diagnostic/f103/entry.S) sets MSP and VTOR before it calls C. |
 
 | Build | File | SHA-256 |
@@ -36,6 +37,11 @@ On 30 December, the 38,956-byte DIAG-01 file written to the card matched the SD 
 | DIAG-02 | Raw application | `89c8378141ba05337f2a4fd3bf38d8556ba26287bb2084f2a1703edf6ce9053a` |
 | DIAG-02 | SD candidate | `5aef7ddf9943f74baa950a8fdc9f8679bdb6635dee8873230209d68c87303faf` |
 | DIAG-02 | SD review ZIP | `5463983d3c3efc772add568d08fcd20b4d24f868c0a5166c8d42ed70675898a0` |
+| DIAG-02 Tools | Raw application | `de526bf56d9517c10f5095c8e71b9d89091f0417fe99087f17f36b25c9373637` |
+| DIAG-02 Tools | SD candidate | `93fefbc97b5bd0d9b925d4f7fd08e35fc09854babebbc6432c8a7abe7df8a1d9` |
+| DIAG-02 Tools | SD review ZIP | `cb33afde9c0ca41714c355490a23ea7fd3073c5749bfe1368113edc5bd678cb8` |
+
+On 30 December 2026 the owner requested the DIAG-02 Tools update on the Q5 card. The 46,012 bytes read back from `Robin_nano.bin` matched the separate clean build and the SD candidate hash above. The existing 38,956-byte `ROBIN_NANO.CUR` kept its size and timestamp. This records the card copy only. Inserting the card can start an update at power-on. No printer connection, flash operation or boot of this build was part of the check.
 
 The [raw archive](F103-diagnostic.md#build-and-test-offline) remains unchanged. Do not rename its binary for installation. The separate [offline packaging check](../reconstruction/diagnostic_update.py) uses the normal [Q5 build utility specified by Klipper](https://github.com/Klipper3d/klipper/blob/v0.14.0/config/printer-flsun-q5-2020.cfg#L1-L13). Only the reviewed OpenQ5 program is supplied to that utility. There is no Klipper runtime, vendor firmware or bootloader in the diagnostic.
 
@@ -56,7 +62,7 @@ Both checks on 29 December 2026 used the application bytes for SHA-256 only. The
 
 **If the application fails but the SD loader still works**, the recovery route is a separate, verified F103 application using the same Q5 SD update path. The power-on updater runs before the application. This does not require the broken application to answer commands. For an authorized recovery, the card root should contain only one update target, the chosen recovery application under the Q5 F103 name. Leave out configuration resets, unrelated images, fonts and display assets for an application-only rollback. Do not copy the full dual-target factory archive to the card.
 
-**If the loader processes a file**, check application identity separately. The new diagnostic reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-02 UNVERIFIED` and displays `F103 / DIAG 02`. GRID10 reports `FIRMWARE_NAME:Robin Q5-2.6-GRID10-F103`. A blank screen alone does not establish a loader failure. For rollback, confirm the expected identity again after a normal startup without an update pending. Restoring an application does not restore EEPROM, the mesh or Z offset. Check [calibration compatibility](GRID10.md#storage-and-rollback) before any return to service.
+**If the loader processes a file**, check application identity separately. The new diagnostic reports `FIRMWARE_NAME:OpenQ5 F103 DIAG-02 TOOLS UNVERIFIED` and shows `OPENQ5`, `DIAG 02`, uptime and six menu buttons. GRID10 reports `FIRMWARE_NAME:Robin Q5-2.6-GRID10-F103`. A blank screen alone does not establish a loader failure. For rollback, confirm the expected identity again after a normal startup without an update pending. Restoring an application does not restore EEPROM, the mesh or Z offset. Check [calibration compatibility](GRID10.md#storage-and-rollback) before any return to service.
 
 **If a known good Q5 file is ignored**, stop before trying another board family, a generic loader or an erase. Check whether the file is in the root, has the correct extension and matches the intended recovery build. A card fault, incompatible file and a damaged loader require different repairs. A second known good card can help isolate a media fault during an authorized bench test.
 
@@ -83,4 +89,4 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/diagnostic_update_test.py
 ```
 
-The check saves `build/diagnostic-f103/diag-02/OpenQ5-F103-DIAG-02-UNVERIFIED-SD-REVIEW.zip`. Neither command accepts a file, drive letter or device argument. DIAG-01 remains in its original directory. Its packaging code is in commit `97692674`. Keep the review archives off removable media.
+The check saves `build/diagnostic-f103/diag-02-tools/OpenQ5-F103-DIAG-02-TOOLS-UNVERIFIED-SD-REVIEW.zip`. Neither command accepts a file, drive letter or device argument. The earlier packages remain in their original directories. See commit `97692674` for DIAG-01 and `7a69f79c` for the first DIAG-02 build. Keep the review archives off removable media.

@@ -38,13 +38,21 @@ class Guard:
 		if addr in CLOCKS:
 			check(not value & ~CLOCKS[addr], "Unexpected clock gate", hex(addr), hex(value))
 		elif addr == SYSTICK:
-			check(value in (0, 5), "SysTick interrupt")
+			check(value in (0, 1), "SysTick interrupt")
+			if value:
+				check(self.held((B, 12, 1)) and self.held((A, 7, 1)), "SPI select active at timer start")
 		elif addr == MAPR:
 			check(value == 2 << 24 and self.held((B, 3, 1)), "PB3 released too soon")
 			self.remapped = True
 		elif addr == 0x40004804 and not self.board.tx:
 			self.check_idle()
 		elif A <= addr <= E+16:
+			for port, pin in ((A, 15), (A, 12), (C, 4), (A, 11)):
+				control, shift = field(port, pin)
+				if addr == control and (value ^ self.board.get(control)) & (15 << shift):
+					check((value >> shift) & 15 == 4, "Switch driven", hex(port), pin)
+				if addr == port+16:
+					check(not value & (0x10001 << pin), "Switch latch changed")
 			for port, pin in DIRECTIONS:
 				control, shift = field(port, pin)
 				if addr == control:
@@ -215,7 +223,7 @@ def tests(board, raw, names):
 		b.interrupt(b"SD?\n", uc.UC_HOOK_MEM_READ, 0x40018080, index)
 		check(b.get(0x40018000) == 3 and not b.get(RCC+0x14) & 0x400)
 		check(b.exchange(b"SD?\n") == b"SD CHECKING LBA0\r\nSDHC LBA0 OK 55AA\r\nok\r\n")
-	return dict(protected_pins=len(OUTPUTS), unchanged_directions=len(DIRECTIONS), active_handoffs=2,
+	return dict(switch_inputs=4, protected_pins=len(OUTPUTS), unchanged_directions=len(DIRECTIONS), active_handoffs=2,
 		locked_modes=len(OUTPUTS), missed_preloads=len(OUTPUTS),
 		inherited_active_failures=2*len(OUTPUTS), restored_restarts=2*len(OUTPUTS),
 		idle_changes=len(OUTPUTS), clock_timeouts=2, completed_retries=2,
