@@ -4,7 +4,10 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#ifdef OPENQ5_TIMED
+#if OPENQ5_REVISION >= 6
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-06"
+#define Q5_SCREEN_ID "DEV 06"
+#elif defined(OPENQ5_TIMED)
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-05"
 #define Q5_SCREEN_ID "DEV 05"
 #elif defined(OPENQ5_CONTROLLER)

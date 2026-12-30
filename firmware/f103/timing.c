@@ -259,26 +259,48 @@ void q5_timing_service(Q5State *app) {
 	}
 }
 
-static void report(void) {
+static void send_report(const Q5PulseClock *ticks, const unsigned *duration, const unsigned *cost,
+		const unsigned totals[4], const unsigned *fault) {
 	const char *state = issue ? issue : phase == COMPLETE ? "COMPLETE" :
 		phase == TIMER_IDLE ? "READY" : "RUNNING";
 	char line[116];
 	append(append(line, fast ? "TIMING ONLY FAST / " : "TIMING ONLY PATH / "), state);
 	q5_line(line);
-	char *p = number(append(line, "EVENTS "), clock.events);
-	p = number(append(p, " IRQ "), clock.interrupts);
-	p = number(append(p, " US "), elapsed);
-	p = number(append(p, " LATE "), clock.worst_us);
-	number(append(p, " ISR "), peak);
+	char *p = number(append(line, "EVENTS "), ticks->events);
+	p = number(append(p, " IRQ "), ticks->interrupts);
+	p = number(append(p, " US "), *duration);
+	p = number(append(p, " LATE "), ticks->worst_us);
+	number(append(p, " ISR "), *cost);
 	q5_line(line);
 	p = append(line, "MODEL STEPS XYZE");
 	for (unsigned i = 0; i < 4; ++i)
-		p = number(append(p, " "), steps[i]);
+		p = number(append(p, " "), totals[i]);
 	q5_line(line);
 	p = number(append(line, "REFILLS "), refills);
 	p = number(append(p, " SAMPLES "), samples);
-	number(append(p, " FAULT "), queue.fault);
+	number(append(p, " FAULT "), *fault);
 	q5_line(line);
+}
+
+static void report(void) {
+#if OPENQ5_REVISION >= 6
+	// TIM2 can fire between any two UART writes. Freeze only the values
+	// that the interrupt changes. Do all formatting and I/O unmasked.
+	Q5PulseClock ticks;
+	unsigned totals[4];
+	mask_irqs();
+	ticks.events = clock.events;
+	ticks.interrupts = clock.interrupts;
+	ticks.worst_us = clock.worst_us;
+	unsigned duration = elapsed, cost = peak, fault = queue.fault;
+	for (unsigned i = 0; i < 4; ++i)
+		totals[i] = steps[i];
+	unmask_irqs();
+	send_report(&ticks, &duration, &cost, totals, &fault);
+#else
+	// Reproduce the pinned DEV-05 binary with its original live reads.
+	send_report(&clock, &elapsed, &peak, steps, &queue.fault);
+#endif
 }
 
 int q5_timing_command(Q5State *app, const char *line) {

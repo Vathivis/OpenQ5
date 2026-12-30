@@ -17,6 +17,7 @@ import usb_f103 as usb
 OUT = Path("build/openq5-f103")
 CONTROL = OUT/"controller"
 TIMED = OUT/"timed"
+NEXT = OUT/"dev06"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -39,34 +40,49 @@ TIMED_SOURCES = CONTROL_SOURCES+tuple(
 	NATIVE/(name+".c") for name in ("pulse_queue", "pulse_clock", "timing"))
 
 
-def application(controller=False, timed=False):
+TARGETS = {
+	3: (OUT, SOURCES),
+	4: (CONTROL, CONTROL_SOURCES),
+	5: (TIMED, TIMED_SOURCES),
+	6: (NEXT, TIMED_SOURCES+(NATIVE/"override.c",)),
+}
+
+
+def application(revision):
 	objects = []
-	directory = TIMED if timed else CONTROL if controller else OUT
-	for path in (TIMED_SOURCES if timed else CONTROL_SOURCES if controller else SOURCES):
+	directory, sources = TARGETS[revision]
+	for path in sources:
 		obj = directory/("native-"+path.stem+".o")
 		flags = build.FLAGS[:4] if path.suffix == ".S" else (
 			*build.FLAGS, "-mllvm", "-enable-machine-outliner=never",
 			"-mno-unaligned-access", "-ffunction-sections", "-fdata-sections", "-fstack-usage",
 			"-DOPENQ5_NATIVE", "-DOPENQ5_FILE_PANEL")
-		if controller:
+		flags = (*flags, f"-DOPENQ5_REVISION={revision}")
+		if revision >= 4:
 			flags = (*flags, "-DOPENQ5_CONTROLLER")
-		if timed:
+		if revision >= 5:
 			flags = (*flags, "-DOPENQ5_TIMED")
+		if revision >= 6:
+			flags = (*flags, "-DOPENQ5_OVERRIDES")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
 	return objects
 
 
-def images(rebuild=False, *, controller=False, timed=False):
-	controller = controller or timed
-	directory = TIMED if timed else CONTROL if controller else OUT
+def images(rebuild=False, *, controller=False, timed=False, revision=None):
+	if revision is None:
+		revision = 5 if timed else 4 if controller else 3
+	else:
+		check(not controller and not timed and revision in TARGETS, "Unknown or conflicting board version")
+	controller, timed = revision >= 4, revision >= 5
+	directory, _ = TARGETS[revision]
 	original = usb.OUT
 	try:
 		usb.OUT = directory
 		if rebuild:
 			directory.mkdir(parents=True, exist_ok=True)
 			usb.link("boot", usb.compile_objects("boot", usb.COMMON))
-			objects = application(controller, timed)
+			objects = application(revision)
 			for name in usb.SLOTS:
 				usb.link(name, objects)
 		boot, _, _ = inspect((directory/"boot.elf").read_bytes())
@@ -77,6 +93,7 @@ def images(rebuild=False, *, controller=False, timed=False):
 			check(("q5_tim2_irq" in syms) == timed)
 			if timed:
 				check({"q5_timing_service", "q5_clock_at", "q5_pulses_allow", "q5_timing_cancel"} <= syms.keys())
+			check(("q5_override_set" in syms) == (revision >= 6))
 			if controller:
 				check({"q5_exec_tick", "q5_level_tick", "q5_home_tick", "q5_feed_next",
 					"q5_heat_settings", "q5_heat_sample", "q5_stream_pump", "q5_preview_step",
