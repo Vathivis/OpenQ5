@@ -185,6 +185,10 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 		unsigned now = micros();
 		elapsed += (prior-now) & 0xffffff;
 		prior = now;
+#if OPENQ5_REVISION >= 14
+		if (elapsed >= 30000000)
+			break;
+#endif
 #if OPENQ5_REVISION >= 11
 		if (!connected(heartbeat))
 			return cancelled("PANEL LINK");
@@ -222,7 +226,16 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 			if (touched < 26)
 				return cancelled("PANEL SHORT HOLD");
 			if (++release == 3) {
-#if OPENQ5_REVISION >= 11
+#if OPENQ5_REVISION >= 14
+				// Check both limits at the end of the last touch read.
+				// The loop timestamp precedes the sensor and touch work.
+				unsigned end = micros();
+				if (elapsed+((prior-end) & 0xffffff) >= 30000000)
+					return cancelled("PANEL TIMEOUT");
+				if (((*heartbeat-end) & 0xffffff) >= 100000)
+					return cancelled("PANEL LINK");
+				return 1;
+#elif OPENQ5_REVISION >= 11
 				if (since(*heartbeat) >= 100000)
 					return cancelled("PANEL LINK");
 				return 1;

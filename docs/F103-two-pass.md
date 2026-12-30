@@ -71,6 +71,16 @@ uv run --offline --python 3.15t reconstruction/reference_boundary_test.py
 uv run --offline --python 3.15t reconstruction/cold_window_test.py
 ```
 
+## DEV-14 panel deadline
+
+The panel requires three clear observations, a fresh hold of 26 observations inside the button and three observations after release. DEV-13 checked the 30 second limit at the start of the loop. A release could finish after the deadline. The [linked test](../reconstruction/panel_window_test.py) reproduces a confirmation at 30.004500 seconds in DEV-13. It sends a cancellation immediately after permission so the request stops before `START`.
+
+DEV-14 checks the elapsed time again after the last touch read. It uses that same time to check the age of the last received heartbeat. The final heartbeat must be less than 100 ms old. A release at 29.999999 seconds passes. Releases at 30.000000 and 30.004500 seconds time out. Both slots use the Q5 panel ID. Slot B also tests a counter wrap during the last read. A second request after either cancellation or timeout fails until reset. These are synthetic clock readings. They do not measure display latency.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/panel_window_test.py
+```
+
 ## Remaining checks
 
 Measure the repeat contacts, the actual vertical move and the released position on the Q5. Check sustained timing and position retention separately. The physical probe, workspace limits, live thermal control and printing still need independent verification. The native tests do not change the 942 verified stock functions or the 20 partial functions.
