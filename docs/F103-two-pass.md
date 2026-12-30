@@ -1,6 +1,6 @@
 # DEV-13 and DEV-14 two-pass homing and the first planned move
 
-**Tested in the ARM emulator only.** The last [physical run](F103-full-home.md#dev-12-hardware-result) used DEV-12. Its three carriages stopped at the upper switches and moved down together. That check established the directions and the switch sequence. The controller had no position to give the motion planner after it switched off the motors.
+**[DEV-14 passed the USB and locked startup checks on the Q5](#dev-14-hardware-result).** The last [physical homing run](F103-full-home.md#dev-12-hardware-result) used DEV-12. Its three carriages stopped at the upper switches and moved down together. That check established the directions and the switch sequence. The controller had no position to give the motion planner after it switched off the motors.
 
 DEV-13 and DEV-14 keep the drives on between the second contact and one planned vertical move. The [board routine](../firmware/f103/reference.c) uses the [same delta geometry](../firmware/f103/delta.c) and [line planner](../firmware/f103/path.c) as the motion simulation. A cold test has five phases. These counts apply to the saved settings from the test Q5.
 
@@ -117,6 +117,14 @@ uv run --offline --python 3.15t reconstruction/controller_package.py --revision 
 uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
 uv run --offline --python 3.15t reconstruction/native_suite.py --dev14
 ```
+
+## DEV-14 hardware result
+
+The Q5 ran DEV-12 in B at sequence 14. The PC verified the 61,864-byte transfer in RAM, wrote A once and started a trial. The trial passed its identity, lock, ADC and panel checks. The PC confirmed A at sequence 15 with CRC32 `557BE844` and restarted the selected application. It did not issue another install. USB reports the active slot. There was no readback of B.
+
+The idle Q5 reported a Z length of 218.529 mm, zero lift and offsets of 26, 18 and 0 steps. The first approach limit was 17,642 steps per tower. The selected grid was the default 10 × 10 with no second ring.
+
+The locked sensor test passed 160 windows. The longest took 2,859 µs. The independent watchdog restarted the application in A. All four inputs were open. The nozzle read 21.0 °C and the bed read 20.7 °C with both targets and power readings at zero. The serial report had no errors or dropped bytes. These checks requested no motor steps or heating.
 
 ## Remaining checks
 

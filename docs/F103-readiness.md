@@ -10,7 +10,7 @@ The [native source](../firmware/f103) links at the addresses used by the Q5. It 
 
 | Function | What has run on the Q5 | What still needs proof |
 | --- | --- | --- |
-| Startup and USB | The controller boots from either application slot. The PC transfers a checked image, starts a trial, confirms the result and runs the selected slot. | Failed trials and interrupted updates were tested in the emulator. Recovery after an actual power loss remains open. |
+| Startup and USB | The controller boots from either application slot. The [DEV-14 update](F103-two-pass.md#dev-14-hardware-result) passed the RAM transfer, trial and restart in A. The watchdog returned to A with outputs locked. | Failed trials and interrupted updates were tested in the emulator. Recovery after an actual power loss remains open. |
 | Display and switches | The owner checked the screen orientation, two touch targets and the three [upper switches](F103-native.md#dev-02-hardware-result). | Check the rest of the pages on the device, the probe contact and release, and input handling during long operations. |
 | Machine settings | The controller read the saved checksum, geometry, driver settings, probe offset and heater gains. | The settings are evidence from one printer. Physical geometry, loaded travel and the probe offset need independent checks. |
 | SD and configuration | The controller mounted a FAT32 card and counted its files. The [temporary profile](F103-timing.md#q5-hardware-result) simulated 169 contacts with the 89 mm second ring. The card profile stayed unchanged. | Test an actual `Q5.CFG` and the read-only preview on the printer. Check the physical survey separately. |

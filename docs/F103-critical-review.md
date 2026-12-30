@@ -1,8 +1,8 @@
 # OpenQ5 F103 critical paths
 
-**Last physical result** — [DEV-12 on the Q5](F103-full-home.md#dev-12-hardware-result). The carriages reached their three switches and moved down together. The owner confirmed the motion. DEV-13 and DEV-14 results here come from software tests. The DEV-14 update tests start from the recorded DEV-12 installation.
+**[DEV-14 runs on the Q5](F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, cold sensor scan and watchdog reset passed. [DEV-12](F103-full-home.md#dev-12-hardware-result) completed the last supervised motion. DEV-13 stayed offline.
 
-This review covers 16 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 16 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 

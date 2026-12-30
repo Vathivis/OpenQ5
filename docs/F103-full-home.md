@@ -100,4 +100,4 @@ The owner saw all three carriages move down together and stay in place when the 
 
 After the restart, all three switches and the probe were open. The nozzle read 20.3 °C and the bed read 20.4 °C. Both power readings and both targets were zero. There were no reported serial errors or drops. `M114` returned `Position unknown. Not homed.` The next move that needs an absolute position must establish it again.
 
-The next [DEV-13 test](F103-two-pass.md) uses a second contact to establish the planner position before the drives switch off. It has run only in the emulator.
+The [two-pass test](F103-two-pass.md) uses a second contact to establish the planner position before the drives switch off. DEV-13 stayed offline. DEV-14 passed its [USB and startup checks](F103-two-pass.md#dev-14-hardware-result) on the Q5.
