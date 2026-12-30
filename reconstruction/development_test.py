@@ -20,6 +20,12 @@ import timing_test as legacy
 IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-06"
 
 
+class Development(legacy.Timed):
+	def boot(self, name="A"):
+		with patch.object(legacy, "IDENTITY", IDENTITY), patch.object(legacy, "TIMED", NEXT):
+			return super().boot(name)
+
+
 # Interrupt a real response after its line ending. The next group of
 # compares must advance the device even while the PC is reading a report.
 def interrupted_report(b, line, count):

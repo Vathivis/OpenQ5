@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Test the timing and temporary profile client through the DEV-05 UART."""
+"""Test the timing and temporary profile client through the DEV-05 and DEV-06 UARTs."""
 import sys
 
 from controller_client import measure, run, timing
@@ -39,13 +39,26 @@ def bad_reports():
 		rejected(measure, command, "path", lambda _: None, lambda: 0, lambda _: None)
 		check(commands == ["TIMING?", "TIMING PATH", "TIMING?"])
 
+	# DEV-05 once returned 45 events and 51 steps during a real run.
+	# DEV-06 must reject a torn snapshot before requesting another one.
+	valid = ["TIMING ONLY FAST / RUNNING", "EVENTS 45 IRQ 45 US 42000 LATE 14 ISR 97",
+		"MODEL STEPS XYZE 45 45 45 0", "REFILLS 1 SAMPLES 3 FAULT 0"]
+	for old, new in (("45 45 45 0", "51 51 51 0"), ("45 45 45 0", "45 45 44 0"),
+			("IRQ 45", "IRQ 46"), ("45 45 45 0", "45 45 45 1"), ("FAULT 0", "FAULT 3")):
+		replies = iter([rows, ["TIMING ONLY QUEUED"], [r.replace(old, new) for r in valid]])
+		message = rejected(measure, lambda _: next(replies), "fast", lambda _: None, lambda: 0,
+			lambda _: None, coherent=True)
+		check("Inconsistent" in message and not list(replies))
 
-def verify(raw, names):
+
+def verify(raw, names, *, revision=5):
+	from development_test import Development
 	bad_reports()
-	b = Timed(raw, names).boot()
+	b = {5: Timed, 6: Development}[revision](raw, names).boot()
 	cable = SplitCable(b)
 	link = cable.client()
 	now = 0
+	sparse = False
 
 	def advance(dt):
 		nonlocal now
@@ -56,12 +69,16 @@ def verify(raw, names):
 		elif not b.running:
 			b.tick_us(100000)
 		else:
+			last = b.elapsed_timer
 			for i in range(800):
 				if not b.running:
 					break
 				b.fire(b.interrupts%24)
-				if i%12 == 11:
+				# At the end of the circle 12 compares can take 46 ms.
+				# Run the foreground by elapsed time as well as event count.
+				if i%12 == 11 or (not sparse and b.elapsed_timer-last >= 5000):
 					b.tick_us(0)
+					last = b.elapsed_timer
 			b.tick_us(0)
 
 	def invoke(action, **options):
@@ -72,22 +89,38 @@ def verify(raw, names):
 	rejected(invoke, "path", grid=13)
 	rejected(invoke, "start")
 	check(not cable.records and invoke("status").state == 0)
+	if revision == 5:
+		rejected(invoke, "arc")
 	b.schedule("PATH")
+	check(invoke("status").status == "RUNNING")
 	rejected(invoke, "fast")
 	check(b.running and not any(line.startswith(b"TIMING ") for line in cable.records))
 	b.expect("TIMING CANCEL", "ok")
 	b.closed()
-	for action, expected in (("path", 782), ("fast", 3200)):
+	cases = [("path", 782), ("fast", 3200)]
+	if revision == 6:
+		# Preserve the original client cadence as a fault injection.
+		# At compare 1099 the last good sample is 128738 us old.
+		sparse = True
+		rejected(invoke, "arc")
+		r = timing(b.command("TIMING?")[:-1])
+		check((r.status, r.events, r.fault) == ("INTERRUPT", 1098, 4), r)
+		b.closed()
+		sparse = False
+		cases.append(("arc", 1110))
+	for action, expected in cases:
 		r = invoke(action)
 		check(r.events == expected and (r.late_us, r.isr_us, r.fault) == (23, 8, 0))
 		b.closed()
 	r = invoke("grid", grid=13, rim=89)
 	check((r.contacts, r.ticks, r.ms, r.steps) == (169, 338120, 518969, (275068, 268486, 223010, 0)))
 	check(cable.records.count(b"M503\n") == 2 and not b.card.starts)
+	requests = [b"TIMING ARC\n"] if revision == 6 else []
+	requests += [f"TIMING {name.upper()}\n".encode() for name, _ in cases]
 	check([line for line in cable.records if line.startswith((b"TIMING ", b"SIM "))] ==
-		[b"TIMING PATH\n", b"TIMING FAST\n", b"SIM PROFILE grid=13 rim=89\n"])
+		requests+[b"SIM PROFILE grid=13 rim=89\n"])
 	b.idle()
-	print("PASS DEV-05 client, split reads, active timer ownership, 169 contacts and malformed reports", flush=True)
+	print(f"PASS DEV-{revision:02} client, split reads, active timer ownership, 169 contacts and malformed reports", flush=True)
 
 
 if __name__ == "__main__":

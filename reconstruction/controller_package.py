@@ -9,13 +9,14 @@ from io import BytesIO
 from controller_test import Controller, QUEUED, verify
 from diagnostic_f103 import ORIGIN, check, digest
 from diagnostic_package import archive
-from firmware_f103 import CONTROL, TIMED, images
+from firmware_f103 import TARGETS, images
 from firmware_test import LOCKS, ROOM, Native, touch
 import usb_client as client
 import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
-RELEASE = "dev-04"
+FIRST = 4
+LATEST = 6
 
 
 class Trial(Cable):
@@ -31,10 +32,12 @@ class Trial(Cable):
 			b.expect("STATUS", LOCKS, "ok")
 			b.expect("SIM DEMO", "Error:Simulation unavailable")
 			b.expect("SIM GRID", "Error:Simulation unavailable")
-			if self.release == "dev-05":
+			if self.release in ("dev-05", "dev-06"):
 				b.expect("SIM PROFILE grid=13 rim=89", "Error:Simulation unavailable")
 				b.expect("TIMING FAST", "Error:Timing unavailable")
 				b.expect("TIMING PATH", "Error:Timing unavailable")
+				if self.release == "dev-06":
+					b.expect("TIMING ARC", "Error:Timing unavailable")
 				check(not b.running and not b.enabled)
 			b.expect("HEATCFG?", "Error:Settings busy")
 			for command in ("M20", "M21", "SD?", "FILES?", "SETTINGS?"):
@@ -59,14 +62,14 @@ def installed(raw, old, backup, active, sequence):
 	return data
 
 
-def upgrades(raw, slots, names, old, backup, *, timed=False):
+def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	from timing_test import Timed
-	if timed:
-		model, previous_model = Timed, Controller
-		active, other, seq, release, earlier = "B", "A", 6, "dev-05", RELEASE
-	else:
-		model, previous_model = Controller, Native
-		active, other, seq, release, earlier = "A", "B", 5, RELEASE, "dev-03"
+	from development_test import Development
+	models = {3: Native, 4: Controller, 5: Timed, 6: Development}
+	model, previous_model = models[revision], models[revision-1]
+	# Start from the Q5 installation recorded for each upgrade.
+	active, other, seq = {4: ("A", "B", 5), 5: ("B", "A", 6), 6: ("A", "B", 7)}[revision]
+	release, earlier = f"dev-{revision:02}", f"dev-{revision-1:02}"
 	ab = installed(raw, old, backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
 
@@ -130,24 +133,27 @@ def upgrades(raw, slots, names, old, backup, *, timed=False):
 	print(f"PASS failed LCD or ADC trial leaves old {active} selected on recovery and reset", flush=True)
 
 
-def package(with_previous=False, *, timed=False):
+def package(with_previous=False, *, revision=FIRST):
 	from timing_test import verify as timing_tests
-	release, earlier, backup_id = ("dev-05", RELEASE, "dev-03") if timed else (RELEASE, "dev-03", "dev-02")
-	_, old, _ = images(True, controller=timed)
+	from development_test import verify as development_tests
+	tests = {4: verify, 5: timing_tests, 6: development_tests}
+	check(revision in tests)
+	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, revision-1, revision-2))
+	_, old, _ = images(True, revision=revision-1)
 	for name, payload in old.items():
 		client.validate(name, payload, earlier)
 	backup = client.load_bundle(release=backup_id) if with_previous else old
-	raw, slots, names = images(True, controller=True, timed=timed)
+	raw, slots, names = images(True, revision=revision)
 	for name, payload in slots.items():
 		client.validate(name, payload, release)
-	check(images(True, controller=True, timed=timed) == (raw, slots, names), "Different rebuilds")
-	(timing_tests if timed else verify)(raw, slots, names)
-	upgrades(raw, slots, names, old, backup, timed=timed)
-	check(images(controller=True, timed=timed) == (raw, slots, names), "ELF changed during tests")
+	check(images(True, revision=revision) == (raw, slots, names), "Different rebuilds")
+	tests[revision](raw, slots, names)
+	upgrades(raw, slots, names, old, backup, revision=revision)
+	check(images(revision=revision) == (raw, slots, names), "ELF changed during tests")
 	payload = archive({name+".slot": data for name, data in slots.items()})
 	check(client.load_bundle(BytesIO(payload), release=release) == slots)
 	path = client.RELEASES[release].path
-	check(path.parent == (TIMED if timed else CONTROL))
+	check(path.parent == TARGETS[revision][0])
 	temp = path.with_suffix(".tmp")
 	temp.write_bytes(payload)
 	check(temp.read_bytes() == payload)
@@ -159,6 +165,9 @@ def package(with_previous=False, *, timed=False):
 if __name__ == "__main__":
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("--with-previous", action="store_true", help="Use the exact prior pair in the modeled backup slot")
-	parser.add_argument("--timed", action="store_true", help="Build and check DEV-05 instead of DEV-04")
+	which = parser.add_mutually_exclusive_group()
+	which.add_argument("--timed", action="store_const", const=5, dest="revision", help="Build and check DEV-05")
+	which.add_argument("--revision", type=int, choices=range(FIRST, LATEST+1), help="Select a reviewed pair")
+	parser.set_defaults(revision=FIRST)
 	args = parser.parse_args()
-	package(args.with_previous, timed=args.timed)
+	package(args.with_previous, revision=args.revision)

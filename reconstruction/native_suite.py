@@ -11,7 +11,7 @@ TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "tempera
 	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview")
 
 
-def run(board=False, controller=False, timed=False):
+def run(board=False, controller=False, timed=False, development=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -45,7 +45,20 @@ def run(board=False, controller=False, timed=False):
 			validate(name, data, "dev-05")
 		timing_tests(raw, slots, names)
 		client_tests(raw, names)
-	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, {monotonic()-start:.1f} s")
+	if development:
+		from development_test import snapshots, verify as development_tests
+		from timing_client_test import verify as client_tests
+		from firmware_f103 import images
+		from usb_client import validate
+		if timed:
+			snapshots(raw, names, previous=True)
+		raw, slots, names = images(True, revision=6)
+		for name, data in slots.items():
+			validate(name, data, "dev-06")
+		development_tests(raw, slots, names)
+		client_tests(raw, names, revision=6)
+	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
+		f"DEV-06 {development}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -53,5 +66,6 @@ if __name__ == "__main__":
 	parser.add_argument("--board", action="store_true", help="also rebuild and emulate both reviewed DEV-03 slots")
 	parser.add_argument("--controller", action="store_true", help="also emulate DEV-04 and its PC preview client")
 	parser.add_argument("--timed", action="store_true", help="also emulate DEV-05 and its timing client")
+	parser.add_argument("--development", action="store_true", help="also emulate DEV-06 and its timing client")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed)
+	run(args.board, args.controller, args.timed, args.development)

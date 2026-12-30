@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Check the locked DEV-04 or DEV-05 examples. No file or print command."""
+"""Check the locked DEV-04 through DEV-06 examples. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 import re
@@ -61,7 +61,7 @@ class Timing:
 
 def timing(rows):
 	require(len(rows) == 4, "Unexpected timing report")
-	head = re.fullmatch(r"TIMING ONLY (FAST|PATH) / (.+)", rows[0])
+	head = re.fullmatch(r"TIMING ONLY (FAST|PATH|ARC) / (.+)", rows[0])
 	require(head is not None, "Unexpected timing source")
 	fields = numbers(r"EVENTS (\d+) IRQ (\d+) US (\d+) LATE (\d+) ISR (\d+)", rows[1])
 	steps = numbers(r"MODEL STEPS XYZE (\d+) (\d+) (\d+) (\d+)", rows[2])
@@ -69,8 +69,20 @@ def timing(rows):
 	return Timing(*head.groups(), *fields, steps, *detail)
 
 
-def measure(command, action, report, clock, pause):
-	expect = {"path": (782, 723927, (775, 660, 389, 0)), "fast": (3200, 848440, (3200, 3200, 3200, 0))}
+def snapshot(t, limit):
+	# These three fixed paths need one compare per event. No wait is split.
+	require(t.interrupts == t.events <= limit and not t.fault and t.steps[3] == 0
+		and max(t.steps) <= t.events, "Inconsistent live timing report")
+	if t.name == "FAST":
+		require(t.steps[:3] == (t.events,)*3, "Inconsistent vertical step counts")
+
+
+def measure(command, action, report, clock, pause, *, coherent=False):
+	expect = {
+		"path": (782, 723927, (775, 660, 389, 0)),
+		"fast": (3200, 848440, (3200, 3200, 3200, 0)),
+		"arc": (1110, 1190464, (768, 706, 740, 0)),
+	}
 	events, duration, steps = expect[action]
 	initial = timing(command("TIMING?"))
 	require(initial.status != "RUNNING", "A timing check is already active")
@@ -82,6 +94,8 @@ def measure(command, action, report, clock, pause):
 		report(t)
 		require(t.name == action.upper(), "Timing source changed")
 		if t.status == "RUNNING":
+			if coherent:
+				snapshot(t, events)
 			continue
 		require(t.status == "COMPLETE" and not t.fault and t.steps == steps,
 			"Timing did not complete as expected")
@@ -94,7 +108,7 @@ def measure(command, action, report, clock, pause):
 
 
 def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, pause=time.sleep):
-	require(action in ("status", "gains", "demo", "grid", "path", "fast"), "Unknown preview request")
+	require(action in ("status", "gains", "demo", "grid", "path", "fast", "arc"), "Unknown preview request")
 	require((grid is None and not rim) or (action == "grid" and type(grid) is int and
 		5 <= grid <= 13 and type(rim) is int and rim in (0, 89)), "Invalid preview grid")
 	request = "SIM "+action.upper()
@@ -102,10 +116,11 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 		request = f"SIM PROFILE grid={grid}"+(" rim=89" if rim else "")
 	mode, image, state = usb.info(link)
 	release = usb.identify(image)
-	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05"),
-		"Expected confirmed DEV-04 or DEV-05")
-	require(release == "dev-05" or (grid is None and action not in ("path", "fast")),
-		"Select DEV-05 for this check")
+	require(mode == "APP" and state == "OK" and release in ("dev-04", "dev-05", "dev-06"),
+		"Expected confirmed DEV-04 through DEV-06")
+	require(release != "dev-04" or (grid is None and action not in ("path", "fast", "arc")),
+		"Select DEV-05 or later for this check")
+	require(action != "arc" or release == "dev-06", "Select DEV-06 for this check")
 	usb.healthy(link, image, trial=True)
 	report(release.upper(), image.fields())
 	reader = Session(link, clock=clock, pause=pause)
@@ -116,7 +131,7 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 
 	def command(line):
 		require(line in ("SIM?", "SIM DEMO", "SIM GRID", "SIM RESUME", "HEATCFG?", "TIMING?",
-			"TIMING PATH", "TIMING FAST") or (grid is not None and line == request), "Unexpected request")
+			"TIMING PATH", "TIMING FAST", "TIMING ARC") or (grid is not None and line == request), "Unexpected request")
 		link.send(line)
 		end = clock()+15
 		rows = []
@@ -128,12 +143,20 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 		raise UpdateError("Unexpected reply length")
 
 	temperatures()
-	current = result(command("SIM?"))
-	report(current)
+	# SIM? is unavailable during a timing run. Leave any active test alone.
+	current = None
+	if action == "status" and release != "dev-04":
+		last = timing(command("TIMING?"))
+		report(last)
+		if last.status == "RUNNING":
+			current = last
+	if current is None:
+		current = result(command("SIM?"))
+		report(current)
 	if action != "status":
 		require(current.state not in (1, 2), "A preview is already in progress")
-	if action in ("path", "fast"):
-		current = measure(command, action, report, clock, pause)
+	if action in ("path", "fast", "arc"):
+		current = measure(command, action, report, clock, pause, coherent=release == "dev-06")
 	if action == "gains":
 		rows = command("HEATCFG?")
 		require(len(rows) == 4 and rows[:2] == ["EEPROM CHECKING", "SAVED ONLY / OUTPUTS LOCKED"],
@@ -192,7 +215,10 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	require(usb.info(link) == (mode, image, state), "Firmware changed during the check")
 	usb.healthy(link, image, trial=True)
 	temperatures()
-	report(*reader.query("UART?"))
+	stats = reader.query("UART?")
+	report(*stats)
+	require(len(stats) == 1 and re.fullmatch(r"UART RX:\d+ ERR:0 DROP:0", stats[0]),
+		"Serial errors or dropped bytes. Check the link.")
 	return current
 
 
@@ -200,9 +226,9 @@ def main():
 	import serial
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("action", choices=("status", "gains", "demo", "grid", "path", "fast"))
+	parser.add_argument("action", choices=("status", "gains", "demo", "grid", "path", "fast", "arc"))
 	parser.add_argument("--port", required=True)
-	parser.add_argument("--grid", type=int, choices=range(5, 14), help="Temporary DEV-05 grid size")
+	parser.add_argument("--grid", type=int, choices=range(5, 14), help="Temporary grid size for DEV-05 or later")
 	parser.add_argument("--rim", type=int, choices=(0, 89), default=0, help="Optional second ring in mm")
 	args = parser.parse_args()
 	ports = [p for p in comports() if p.device.casefold() == args.port.casefold()
