@@ -47,3 +47,11 @@ The consumer must acknowledge each event before asking for the next one. Complet
 The [ARM test](../reconstruction/native_feed_test.py) checked 18 input lines and 5,012 events. An independent calculation checked each interval, mask and direction. The test included retracts, moves with more E steps than tower steps, cold rejection, loss of heat and cancellation on the final acknowledgment. No motor or heater was connected.
 
 The [native interpreter](F103-native-executor.md) uses these components in a synthetic job with simulated switch and temperature feedback.
+
+## Buffer one accepted move
+
+The [pulse queue](../firmware/f103/pulse_queue.c) holds at most 256 events. It uses 8 bytes per event. Each event gives the delay, step mask, direction, end flag and extrusion requirement. The foreground code computes the delta geometry. A separate consumer can read one event without calculating another segment. At a 200 microsecond interval a full queue spans 51.2 ms.
+
+The consumer checks the raw inputs and the extrusion interlock before an event. It needs a second event in the queue unless the first is the last in the move. A late interrupt or failed operation can latch a fault. An acknowledgment is valid only after the check. The interpreter retains its old position until all steps finish. The final acknowledgment and a separate completion check are both necessary. A stop invalidates the position.
+
+The [ARM test](../reconstruction/native_pulse_queue_test.py) compares the delay, directions and masks for 3,058 events with an independent calculation. It tests a full queue, index wrap, cancellation, lost temperature readiness, an empty queue, missing and out-of-order acknowledgments and an input change after the last event. These checks do not measure interrupt latency or electrical pulse width.
