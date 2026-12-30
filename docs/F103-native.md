@@ -177,3 +177,5 @@ The [ARM path test](../reconstruction/native_path_test.py) covered 225 lines, 13
 ```powershell
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_path_test.py
 ```
+
+The [native command and homing tests](F103-native-input.md) cover modal travel, independent switch stops, the second approach and the release of all three towers. These tests are separate from the DEV-03 board software.

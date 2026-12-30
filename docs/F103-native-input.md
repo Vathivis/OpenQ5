@@ -24,3 +24,16 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 ```
 
 The [parser test](../reconstruction/native_gcode_test.py) covers 18,458 bytes in 567 framed lines. The [travel test](../reconstruction/native_travel_test.py) passes 37 synthetic commands through the parser and checks 937 segments against a separate numerical model. Tests include a failed move near the top, changing units, origin offsets, cold extrusion, duplicate commands and an attempt to commit a partial path. No commands were sent to a printer.
+
+## Establish the reference position
+
+The [native home sequence](../firmware/f103/homing.c) is a calculator for switch samples and step masks. It runs only in the ARM tests. There is no GPIO or serial route to it in DEV-03. It needs a validated geometry, the corresponding positive-home Q5 profile and a separate distance limit for the first approach. The assigned limit must fit the actual available travel.
+
+The [reconstruction](../src/f103/sd_home_delta.c) uses two approaches, a backoff and the saved switch trims. For the Q5 the [derived configuration](../src/f103/config.c) sets a 2 mm backoff at offset `0x88` and zero extra Z clearance at `0x94`. [The delta switch code](../src/f103/delta_endstops.c) stops individual towers. The native version keeps the 2 mm and the second approach at one third speed. It adds the following checks and changes.
+
+1. Start with three open samples. Freeze an axis on its first raw contact. Require three consecutive active samples in at most eight samples. Keep each confirmed switch active until all three have closed.
+2. Descend 160 steps on each tower. Require stable release before the second approach. Reject a second contact more than 20 steps from the expected 160. Stop if a tower misses its own limit.
+3. After the second contact, move down by the saved trim on each tower plus a common 160 steps. This extra 2 mm leaves all three switches open. With the profile read from the test Q5 the three distances are 186, 178 and 160 steps. The calculated center Z after this descent is 17,322 steps (216.525 mm).
+4. Reject early or late ticks, probe contact, cancellation, unstable inputs and failed release. Suppress every pending step on a fault. A failed sequence has no alignment move and produces no position.
+
+The [ARM test](../reconstruction/native_homing_test.py) ran 49 sequences with 15,615 samples and 12 invalid profile or distance cases. It checked the step count on each tower and the position after release. These switches are simulated. The test does not qualify the initial distance, switch repeatability, time limits, speed, driver polarity or carriage travel on hardware. Before a driver can use this code it must check the interlocks and actual live inputs at each pulse. Drop the reference on a missed pulse, stop or drive release.
