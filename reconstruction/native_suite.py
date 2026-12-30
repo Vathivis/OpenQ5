@@ -86,9 +86,18 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		sensing_tests(raw, slots, names)
 		client_tests(raw, names, revision=8)
 	if reference:
+		from bench_client_test import run as client
 		from firmware_f103 import images
 		from reference_test import verify as reference_tests
-		reference_tests(*images(True, revision=9))
+		from timing_client_test import verify as client_tests
+		from usb_client import validate
+		if not board and not descent and not sensing:
+			client()
+		raw, slots, names = images(True, revision=9)
+		for name, data in slots.items():
+			validate(name, data, "dev-09")
+		reference_tests(raw, slots, names)
+		client_tests(raw, names, revision=9)
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
 		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, {monotonic()-start:.1f} s")
 

@@ -263,6 +263,7 @@ def temporary_profiles(raw, names):
 			x, y, _ = point(13, 89, i)
 			p = (123-int(y*72/7600))*320+84+int(x*72/7600)
 			check(b.panel.screen[p] == (0x572f if i else 0xfe8a), i)
+		TIMED.mkdir(parents=True, exist_ok=True)
 		(TIMED/f"profile-{lcd:x}.png").write_bytes(b.panel.png())
 		touch(b, 224, 182)
 		check(b.summary()[0].startswith("SIM ONLY GRID 13X13 RIM 89 / "))

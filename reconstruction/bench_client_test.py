@@ -1,7 +1,7 @@
 """Exercise the PC safety checks with a scripted transport, without pyserial."""
 from collections import deque
 
-from bench_client import ACTIONS, Session, SUCCESS, TOOLS, UpdateError, require
+from bench_client import ACTIONS, CLEAR, Session, SUCCESS, TOOLS, UpdateError, require
 import usb_client as usb
 
 
@@ -72,6 +72,18 @@ class Transport:
 			rows = ["IWDG FLAG CLEAR" if self.fail == "flag" else "IWDG FLAG SET", "ok"]
 		elif line == "PATH?":
 			rows = ["CHECKING LOCKED", "SIM ONLY NODES:100", SUCCESS, "ok"]
+		elif self.release == "dev-09" and line == "M119":
+			blocked = self.fail == "switch" or (self.fail == "last-switch" and self.resets)
+			rows = [*CLEAR, "ok"]
+			if blocked:
+				rows[0] = "X     PA15  HIGH  ACTIVE"
+		elif line == "SETTINGS?":
+			rows = ["EEPROM CHECKING", "EEPROM 16 CHECKSUM OK READ ONLY", *(["FIELD"]*13),
+				"ENDSTOP STEPS XYZ 26 18 0", "ok"]
+			if self.fail == "settings":
+				rows[1] = "BAD"
+			if self.fail == "trim":
+				rows[-2] = "ENDSTOP STEPS XYZ 26 41 0"
 		elif line in ("UART?", "M119", "M503", "SWITCHES?"):
 			rows = ["Open", "ok"]
 		else:
@@ -83,12 +95,35 @@ class Transport:
 			elif line == "BENCH SENSE":
 				rows.extend(["SAMPLING LOCKED", self.measure(), "ok"])
 			else:
-				if self.release == "dev-08" and self.fail != "skip-scan":
+				if self.release in ("dev-08", "dev-09") and self.fail != "skip-scan":
 					rows.append("SAMPLING LOCKED")
 				rows.append("WAIT PANEL")
 				if self.fail != "timeout":
 					rows += ["TOOL 20.1 C", "BED 19.9 C", "START"]
-					if line in ("BENCH LOWER", "BENCH DESCEND"):
+					if line == "BENCH REFERENCE":
+						rows += ["SEEK X:640 Y:632 Z:614", "BACK X:160 Y:160 Z:160",
+							"REPEAT X:160 Y:160 Z:160", "ALIGN X:186 Y:178 Z:160",
+							"WINDOWS 1161 SINGLE 18 MAXUS 2867 D10 21 GUARD OK", "DONE GROUPS 1146 LOCKED RESET"]
+						bad = {
+							"range": (-6, "SEEK X:641 Y:632 Z:614"),
+							"skew": (-6, "SEEK X:640 Y:632 Z:559"),
+							"retract": (-5, "BACK X:160 Y:159 Z:160"),
+							"repeat": (-4, "REPEAT X:139 Y:160 Z:160"),
+							"order": (-4, "ALIGN X:160 Y:160 Z:160"),
+							"align": (-3, "ALIGN X:186 Y:179 Z:160"),
+							"intervals": (-2, rows[-2].replace("1161", "1160")),
+							"late": (-2, rows[-2].replace("2867", "4000")),
+							"wrong-scan": (-2, rows[-2].replace("GUARD OK", "GUARD LINK")),
+							"groups": (-1, "DONE GROUPS 1145 LOCKED RESET"),
+						}
+						if self.fail in bad:
+							index, content = bad[self.fail]
+							rows[index] = content
+						if self.fail == "limit":
+							rows[-6:] = ["SEEK X:640 Y:640 Z:640", "BACK X:0 Y:0 Z:0", "REPEAT X:0 Y:0 Z:0",
+								"ALIGN X:0 Y:0 Z:0", "WINDOWS 644 SINGLE 8 MAXUS 2863 D10 3 GUARD NO CONTACT",
+								"ABORT GROUPS 640 LOCKED RESET"]
+					elif line in ("BENCH LOWER", "BENCH DESCEND"):
 						count = 160 if line == "BENCH DESCEND" else 40
 						if self.release == "dev-08":
 							rows.append(self.measure())
@@ -100,9 +135,11 @@ class Transport:
 				elif self.fail == "count":
 					rows[-1] = "DONE STEPS 41 LOCKED RESET"
 				elif self.fail == "cancel":
-					rows = rows[:2]+["Error:Bench blocked CANCELLED"]
+					rows = rows[:rows.index("WAIT PANEL")+1]+["Error:Bench blocked CANCELLED"]
 		for row in rows:
 			self.input.extend([row[:1].encode(), b"", (row[1:]+"\r\n").encode()])
+			if row == "START" and self.release == "dev-09":
+				self.input.extend([b""]*810)
 
 		if rows[-1].endswith(" LOCKED RESET") and self.fail != "short":
 			self.input.append(None)
@@ -181,6 +218,29 @@ def run():
 					require(wire.resets == 1 and not wire.input, "Missed restart after stopped move")
 			else:
 				raise AssertionError(fail)
+	for action in ("check", "preview", "watch", "reference", "sense"):
+		wire = Transport(release="dev-09")
+		wire.run(action)
+		require(bool(wire.actions) == (action in ACTIONS["dev-09"]), action)
+		require(bool(wire.pulses) == (action == "reference"), action)
+		require(wire.resets == int(action in ("watch", "reference")) and not wire.input, action)
+		if action == "reference":
+			require(len(wire.actions) == 1 and wire.pulses[-1]-wire.pulses[0] >= 12, "Homing heartbeat stopped early")
+			require(max(b-a for a, b in zip(wire.pulses, wire.pulses[1:])) < .1, "Excessive heartbeat gap")
+	reference_faults = failures+("skip-scan", "range", "skew", "retract", "repeat", "order", "align",
+		"intervals", "late", "wrong-scan", "groups", "limit", "trim", "settings", "switch", "last-switch")
+	for fail in reference_faults:
+		wire = Transport(fail, "dev-09")
+		try:
+			wire.run("reference")
+		except (UpdateError, TimeoutError):
+			require(wire.timeout == .25 and len(wire.actions) <= 1, fail)
+			if fail in ("trial", "stop", "power", "block", "flag", "switch", "settings", "trim"):
+				require(not wire.actions, fail)
+			if fail in ("limit", "abort", "last-switch"):
+				require(wire.resets == 1 and not wire.input, fail)
+		else:
+			raise AssertionError(fail)
 	for expected in ACTIONS:
 		for actual in ACTIONS:
 			for action in set().union(*ACTIONS.values()):
@@ -193,7 +253,8 @@ def run():
 					require(not wire.actions and not wire.pulses, action)
 				else:
 					raise AssertionError((expected, actual, action))
-	print("PASS PC checks on DEV-03, DEV-07 and DEV-08, split replies, 61 faults and no repeated or cross-build action")
+	print("PASS bench clients, split replies, 61 original and", len(reference_faults),
+		"homing faults, no repeated or cross-build action")
 
 
 if __name__ == "__main__":

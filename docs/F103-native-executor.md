@@ -17,6 +17,7 @@ The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence 
 | M18, M84 | With no arguments, discard the known position. See [inactivity timing](#q5-slicer-checks-in-the-development-model). |
 | M110, M112, M81 | Reset line numbering or latch a stop. |
 | M220, M221 | Change the speed or flow percentage in DEV-06. See [limits](#speed-and-flow). |
+| M323 | Use [temporary grid correction](F103-reference.md#use-a-completed-grid-in-a-file-preview) in the DEV-09 model. A request to write settings stops the preview. |
 
 This table describes the supported forms only. The interpreter stops on unsupported commands, bad arguments and damaged or repeated numbered file lines. It accepts a final line without a newline. At end of file it finishes the last event and clears the heater targets, power requests, fan request and position reference. An external stop takes priority over a pending operation. A pause can last up to 60 seconds and a heater wait up to five minutes in this test model.
 

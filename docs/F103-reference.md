@@ -1,6 +1,6 @@
 # DEV-09 tower homing test
 
-**Offline only. Do not install this target.** The application contains real F103 motor output code. The tests run that code on emulated peripherals. The USB client does not accept this build. The last [physical direction check](F103-sensing.md#first-direction-check) used DEV-08 and stopped with the outputs locked. We did not test upward movement on the printer.
+**Development test for one supervised Q5.** This application contains F103 motor output code. It permits a short tower test with local confirmation. It has no printing, extrusion or heater command. USB installation is limited to the reviewed pair. The [previous direction check](F103-sensing.md#first-direction-check) used DEV-08.
 
 ## What the test does
 
@@ -42,12 +42,27 @@ The [test model](../reconstruction/reference_test.py) calculates switch state fr
 | A | 56, 48, 30 | 160, 160, 160 | 186, 178, 160 |
 | B | 18, 51, 47 | 160, 160, 160 | 186, 178, 160 |
 | A | 47, 18, 51 | 160, 160, 160 | 186, 178, 160 |
+| A | 640, 632, 614 | 160, 160, 160 | 186, 178, 160 |
 
-The three runs cover all seven nonempty tower combinations. The B run crosses the 24-bit timer wrap. The tests check the selected pins, minimum intervals, fresh sensor groups and watchdog refreshes. The test clock advances on register reads. Use these results to check the sequence and bounds only. They cannot establish real pulse widths, switch wiring, physical clearance or available motor torque.
+The four runs cover all seven nonempty tower combinations. The B run crosses the 24-bit timer wrap. The tests check the selected pins, minimum intervals, fresh sensor groups and watchdog refreshes. The test clock advances on register reads. Use these results to check the sequence and bounds only. They cannot establish real pulse widths, switch wiring, physical clearance or available motor torque.
 
 The guard tests rejected 23 requests before arming. After arming, 16 checks stopped on loss of control, bad inputs or output faults. Another nine tests covered missing contacts, failed release, premature release, contact after release, an early or late second approach, no switches, bounce and a probe signal before the final pulse. When only Z failed to close, X and Y stopped after 56 and 48 steps. Z stopped at 128. With all switches missing, all towers stopped at 640. These limits cannot prevent a collision if a real switch fails close to the mechanical stop.
 
 Two issues appeared in the first emulated build. A delay before a rising edge could leave only 4.8 ms before the next edge. The revised sequence starts timing at the end of the pulse. An instruction trace of a Z-only step also showed a skipped register load in the emulator after a conditional port write. Both writes now run on every step, including an empty port mask. The tests observe the port addresses and values.
+
+## PC checks for a supervised test
+
+Use only the reviewed pair for this Q5. Earlier DEV-08 remains available as a separate fallback. The [USB client](../reconstruction/usb_client.py) verifies both slot images against the registered SHA-256 values, addresses, lengths, checksums and interrupt vectors. A normal installation first transfers the selected application to the monitor for a RAM check. Only the inactive slot is a write target. A stopped application fails the normal update check. The selector can restart the existing confirmed application before a fresh check.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 9 --with-previous
+```
+
+This command builds and tests the pair locally. It uses the previously reviewed DEV-07 archive for the older backup slot in the emulator. It does not open a serial port or create an SD installer. The upgrade tests start with DEV-08 B at sequence 10. They test an application restart, both transfer passes, refusal to move during a trial, loss of a confirmation request or reply, an invalid screen, a failed ADC and a return to DEV-08.
+
+The [bench client](../reconstruction/bench_client.py) handles a single request. Before a tower test it checks the confirmed image, output locks, temperatures, watchdog flag, four open inputs, machine profile and saved switch trims. During local confirmation and movement the client sends heartbeat bytes. It never retries the movement request. It checks the four phase reports, sensor groups, total pulse count, restart image, watchdog flag and final switch states. A stop at the first approach limit is an incomplete test. Do not treat it as a reference position.
+
+The owner must be at the printer. Check the three switches and motor directions first. Remove the probe and keep the path clear. Keep hands away from the carriages. Switch off immediately if the motion is wrong or a tower continues against a switch. See the [Klipper checks for endstops, steppers and homing](https://www.klipper3d.org/Config_checks.html#verify-endstops). The [FLSUN Q5 reference](https://github.com/Flsun3d/Flsun_Speeder_Pad/blob/bb4bb2dcf55ee68572bbdf0c14a005d1be01e9a8/firmware/Q5-klipper/printer.cfg#L24-L55) lists PA15, PA12 and PC4. The owner checked the mapping on this printer. The test uses its own travel limits and rates.
 
 ## File preview
 

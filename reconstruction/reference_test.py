@@ -7,6 +7,7 @@ from struct import pack_into
 import sys
 from unittest.mock import patch
 
+from bench_client import CLEAR, Session, check_reference
 import descent_test as descent
 import development_test as dev
 from diagnostic_f103 import ORIGIN, check
@@ -17,6 +18,7 @@ from firmware_f103 import REFERENCE, images
 import firmware_test as board
 import sensing_test as sensing
 from usb_f103 import PREFIX, SLOTS, header
+from usb_test import Cable
 
 IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-09"
 PHASES = ("SEEK", "BACK", "REPEAT", "ALIGN")
@@ -206,12 +208,25 @@ def checked(b, reason="OK"):
 	return rows
 
 
+def host_checks(raw, names):
+	# The motor fixture models both the I2C bus and the idle pin levels
+	# read by BENCH?. Run the real client against its ARM serial replies.
+	b = fixture(raw, names)
+	session = Session(Cable(b).client(), release="dev-09", report=lambda *args: None)
+	session.run("check")
+	check(session.reference_profile() == (26, 18, 0) and session.query("M119") == CLEAR)
+	check(not b.watch and not b.edges and not b.enabled and not b.heat)
+	b.guard.check_idle()
+	print("PASS host profile, switches and lock checks against the ARM replies", flush=True)
+
+
 def success(raw, slots, names):
 	b = fixture(raw, names, timer=True)
 	check(b.send() == ["CHECKING LOCKED", "DONE TIMER 0 LOCKED RESET"])
 	check(b.watch == WATCHDOG and not b.refresh and not b.edges and not b.enabled and not b.heat)
 	all_masks = set()
-	for slot, distances in (("A", [56, 48, 30]), ("B", [18, 51, 47]), ("A", [47, 18, 51])):
+	for slot, distances in (("A", [56, 48, 30]), ("B", [18, 51, 47]), ("A", [47, 18, 51]),
+			("A", [640, 632, 614])):
 		if slot == "A":
 			b = fixture(raw, names)
 		else:
@@ -232,6 +247,7 @@ def success(raw, slots, names):
 		check(b.distance == [186, 178, 160] and not b.contacts)
 		n = len(b.groups)
 		check(n == max(distances)+506 and len(b.refresh) == n//32)
+		check_reference(rows[6:11], rows[11], (26, 18, 0))
 		check(b.clock-b.refresh[-1] < 960000)
 		check(len(b.sensors.samples)-b.active_start == 32*(n+15))
 		check(rows[-2].startswith(f"WINDOWS {n+15} SINGLE {160 if slot == 'B' else 0} "), rows)
@@ -548,6 +564,7 @@ def verify(raw, slots, names, *, common=True):
 		descent.coexistence(raw, names, sensing=True, motion="REFERENCE")
 	with patch.object(sensing, "Window", Reference), patch.object(sensing, "IDENTITY", IDENTITY):
 		sensing.locked(raw, names)
+	host_checks(raw, names)
 	success(raw, slots, names)
 	blocked(raw, names)
 	faults(raw, names)

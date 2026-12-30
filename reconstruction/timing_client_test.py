@@ -55,8 +55,9 @@ def verify(raw, names, *, revision=5):
 	from development_test import Development
 	from descent_test import Descent
 	from sensing_test import Sensing
+	from reference_test import ReferenceBoard
 	bad_reports()
-	b = {5: Timed, 6: Development, 7: Descent, 8: Sensing}[revision](raw, names).boot()
+	b = {5: Timed, 6: Development, 7: Descent, 8: Sensing, 9: ReferenceBoard}[revision](raw, names).boot()
 	cable = SplitCable(b)
 	link = cable.client()
 	now = 0

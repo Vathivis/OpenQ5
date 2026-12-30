@@ -68,6 +68,7 @@ class Controller(Native):
 	def capture(self, name):
 		check(not self.panel.remaining and not self.panel.inverted)
 		if self.panel.identifier == 0x8552:
+			CONTROL.mkdir(parents=True, exist_ok=True)
 			(CONTROL/(name+".png")).write_bytes(self.panel.png())
 
 	def idle(self):

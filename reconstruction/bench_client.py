@@ -11,17 +11,38 @@ import usb_client as usb
 from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
-ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense")}
+ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
+	"dev-09": ("watch", "reference", "sense")}
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
 
 
-def check_scan(row):
-	m = re.fullmatch(r"WINDOWS 160 SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) GUARD OK", row)
+def check_scan(row, windows=160):
+	m = re.fullmatch(rf"WINDOWS {windows} SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) GUARD OK", row)
 	require(m is not None, "Cold input check failed or incomplete")
 	single, elapsed, diff = map(int, m.groups())
-	require(single <= 160 and 0 < elapsed < 4000 and diff <= 50, "Cold input check outside limits")
+	require(single <= windows and 0 < elapsed < 4000 and diff <= 50, "Cold input check outside limits")
+
+
+CLEAR = ["X     PA15  LOW   OPEN", "Y     PA12  LOW   OPEN", "Z     PC4   LOW   OPEN", "PROBE PA11  HIGH  OPEN"]
+
+
+def check_reference(rows, result, trims):
+	counts = []
+	for phase, row in zip(("SEEK", "BACK", "REPEAT", "ALIGN"), rows):
+		m = re.fullmatch(phase+r" X:(\d+) Y:(\d+) Z:(\d+)", row)
+		require(m is not None, "Missing or out-of-order homing phase")
+		counts.append(tuple(map(int, m.groups())))
+	require(len(rows) == 5 and len(counts) == 4, "Missing homing report")
+	seek, back, repeat, align = counts
+	require(min(seek) >= 1 and max(seek) <= 640 and max(seek)-min(seek) <= 80, "First contact outside limits")
+	require(back == (160,)*3 and min(repeat) >= 140 and max(repeat) <= 180, "Unexpected second contact")
+	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
+	groups = sum(map(max, counts))
+	require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
+	# Three no-step samples in each of CHECK, SEEK, BACK, REPEAT and ALIGN.
+	check_scan(rows[4], groups+15)
 
 
 class Session:
@@ -77,6 +98,18 @@ class Session:
 		require(rows == ["CHECKING LOCKED", SUCCESS], "Preflight did not pass")
 		self.report(rows[-1])
 
+	def reference_profile(self):
+		require(self.query("M119") == CLEAR, "A switch or the probe is active")
+		settings = self.query("SETTINGS?")
+		require(len(settings) == 16 and settings[:2] == ["EEPROM CHECKING", "EEPROM 16 CHECKSUM OK READ ONLY"],
+			"Missing saved profile")
+		m = re.fullmatch(r"ENDSTOP STEPS XYZ (\d+) (\d+) (\d+)", settings[-1])
+		require(m is not None, "Missing endstop trims")
+		trims = tuple(map(int, m.groups()))
+		require(min(trims) == 0 and max(trims) <= 40, "Invalid endstop trims")
+		self.report(settings[-1])
+		return trims
+
 	def once(self, test):
 		require(test in ACTIONS[self.release], "Unknown bench test")
 		# Never retry an action, even after a timeout. No heartbeat for
@@ -88,7 +121,7 @@ class Session:
 		if test in ("timer", "watch"):
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
-		if self.release == "dev-08":
+		if self.release in ("dev-08", "dev-09"):
 			require(row == "SAMPLING LOCKED", "Missing locked sampling check")
 			row = self.read_line(end)
 			if row.startswith("WINDOWS "):
@@ -105,8 +138,20 @@ class Session:
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
-		end = self.clock()+3
+		end = self.clock()+(16 if test == "reference" else 3)
 		row = self.read_line(end, True)
+		if test == "reference":
+			# The first phase report comes only after the drives are locked.
+			# Stop the heartbeat now. Read the other phases and the guard.
+			self.phases = [row]
+			self.report(row)
+			for _ in range(4):
+				row = self.read_line(end)
+				self.report(row)
+				self.phases.append(row)
+			row = self.read_line(end)
+			require(row.endswith(" LOCKED RESET"), "Missing final homing lock report")
+			return row
 		if self.release == "dev-08":
 			self.report(row)
 			require(row.startswith("WINDOWS "), "Missing scan after activation")
@@ -164,6 +209,8 @@ class Session:
 			return
 		if action not in ("timer", "watch", "sense"):
 			require(self.query("RESET?") == ["IWDG FLAG SET"], "Run the locked timer check first")
+		if action == "reference":
+			trims = self.reference_profile()
 		timeout = self.link.port.timeout
 		try:
 			self.link.port.timeout = 0.015
@@ -176,6 +223,12 @@ class Session:
 			return
 		self.report(row)
 		self.check_reset(image)
+		if action == "reference":
+			inputs = self.query("M119")
+			self.report("After restart", *inputs)
+			require(row.startswith("DONE "), "Homing stopped. Check all four phases and the guard before another request")
+			check_reference(self.phases, row, trims)
+			require(inputs == CLEAR, "Check the final switch states")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in ("nozzle", "bed"):
 			for _ in range(20):
@@ -190,7 +243,7 @@ def main():
 	import serial
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("action", choices=("check", "preview", *TOOLS, *ACTIONS["dev-08"]))
+	parser.add_argument("action", choices=("check", "preview", *dict.fromkeys(v for a in ACTIONS.values() for v in a)))
 	parser.add_argument("--release", choices=tuple(ACTIONS), default="dev-03")
 	parser.add_argument("--port", required=True)
 	args = parser.parse_args()

@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-09 offline homing test](docs/F103-reference.md).** The linked F103 code can stop each tower at its own upper switch, move down, check the contact again and apply the three saved offsets. Both slots passed with simulated switches. The test ends with the drives disabled and the position unknown. DEV-09 is excluded from USB installation. The physical Q5 remains on DEV-08.
+**[DEV-09 supervised homing test](docs/F103-reference.md).** The linked F103 code can stop each tower at its own upper switch, move down, check the contact again and apply the three saved offsets. Both slots passed with simulated switches. The test ends with the drives disabled and the position unknown. The [PC checks](docs/F103-reference.md#pc-checks-for-a-supervised-test) limit installation to a reviewed pair. A motion test requires a separate hold and release at the printer.
 
 **[SD preview with grid correction](docs/F103-reference.md#use-a-completed-grid-in-a-file-preview).** In the offline model, a completed survey now stays in RAM when you select a file. You can apply the 13×13 grid with an 89 mm second ring to straight moves and arcs. The SD preview uses the step queue and reports the line and byte offset of a rejected command.
 
