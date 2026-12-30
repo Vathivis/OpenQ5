@@ -64,6 +64,33 @@ The [bench client](../reconstruction/bench_client.py) handles a single request. 
 
 The owner must be at the printer. Check the three switches and motor directions first. Remove the probe and keep the path clear. Keep hands away from the carriages. Switch off immediately if the motion is wrong or a tower continues against a switch. See the [Klipper checks for endstops, steppers and homing](https://www.klipper3d.org/Config_checks.html#verify-endstops). The [FLSUN Q5 reference](https://github.com/Flsun3d/Flsun_Speeder_Pad/blob/bb4bb2dcf55ee68572bbdf0c14a005d1be01e9a8/firmware/Q5-klipper/printer.cfg#L24-L55) lists PA15, PA12 and PC4. The owner checked the mapping on this printer. The test uses its own travel limits and rates.
 
+## DEV-09 hardware result
+
+The local two-slot ZIP contained 88,140 bytes. SHA-256 was `92952c89083f9c3b398fe2ca88964fc3ece6424d816aad3a244473547fc344bd`. A clean source export and two local builds produced the same slot payloads. Each application used 60,196 bytes, with 19,468 bytes in BSS. Slot A used CRC `EB5BF907`. Slot B used CRC `C3442ED3`.
+
+On 30 December 2026 the Q5 restarted the previously stopped DEV-08 through the selector. The saved checksum was valid. The three tower settings were 80 steps/mm with trims of 26, 18 and 0 steps. All four inputs were open. The RAM pass returned `CHECKED EB5BF907` after 134.4 seconds. The write pass returned `STAGED EB5BF907`. The trial reported both output locks and passed the ADC and display checks. After confirmation the selector started DEV-09 in A at sequence 11. The two passes and restart took 306.27 seconds and 472 data blocks. DEV-08 remains in B.
+
+The separate watchdog check ended with `DONE TIMER 0 LOCKED RESET`. The Q5 restarted with the watchdog flag set. The first panel request ended with `CANCELLED` before `START`. The PC read the stop and closed the connection. This request did not move the carriages.
+
+### First approach
+
+After the owner confirmed readiness again, the selector restarted DEV-09. The new request at 17:58:54 local time required a separate hold and release. The board reported 21.4 °C on the tool and 21.1 °C on the bed before motion.
+
+| Phase | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| Seek | 557 | 637 | 637 |
+| Back | 0 | 0 | 0 |
+| Repeat | 0 | 0 | 0 |
+| Align | 0 | 0 | 0 |
+
+The controller reported `GUARD TOWER SPREAD` and `ABORT GROUPS 637 LOCKED RESET`. The difference reached 80 requested pulses, nominally 1 mm. The next group would have exceeded that limit. The limit stopped the test before the 640-pulse cap. The controller took 641 sensor groups. The longest scan took 2,870 µs, and the maximum difference between filtered temperatures was 3.0 °C. These readings cannot establish the exact position of the carriages.
+
+After the watchdog restart all three switches and the probe read open. The tool read 21.2 °C and the bed 21.0 °C. Both power reports and targets were zero. There were no reported serial errors or drops. `M114` returned `Position unknown. Not homed.`
+
+The owner saw upward movement. After release the estimated switch gaps were 5 mm on X, 10–15 mm on Y and 2 mm on Z. We did not establish when Y fell behind. The controller does not measure carriage position after it disables the motors.
+
+The linked ARM test reproduced the same 557/637/637 stop and 641 sensor groups with simulated switch contacts set for 557/638/638 pulses. Contacts set for 557/637/637 completed the cycle in the model. This shows why the old first-pass limit can stop a working machine. These simulated contact locations are not measurements of the Q5.
+
 ## File preview
 
 DEV-09 also runs the [Q5 slicer examples](F103-native-executor.md) on the linked board. A simulated card puts the arc command across a sector boundary. The two programs use absolute and relative extrusion. The second pauses before its final commands. They finish after 27 and 20 commands with all physical outputs disabled. An invalid heater power limit in a record with a valid checksum blocks the file before the first command. The demo retains its original model settings so that earlier tests remain reproducible.
