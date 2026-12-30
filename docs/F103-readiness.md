@@ -2,7 +2,7 @@
 
 **All 962 known F103 entries compile from source.** The [independent cold test](F103-independent.md) starts at reset, reads the card, draws Home and answers status commands. The inspection build also reads a job with heat and motion off. A separate [print simulation](F103-independent.md#run-a-job-with-simulated-outputs) runs the serial controls, SD reader, heater control and one extruder move together without supplied firmware replies. There is no release image for the printer application.
 
-The [F103 diagnostic](F103-diagnostic.md) has its own board memory layout, vectors and status display. It runs only in simulation. It excludes the printer application and cannot establish its readiness or change the stock verification count.
+The [F103 diagnostic](F103-diagnostic.md) has its own board memory layout, vectors and status display. The [first USB hardware test](F103-usb.md#first-hardware-test) verified a diagnostic update on the Q5. The [native application](F103-native.md) also uses that monitor and integrates the reconstructed FAT reader. Neither test establishes that the complete printer application can run safely or changes the stock verification count.
 
 ## Why the count stopped at 942
 

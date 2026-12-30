@@ -36,6 +36,10 @@ The transfer required a separate confirmation step on this first test. The PC cl
 
 This verifies a USB installation and software restart on one Q5. We did not test a cold boot, a failed trial on hardware, loss of power during programming or physical recovery. The CRC came from the board. The PC did not read back the full flash contents.
 
+## Native application update
+
+The [DEV-01 hardware record](F103-native.md#first-hardware-result) covers the reverse direction, from B to A. On the first attempt the PC stopped after the last data block. The monitor returned to B. On the repeat the client reassembled a split checksum reply, checked the trial and verified A through the selector and a fresh serial session. The monitor did not change. This test did not interrupt power or force a failed trial on the board.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.
@@ -48,6 +52,8 @@ The [recovery record](F103-recovery.md) applies to this controller. Keep a separ
 The SD candidate includes the updater and slot A. It does not initialize slot B. If the board previously ran this updater, an existing confirmed B with a higher sequence could still win selection. Check the selected application before proceeding. Reinstalling the bootstrap is not a factory reset.
 
 ## PC commands
+
+The default pair, `--release usb1`, installs the original DIAG-02 Tools. To select the [DEV-01 native application](F103-native.md), use `--release dev-01` on both `check` and `install`. A `check` transfers to RAM and restarts the confirmed default. An `install` writes to the inactive slot. A ZIP with mismatched slots fails before transfer.
 
 Run these commands individually at the repository root. Select the Q5 CH340 port explicitly. The client uses 115200 baud, 8N1 with DTR and RTS off. Opening the port can still restart this controller. Stop other serial clients first.
 
@@ -89,7 +95,7 @@ The [packager](../reconstruction/usb_package.py) builds twice, compares the prog
 | `OpenQ5-F103-USB1-UNVERIFIED-SD.candidate` (61,000 bytes) | `35fa6b5fc14834b30531232d00257598d428467c2659576e2fd68535107d6a5b` |
 | `OpenQ5-F103-USB1-UNVERIFIED.zip` (USB only) | `eeb439efeac0feb1f6fa765de31f6803b762414b479db59feaf2990ecb3a4c97` |
 
-For a later application, compile both links with `reconstruction/usb_f103.py` in the same build environment. Review the changes, the two image hashes and the expected identity. Update the reviewed pair in `usb_client.py` together. The following build checks that the resident code still matches USB1. It generates the USB ZIP and `review-usb.json` without using the SD utility or replacing the SD candidate.
+Build the original USB1 pair with the following command. For the native application, use the [separate build and test command](F103-native.md#build-and-test-offline). Review any new pair together with its source, slot hashes, CRC values, lengths and identity before adding a release in `usb_client.py`. The following build checks that the resident code still matches USB1. It generates the USB ZIP and `review-usb.json` without using the SD utility or replacing the SD candidate.
 
 ```powershell
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/usb_package.py --usb-only
