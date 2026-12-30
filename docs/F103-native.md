@@ -1,6 +1,6 @@
 # OpenQ5 F103 native application
 
-**DEV-01 is a development build for an idle Q5 with the USB1 monitor.** It has no print command, motor drive, heater control, homing, extrusion, probe movement or settings write. A test of this build cannot qualify those functions. The planned first release is 2.6.
+**DEV-02 is a development build for an idle Q5 with the USB1 monitor.** It has no print command, motor drive, heater control, homing, extrusion, probe movement or settings write. A test of this build cannot qualify those functions. The planned first release is 2.6.
 
 The application links C source into each of the two [USB1 slots](F103-usb.md). It starts at its own vector table. It needs no copy of stock flash, assembly fragments from the vendor, PC service replies or address map from the emulator. The SD loader and the installed USB1 monitor stay in place. The code at [src/f103](../src/f103) still serves as the comparison build for the [962 tracked functions](F103.csv). The native application uses only the components that have a board interface. The full emulator executable has a different memory map and must stay off the printer.
 
@@ -12,12 +12,12 @@ The application links C source into each of the two [USB1 slots](F103-usb.md). I
 | Temperature | [ADC1 driver](../firmware/f103/adc.c) starts calibration and checks for completion. It filters 64 samples per channel and uses the type 1 thermistor table. A rail sample invalidates that reading. A timeout invalidates both readings. |
 | Display and touch | [Home](../firmware/f103/display.c) shows nozzle and bed estimates. Tap either for history. The 8552 starts with the axis swap observed on this printer. Hold the screen or use System → Align for a five-point check. The result lasts until reset. |
 | SD | [Card adapter](../firmware/f103/storage.c) reads FAT32 with 512-byte sectors through the [reconstructed file reader](../src/f103/sd_file.c) and [directory reader](../src/f103/sd_list.c). It lists up to 32 ASCII G-code names in the root. It does not open a job. Each scan has a 128-sector budget after the initial volume checks. |
-| Serial | [Commands](../firmware/f103/commands.c) report state. `M112`, `M81` and System → Stop latch a stop. A reset is required to exit that state. `M114` reports position unknown. |
+| Serial | [Commands](../firmware/f103/commands.c) report state. The [USART3 interrupt](../firmware/f103/serial.c) queues up to 255 bytes during display, ADC and storage work. It rejects a damaged line and discards an overflow through the next line ending. `M112`, `M81` and System → Stop latch a stop. A reset is required to exit that state. `M114` reports position unknown. |
 | Updates | The USB1 monitor owns erases and image transfers. Only a valid trial can change its own confirmation marker. The PC checks the identity, lock report and `CHECK?`. The application repeats its output, panel ID and ADC checks before accepting confirmation. |
 
 ## Read a survey profile
 
-A confirmed application scans the card once after three seconds of uptime. An unconfirmed trial skips that scan. Select SD Files → Rescan or send `M21` to read a changed card. Open Profile or send `M503` to see the active values. DEV-01 does not start a survey.
+A confirmed application scans the card once after three seconds of uptime. An unconfirmed trial skips that scan. Select SD Files → Rescan or send `M21` to read a changed card. Open Profile or send `M503` to see the active values. Use `GRID?` to preview all points. The printer stays still.
 
 Place a plain ASCII file named `Q5.CFG` in the root directory. For example, the following file requests a 13 by 13 survey with the second outer ring at 89 mm.
 
@@ -42,6 +42,10 @@ Use the [USB1 serial settings](F103-usb.md#pc-commands). A closed port can reope
 | `M119` | Raw switch and probe pin states plus the configured polarity |
 | `REPORT?` | Board, touch mapping, switch states, temperatures, recent card status and profile |
 | `ADC?` | Compare the two sensor inputs before and after ADC calibration at 239.5 cycles and again at 55.5 cycles. Show the internal reference count. Restore long sampling. |
+| `M503`, `GRID?` | Show the profile and preview the survey order with signed X and Y coordinates in units of 1/80 mm |
+| `SWITCHES?` | Show the state and transition counts since startup. A change requires two matching background samples. The counts are for observation only. |
+| `UART?` | Received bytes, hardware errors and bytes dropped by the queue |
+| `SETTINGS?` | Read and validate version 16 settings. Show named fields without applying them. |
 | `M20` | Refresh the card and list short names without accessing the job contents. |
 
 The nozzle uses PC1 and the bed uses PC0. The official Q5 configuration specifies EPCOS 100 kΩ thermistors. [FLSUN Q5 configuration](https://github.com/Flsun3d/Flsun_Speeder_Pad/blob/bb4bb2dcf55ee68572bbdf0c14a005d1be01e9a8/firmware/Q5-klipper/printer.cfg#L24-L100)
@@ -62,13 +66,23 @@ The [builder](../reconstruction/firmware_f103.py) checks the resident monitor ha
 
 The local ZIP contains only `A.slot` and `B.slot`. It cannot install USB1 on a stock board. The command above does not access a serial port or create an SD installer.
 
+Add `--with-previous` to test an upgrade from the local reviewed DEV-01 package and a return to it. The default tests build the earlier USB1 applications from source.
+
+| DEV-02 output | Bytes | CRC32 | SHA-256 |
+| --- | ---: | --- | --- |
+| A | 23,312 | `7BC1F81D` | `934ae3aae938d4077bbfc751f424b0fd86e5f3ba344df5a0b3738ca070cc901a` |
+| B | 23,312 | `1193B824` | `bbc277013a9706b3419c9377229fd5dda856ebf1faf5dc6551d52ee758157276` |
+| `OpenQ5-F103-DEV-02.zip` | 34,426 | — | `3da50c632e2ecce4ac29ada4ed14105691f97a60f49d73378865937247bb8f2b` |
+
+Both DEV-02 links use 9,316 bytes of zero-initialized RAM. The simulated SD test observed 1,336 bytes of stack use. The application reserves 8,192 bytes for the stack. The [earlier DEV-01 source](https://github.com/Vathivis/OpenQ5/tree/72d221b) produced the following pair.
+
 | DEV-01 output | Bytes | CRC32 | SHA-256 |
 | --- | ---: | --- | --- |
 | A | 19,228 | `88FED147` | `e88afa71874df51b154c7fef116f97a61fc62d93a22b4c8517d29894a54e236a` |
 | B | 19,228 | `6B50B3F5` | `eed4ff5cd125b6f52ac2b3cc84c48ef12b35f425df294bc5e0e26520646a2a9b` |
 | `OpenQ5-F103-DEV-01.zip` | 28,454 | — | `36a2dc2c2a989b885af987e2d86c7dc3936f7585604255514ca6e04c6ecdc9f4` |
 
-Both links use 6,684 bytes of zero-initialized RAM. The linker reserves 8,192 bytes at the top of application RAM for the stack. The simulated SD test observed 1,320 bytes of stack use. This sample is not a worst-case bound.
+Both DEV-01 links use 6,684 bytes of zero-initialized RAM. The linker reserves 8,192 bytes at the top of application RAM for the stack. The simulated SD test observed 1,320 bytes of stack use. This sample is not a worst-case bound.
 
 ## First hardware result
 
@@ -87,8 +101,33 @@ The owner measured room air at **20.1 °C**. No heater was requested. Four `ADC?
 
 The previous large error at room temperature followed the calibration state. Shorter sampling made little difference in this test. No manual temperature offset was applied. The internal reference returned 1488–1499 counts. The temperature reports showed both targets and both power values at zero. This check leaves sensor identity under heat, hot-range accuracy and heater shutdown unverified.
 
-The owner verified that the screen was upright. Endstops and Home both responded at the expected touch positions. The Q5 reported a 512 KiB flash size, display 8552, three open tower inputs and an open probe. The MCU debug ID register returned zero, so it did not identify the part. The SD scan found five root files, including four G-code files, and no `Q5.CFG`. The profile was 10 with no extra ring. The scan read directory entries only. Some short queries needed a retry during peripheral work. The next application needs reliable serial service during these operations.
+The owner verified that the screen was upright. Endstops and Home both responded at the expected touch positions. The Q5 reported a 512 KiB flash size, display 8552, three open tower inputs and an open probe. The MCU debug ID register returned zero, so it did not identify the part. The SD scan found five root files, including four G-code files, and no `Q5.CFG`. The profile was 10 with no extra ring. The scan read directory entries only. Some short queries needed a retry during peripheral work. DEV-02 adds an interrupt receiver for this case.
+
+## DEV-02 hardware result
+
+On 30 December 2026 the same Q5 accepted the complete B payload in RAM and returned `CHECKED 1193B824`. It verified the inactive slot, returned `STAGED 1193B824` and started a trial. The trial reported DEV-02, locked outputs and a ready panel and ADC. The PC completed a split `OK K` reply. Both the selector and the restarted application reported B, sequence 4, 23,312 bytes, CRC `1193B824`, `OK`. The update and restart took 293 seconds. A new USB connection confirmed B. A still holds DEV-01. No power interruption or physical rollback was tested.
+
+The board returned a version 16 settings record with a valid checksum. The [reader](../firmware/f103/eeprom.c) uses open-drain PB6 and PB7, a repeated start and a final NACK. The start of a read selects the address without sending data to store. The additional polarity and driver fields must agree on two reads because they are outside the checksum. [ST serial EEPROM read protocol, sections 5.2.1 and 5.2.3](https://www.st.com/resource/en/datasheet/m24c16-f.pdf#page=12)
+
+| Saved setting | Result on this Q5 |
+| --- | --- |
+| Steps/mm, X Y Z E | 80, 80, 80, 367 |
+| Z length, rod, delta radius, printable radius | 218.529, 214.100, 106.900, 105.000 mm |
+| Angles, X Y Z | 210°, 330°, 90° |
+| Tower radius and rod adjustments | All zero |
+| Upper switch offsets, X Y Z | 26, 18, 0 steps |
+| Home direction and speed | Positive on all towers, 30 mm/s |
+| Probe offsets, X Y Z | 0, 0, 18.500 mm |
+| Drive, sensor types, probe | Drive 3, both sensors type 1, active low probe |
+| Direction inversion, X Y Z E | 0, 0, 0, 1 |
+| Enable level | Low on all four drives |
+
+These are observations on one printer. They are not verified physical distances or defaults for another machine. The card had no `Q5.CFG`. The controller returned all 100 preview nodes for the default profile.
+
+In one serial session the PC received all 25 pairs of `M105` and `M119` replies in one second. The receive counter advanced by exactly 256 bytes including the last `UART?`. It reported zero errors and zero drops. All four inputs stayed open. With the room at 20.1 °C the nozzle averaged 20.81 °C (20.6–21.1 °C) and the bed averaged 20.07 °C (19.4–20.4 °C). Both power values and targets stayed at zero. This short run checks serial handling and cold readings only.
+
+A separate idle test sent `M112`. The board reported `STOPPED`, kept both output locks and returned `NOT READY` to `CHECK?`. Both targets and both power reports stayed at zero. The stop stayed latched through further status queries. A monitor restart restored the confirmed DEV-02 application and both locks. This verifies the idle stop. Shutdown under load still needs a separate check.
 
 ## Survey code under test
 
-The [native survey module](../firmware/f103/survey.c) is separate from the installed DEV-01 image. It computes a circular pattern, keeps two maps in RAM and activates a new map only after the last valid measurement. An interruption discards the draft. The [ARM test](../reconstruction/native_survey_test.py) covers all 18 combinations of grid size and ring position. It checks all 1,578 points, 10,368 interpolation queries, out-of-range samples and an abort after 168 of 169 points. No physical probe movement was involved.
+The [native survey module](../firmware/f103/survey.c) supplies the preview in DEV-02. It computes a circular pattern, keeps two maps in RAM and activates a new map only after the last valid measurement. An interruption discards the draft. The [ARM test](../reconstruction/native_survey_test.py) covers all 18 combinations of grid size and ring position. It checks all 1,578 points, 10,368 interpolation queries, out-of-range samples and an abort after 168 of 169 points. No physical probe movement was involved.

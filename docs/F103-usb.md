@@ -40,6 +40,8 @@ This verifies a USB installation and software restart on one Q5. We did not test
 
 The [DEV-01 hardware record](F103-native.md#first-hardware-result) covers the reverse direction, from B to A. On the first attempt the PC stopped after the last data block. The monitor returned to B. On the repeat the client reassembled a split checksum reply, checked the trial and verified A through the selector and a fresh serial session. The monitor did not change. This test did not interrupt power or force a failed trial on the board.
 
+The [DEV-02 test](F103-native.md#dev-02-hardware-result) moved from DEV-01 A to DEV-02 B. Both the RAM check and the flash readback returned CRC `1193B824`. Confirmation, selector restart and an independent connection all reported sequence 4. The monitor stayed in place.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.
@@ -53,7 +55,7 @@ The SD candidate includes the updater and slot A. It does not initialize slot B.
 
 ## PC commands
 
-The default pair, `--release usb1`, installs the original DIAG-02 Tools. To select the [DEV-01 native application](F103-native.md), use `--release dev-01` on both `check` and `install`. A `check` transfers to RAM and restarts the confirmed default. An `install` writes to the inactive slot. A ZIP with mismatched slots fails before transfer.
+The default pair, `--release usb1`, installs the original DIAG-02 Tools. To select the [native application](F103-native.md), use `--release dev-02` (or `--release dev-01` with its earlier local package) on both `check` and `install`. A `check` transfers to RAM and restarts the confirmed default. An `install` writes to the inactive slot. A ZIP with mismatched slots fails before transfer.
 
 Run these commands individually at the repository root. Select the Q5 CH340 port explicitly. The client uses 115200 baud, 8N1 with DTR and RTS off. Opening the port can still restart this controller. Stop other serial clients first.
 
