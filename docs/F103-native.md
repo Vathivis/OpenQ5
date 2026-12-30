@@ -10,7 +10,7 @@ The application links C source into each of the two [USB1 slots](F103-usb.md). I
 
 | Component | Implementation and limit |
 | --- | --- |
-| Startup | [Main](../firmware/f103/main.c) uses the tested board startup, 8 MHz HSI, checked output latches and a polled clock. Handler vectors stop the board on a fault. |
+| Startup | [Main](../firmware/f103/main.c) uses the tested board startup, [8 MHz HSI](F103-clocks.md), checked output latches and a polled clock. Handler vectors stop the board on a fault. |
 | Temperature | [ADC1 driver](../firmware/f103/adc.c) starts calibration and checks for completion. It filters 64 samples per channel and uses the type 1 thermistor table. A rail sample invalidates that reading. A timeout invalidates both readings. |
 | Display and touch | [Home](../firmware/f103/display.c) shows nozzle and bed estimates. Tap either for history. The 8552 starts with the axis swap observed on this printer. Hold the screen or use System → Align for a five-point check. The result lasts until reset. |
 | SD | [Card adapter](../firmware/f103/storage.c) reads FAT32 with 512-byte sectors through the [reconstructed file reader](../src/f103/sd_file.c) and [directory reader](../src/f103/sd_list.c). It lists up to 32 ASCII G-code names in the root. It does not open a job. Each scan has a 128-sector budget after the initial volume checks. |

@@ -1,0 +1,45 @@
+# OpenQ5 F103 critical paths
+
+**Last physical result** — [DEV-12 on the Q5](F103-full-home.md#dev-12-hardware-result). The carriages reached their three switches and moved down together. The owner confirmed the motion. DEV-13 and DEV-14 results here come from software tests. DEV-14 has no approved USB package.
+
+This review covers 15 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+
+## What changed or stayed the same
+
+| Path | Result | Reproduce or inspect |
+| --- | --- | --- |
+| Clock selection | Both slots of DEV-12 through DEV-14 use an 8 MHz CPU and 1 MHz counters. Stock normally selects a 72 MHz CPU and configures its timers separately. | [Clock comparison](F103-clocks.md) and [monitor handoff](../reconstruction/clock_profile_test.py) |
+| Second homing contact | Two towers can stop on the same input sample while the third continues. The successful test aligned X, Y and Z by 186, 178 and 160 steps, then sent 640 steps to each tower. | [Handoff tests](../reconstruction/reference_boundary_test.py) |
+| Sensor and stop order | A serial stop just after the check can allow one more pulse group. A rail reading or timeout during the last pair of a sample window stopped the run before the next watchdog refresh. No shorter physical stop time is claimed. | [Cold windows](../reconstruction/cold_window_test.py) and [stop order](F103-two-pass.md) |
+| USB confirmation | After a lost reply the PC checks the running slot, sequence, size, CRC, identity and output locks. It can recover a completed confirmation without repeating the write. A timeout alone cannot confirm a slot. | [Eight interruption cases](../reconstruction/usb_confirmation_test.py) and [USB procedure](F103-usb.md) |
+| Extruder origin | The DEV-14 file model accepts an E-only `G92` before homing. The next XYZ move still needs homing. A coordinate reset cannot enable extrusion. | [Origin tests](../reconstruction/native_extruder_origin_test.py) |
+| Grid on or off | The model rejects a change that would leave the logical position below the bed. The test at X89 rejects Z0.0999 and accepts Z0.1000 with a 0.1000 mm offset. | [Height check](F103-job-preview.md#check-the-height-when-switching-a-grid) |
+| Rim rounding | A straight line between valid endpoints can have an intermediate rounded sample outside the circle. DEV-14 selects a valid adjacent sample and still rejects an outside endpoint. | [128 chords](../reconstruction/native_rim_test.py) |
+| Corrected tower height | DEV-14 checks logical limits first and tower heights after applying the correction. A physical switch input in the model still stops a queued move. | [Ceiling and switch tests](../reconstruction/native_rim_test.py) |
+| Changes to heater targets | A command between samples no longer clears an active fault timer by itself. A continuous high reading in the test stopped at 5.0 s instead of 9.9 s. | [Temperature model](F103-native-temperature.md#dev-14-target-changes) |
+| Cooling and extrusion | `M109 S` can skip cooling. `M109 R` waits for it. In the 215 to 200 °C file the first case stopped before any E step. The second allowed 36 simulated E steps. | [Retarget tests](../reconstruction/native_retarget_test.py) and [file checks](F103-job-preview.md#check-a-lower-nozzle-target) |
+| Panel confirmation | A DEV-13 release at 30.004500 s passed the time check. DEV-14 checks the last touch sample and the heartbeat together. A release at 30.000000 s times out. | [Boundary tests](../reconstruction/panel_window_test.py) |
+| Timer and queue | Compared 20,368 acknowledgements with independent signed step and time calculations on both slots of DEV-13 and DEV-14. A late switch stopped the timer without replay. | [Timer details](F103-timing.md#dev-13-and-dev-14-event-order) |
+| Position during a survey | DEV-14 checks for an expired reference at `G33` and during probe removal. Cancel at the end of a new survey kept all 25 old heights. A successful replacement supplied all 36 new heights. | [Timeout tests](../reconstruction/native_g33_test.py) and [grid selection](../reconstruction/grid_publication_test.py) |
+| Final pause in a file | With no final newline, the DEV-14 model waits for one resume after shutting down its simulated outputs. The controller closes the file exactly once on completion, cancellation or error. | [Final pauses](F103-job-preview.md#check-a-pause-on-the-last-line) and [file session tests](../reconstruction/preview_job_test.py) |
+| SD check before reset | The panel can omit a filename it cannot print. DEV-14 checks both FAT names first. It also rejects an incomplete root scan with a damaged cluster link. | [Card cases](F103-two-pass.md#dev-14-card-check-before-reset) and [ARM tests](../reconstruction/card_reset_test.py) |
+
+## Run the checks
+
+Use Node.js and uv with free-threaded Python 3.15. Run these commands from the repository root with the pinned packages already cached. The scripts rebuild local test files. They need no printer or original firmware archive.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/native_suite.py --contact --two-pass --dev14
+uv run --offline --python 3.15t reconstruction/preview_job_test.py
+uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
+uv run --offline --python 3.15t reconstruction/grid_editor_test.py
+uv run --offline --python 3.15t reconstruction/clock_profile_test.py
+```
+
+The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview defaults to the historical DEV-13 behavior. Select `--revision 14` for the new file checks.
+
+## Where the evidence ends
+
+- The observed DEV-12 movement does not qualify two-pass homing, the planned line, probe contact, temperature control or printing. Actual repeat distances, sustained timing, temperature calibration and position retention still need separate tests.
+- A simulated reset between flash operations does not establish recovery during an electrical failure. The [recovery notes](F103-recovery.md) cover the board evidence. The tests do not establish which filenames the original SD loader accepts.
+- The [stock reconstruction](F103-partials.md) remains at 942 verified functions out of 962. The 16 replacement services and the native controller have separate tests. They do not prove the missing stock bodies. OpenQ5 2.6 remains a future release.

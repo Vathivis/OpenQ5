@@ -148,3 +148,24 @@ The Q5 used slot A, sequence 9, CRC `BDD48B7C`. The [USB update](F103-usb.md#nat
 | ARC | 90 ms | 4/4 | 1,110 | 768 / 706 / 740 / 0 | 108,147 µs | 11,234 µs |
 
 The 250 ms case previously stopped in two of five DEV-06 runs. Each DEV-07 circle had 14 sample pairs. The controller took one of those pairs during serial processing in each run. The timer measured 1,190,544 to 1,190,545 µs per circle. Maximum lateness was 14 µs and the longest handler took 83 µs. The smallest measured margin to the unchanged 125 ms sample limit was 14,343 µs during FAST. These measurements cover the two stated polling delays and three fixed paths. Other loads, step outputs and long moves still need separate tests.
+
+## DEV-13 and DEV-14 event order
+
+The [timer test](../reconstruction/timing_trace_test.py) reads the step mask, direction, time and event count at the ARM timer acknowledgement. It compares every event against a separate calculation. Each row applies to one slot of one revision. Both slots of both revisions passed, for a total of 20,368 events in these runs.
+
+| Path | Events | Net X, Y, Z steps | Timer compare wraps |
+| --- | ---: | --- | ---: |
+| PATH | 782 | −775, +660, −389 | 11 |
+| FAST | 3,200 | +3,200, +3,200, +3,200 | 12 |
+| ARC | 1,110 | 0, 0, 0 | 18 |
+
+Two extra cases explain status reports that can appear inconsistent.
+
+- When the switch input changes between the two polls of the first PATH event, the model has already counted one X and one Y step. The controller rejects the acknowledgement. It reports one interrupt, zero completed events and queue fault 3. The queue stays at its first entry and the timer stays off.
+- After all 782 PATH acknowledgements, the foreground still checks the age of the last sample. At 125 ms it reports `COMPLETE`. At 126 ms it reports `INTERRUPT` with queue fault 0. The sample and completion timestamps are each converted to whole milliseconds before subtraction.
+
+The interrupt timing and inputs are synthetic. These tests do not generate motor pulses or measure electrical timing.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/timing_trace_test.py
+```
