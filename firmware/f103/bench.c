@@ -255,6 +255,94 @@ static int direction_down(void) {
 	return level(GPIOE, 2, 0) && level(GPIOB, 9, 0) && level(GPIOB, 4, 0);
 }
 
+#if OPENQ5_REVISION >= 8
+// The command parser cannot run during one of these checks. Keep the
+// result until the outputs have been disabled and checked again.
+static Q5ColdScan scan;
+static const char *reason;
+
+static void reset_scan(void) {
+	scan.windows = scan.single = scan.longest = scan.difference = 0;
+	reason = "OK";
+}
+
+static int refuse(const char *error) {
+	reason = error;
+	return 0;
+}
+
+static int measure(Q5State *app) {
+	unsigned start = micros();
+	const char *error = q5_cold_window(&scan);
+	if (error)
+		return refuse(error);
+	if (q5_rx_errors() || q5_rx_drops())
+		return refuse("SERIAL");
+	if (!clear_panel(app))
+		return refuse("PANEL");
+	unsigned span = since(start);
+	if (span > scan.longest)
+		scan.longest = span;
+	if (span >= 4000)
+		return refuse("SAMPLE TIME");
+	return 1;
+}
+
+static void scan_result(void) {
+	char text[116];
+	char *p = number(append(text, "WINDOWS "), scan.windows);
+	p = number(append(p, " SINGLE "), scan.single);
+	p = number(append(p, " MAXUS "), scan.longest);
+	p = number(append(p, " D10 "), scan.difference);
+	append(append(p, " GUARD "), reason);
+	q5_line(text);
+}
+
+// Exercise the same cold ADC, touch and time checks without configuring
+// direction pins, starting the watchdog or enabling any drivers.
+static int locked_scan(Q5State *app) {
+	reset_scan();
+	unsigned start = micros();
+	for (unsigned i = 1; i <= 160; ++i) {
+		if (!measure(app))
+			return 0;
+		do {
+			if (!q5_open_inputs())
+				return refuse("INPUT");
+			if (!usb_safe() || !levels(0, 0, 0))
+				return refuse("IDLE PINS");
+			if (q5_rx_take() != -1) {
+				q5_stop(app);
+				return refuse("SERIAL");
+			}
+		} while (since(start) < i*4000);
+		if (since(start) > i*4000+1000)
+			return refuse("DEADLINE");
+	}
+	return 1;
+}
+
+void q5_bench_sense(Q5State *app) {
+	q5_line("CHECKING LOCKED");
+	const char *error = check(app, 0);
+	if (error) {
+		block(error);
+		return;
+	}
+	q5_line("SAMPLING LOCKED");
+	int ok = locked_scan(app);
+	if (!usb_safe() || !levels(0, 0, 0))
+		diag_fault();
+	scan_result();
+	if (!ok)
+		block(reason);
+	else
+		q5_line("ok");
+}
+#else
+#define refuse(error) 0
+#endif
+
 // This direction check starts and ends with an unknown position.
 // There is no upward move, automatic return or position assignment.
 static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
@@ -266,15 +354,21 @@ static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #endif
 	const Q5Segment down = {{-STEPS, -STEPS, -STEPS}, INTERVAL*STEPS};
 	if (!q5_dda_begin(&dda, &down) || dda.direction || dda.count != STEPS)
-		return 0;
+		return refuse("PLAN");
 	BSRR(GPIOE) = BIT(2+16);
 	BSRR(GPIOB) = BIT(9+16) | BIT(4+16);
 	pin_mode(GPIOE, 2, 2);
 	pin_mode(GPIOB, 9, 2);
 	pin_mode(GPIOB, 4, 2);
 	diag_delay_us(10);
-	if (!direction_down() || !levels(0, 0, 0) || !q5_open_inputs() || !connected(heartbeat))
-		return 0;
+	if (!direction_down())
+		return refuse("DIRECTION");
+	if (!levels(0, 0, 0))
+		return refuse("IDLE PINS");
+	if (!q5_open_inputs())
+		return refuse("INPUT");
+	if (!connected(heartbeat))
+		return refuse("LINK");
 	BSRR(GPIOE) = BIT(4+16) | BIT(1+16);
 	BSRR(GPIOB) = BIT(8+16);
 	unsigned start = micros();
@@ -283,20 +377,35 @@ static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 		unsigned mask;
 		unsigned interval = q5_dda_next(&dda, &mask);
 		if (interval != INTERVAL || mask != 7)
-			return 0;
+			return refuse("PLAN");
 		deadline += interval;
+#if OPENQ5_REVISION >= 8
+		if (!measure(app))
+			return 0;
+#else
 #ifdef OPENQ5_DESCENT
 		if (!q5_cold_pair() || q5_rx_errors() || q5_rx_drops())
 			return 0;
 #endif
 		if (!clear_panel(app))
 			return 0;
+#endif
 		do {
-			if (!q5_open_inputs() || !connected(heartbeat) || !direction_down() || !levels(1, 0, 0))
-				return 0;
+			if (!q5_open_inputs())
+				return refuse("INPUT");
+			if (!connected(heartbeat))
+				return refuse("LINK");
+			if (!direction_down())
+				return refuse("DIRECTION");
+			if (!levels(1, 0, 0))
+				return refuse("ACTIVE PINS");
 		} while (since(start) < deadline);
-		if (since(start) > deadline+1000 || !connected(heartbeat) || !q5_open_inputs())
-			return 0;
+		if (since(start) > deadline+1000)
+			return refuse("DEADLINE");
+		if (!connected(heartbeat))
+			return refuse("LINK");
+		if (!q5_open_inputs())
+			return refuse("INPUT");
 		BSRR(GPIOE) = BIT(3) | BIT(0);
 		BSRR(GPIOB) = BIT(5);
 		diag_delay_us(5);
@@ -308,12 +417,28 @@ static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
 		++*done;
 #ifdef OPENQ5_DESCENT
 		diag_delay_us(5);
-		if (!high || !levels(1, 0, 0) || !direction_down() || !q5_open_inputs() || !connected(heartbeat))
-			return 0;
+		if (!high)
+			return refuse("STEP HIGH");
+		if (!levels(1, 0, 0))
+			return refuse("STEP LOW");
+		if (!direction_down())
+			return refuse("DIRECTION");
+		if (!q5_open_inputs())
+			return refuse("INPUT");
+		if (!connected(heartbeat))
+			return refuse("LINK");
 #endif
 	}
 	diag_delay_us(10);
+#if OPENQ5_REVISION >= 8
+	if (!q5_open_inputs())
+		return refuse("INPUT");
+	if (!levels(1, 0, 0))
+		return refuse("FINAL PINS");
+	return 1;
+#else
 	return q5_open_inputs() && levels(1, 0, 0);
+#endif
 }
 
 #ifndef OPENQ5_DESCENT
@@ -352,6 +477,10 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 	diag_delay_us(10);
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#if OPENQ5_REVISION >= 8
+	if (which == LOWER)
+		scan_result();
+#endif
 #ifdef OPENQ5_DESCENT
 	const char *label = which == TIMER ? "TIMER " : "STEPS ";
 #else
@@ -400,6 +529,16 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 		block("MODE");
 		return;
 	}
+#if OPENQ5_REVISION >= 8
+	q5_line("SAMPLING LOCKED");
+	if (!locked_scan(app)) {
+		q5_stop(app);
+		scan_result();
+		block(reason);
+		return;
+	}
+	reset_scan();
+#endif
 	q5_bench_screen(which);
 	unsigned heartbeat;
 	if (!permission(app, &heartbeat)) {
@@ -431,7 +570,19 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 #endif
 	q5_line("START");
 	unsigned done = 0;
+#if OPENQ5_REVISION >= 8
+	int ok = 1;
+	if (!watchdog())
+		ok = refuse("WATCHDOG");
+	else if (!connected(&heartbeat))
+		ok = refuse("LINK");
+	else if (!q5_open_inputs())
+		ok = refuse("INPUT");
+	else if (!levels(0, 0, 0))
+		ok = refuse("IDLE PINS");
+#else
 	int ok = watchdog() && connected(&heartbeat) && q5_open_inputs() && levels(0, 0, 0);
+#endif
 	if (ok) {
 #ifdef OPENQ5_DESCENT
 		ok = lower(app, &heartbeat, &done);

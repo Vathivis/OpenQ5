@@ -99,7 +99,7 @@ def success(raw, names):
 		flush=True)
 
 
-def faults(raw, names):
+def refusals(raw, names):
 	for fault, reason in (("no link", "CANCELLED"), ("cancel", "CANCELLED"), ("stale", "CANCELLED"),
 			("tap", "CANCELLED"), ("timeout", "CANCELLED"), ("profile", "WIRING"), ("sensor", "SENSOR"),
 			("update", "CHECK SD BEFORE RESET"), ("pin", "PIN OR DEBUG"),
@@ -122,6 +122,9 @@ def faults(raw, names):
 		check(b.send()[-1] == "Error:Bench blocked SWITCH OR PROBE" and not b.watch)
 	print("PASS 18 startup, panel, switch, SD, watchdog and direction refusals", flush=True)
 
+
+def faults(raw, names):
+	refusals(raw, names)
 	aborts = ("lost", "stop", "switch", "probe", "touch", "rail", "warm", "difference", "high", "low", "late")
 	for fault in aborts:
 		b = fixture(raw, names, fault)
@@ -185,21 +188,24 @@ def serial_sampling(raw, names, *, previous=False):
 	print("PASS sensors during partial requests and three reply boundaries, coherent counters and ADC stop", flush=True)
 
 
-def coexistence(raw, names):
+def coexistence(raw, names, *, sensing=False):
+	requests = ("BENCH DESCEND", "BENCH WATCH")+(("BENCH SENSE",) if sensing else ())
 	b = Descent(raw, names, 0x8552).boot()
 	b.expect("SIM DEMO", "SIM ONLY QUEUED", "ok")
-	for command in ("BENCH DESCEND", "BENCH WATCH"):
+	for command in requests:
 		b.expect(command, "Error:Simulation busy")
 	b.expect("SIM PAUSE", "ok")
-	b.expect("BENCH DESCEND", "Error:Simulation busy")
+	for command in requests:
+		b.expect(command, "Error:Simulation busy")
 	b.expect("SIM CANCEL", "ok")
 	b.schedule("FAST")
-	for command in ("BENCH DESCEND", "BENCH WATCH"):
+	for command in requests:
 		b.expect(command, "Error:Timing busy")
 	b.expect("TIMING CANCEL", "ok")
 	b.closed()
 	b.expect("M112", "Error:Stopped. Outputs locked.")
-	b.expect("BENCH DESCEND", "Error:Stopped. Reset required.")
+	for command in requests:
+		b.expect(command, "Error:Stopped. Reset required.")
 	check(not b.card.starts and not b.erase and not b.program)
 	b.guard.check_idle()
 	print("PASS no physical request during simulation, pause, timer activity or stop", flush=True)

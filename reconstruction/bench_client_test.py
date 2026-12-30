@@ -80,12 +80,18 @@ class Transport:
 			rows = ["CHECKING LOCKED"]
 			if line in ("BENCH TIMER", "BENCH WATCH"):
 				rows.append("DONE TIMER 0 LOCKED RESET")
+			elif line == "BENCH SENSE":
+				rows.extend(["SAMPLING LOCKED", self.measure(), "ok"])
 			else:
+				if self.release == "dev-08" and self.fail != "skip-scan":
+					rows.append("SAMPLING LOCKED")
 				rows.append("WAIT PANEL")
 				if self.fail != "timeout":
 					rows += ["TOOL 20.1 C", "BED 19.9 C", "START"]
 					if line in ("BENCH LOWER", "BENCH DESCEND"):
 						count = 160 if line == "BENCH DESCEND" else 40
+						if self.release == "dev-08":
+							rows.append(self.measure())
 						rows.append(f"DONE STEPS {count} LOCKED RESET")
 					else:
 						rows += ["TOOL 20.3 C", "BED 20.0 C", "DONE HEAT US "+("370000" if line.endswith("NOZZLE") else "670000")+" LOCKED RESET"]
@@ -100,6 +106,17 @@ class Transport:
 
 		if rows[-1].endswith(" LOCKED RESET") and self.fail != "short":
 			self.input.append(None)
+
+	def measure(self):
+		return {
+			"abort": "WINDOWS 4 SINGLE 0 MAXUS 2843 D10 8 GUARD LINK",
+			"short-scan": "WINDOWS 159 SINGLE 1 MAXUS 1502 D10 0 GUARD OK",
+			"wrong-scan": "WINDOWS 160 SINGLE 0 MAXUS 3012 D10 43 GUARD INPUT",
+			"late": "WINDOWS 160 SINGLE 0 MAXUS 4000 D10 32 GUARD OK",
+			"difference": "WINDOWS 160 SINGLE 14 MAXUS 2892 D10 51 GUARD OK",
+			"too-many": "WINDOWS 160 SINGLE 161 MAXUS 2304 D10 8 GUARD OK",
+			"zero": "WINDOWS 160 SINGLE 90 MAXUS 0 D10 11 GUARD OK",
+		}.get(self.fail, "WINDOWS 160 SINGLE 23 MAXUS 2690 D10 23 GUARD OK")
 
 	def run(self, action, release=None):
 		session = Session(self, release=release or self.release, clock=lambda: self.now, pause=self.advance, report=lambda *args: None)
@@ -142,9 +159,33 @@ def run():
 				require(not wire.actions, fail)
 		else:
 			raise AssertionError(fail)
-	for expected, other in (("dev-03", "dev-07"), ("dev-07", "dev-03")):
-		for actual, actions in ((expected, ACTIONS[other]), (other, ACTIONS[expected])):
-			for action in actions:
+	for action in ("check", "preview", "watch", "descend", "sense"):
+		wire = Transport(release="dev-08")
+		wire.run(action)
+		require(bool(wire.actions) == (action in ACTIONS["dev-08"]), action)
+		require(bool(wire.pulses) == (action == "descend"), action)
+		require(wire.resets == int(action in ("watch", "descend")) and not wire.input, action)
+	bad = ("late", "too-many", "difference", "zero", "wrong-scan", "short-scan")
+	for action, cases in (("descend", failures+bad+("skip-scan",)), ("sense", bad)):
+		for fail in cases:
+			wire = Transport(fail, "dev-08")
+			try:
+				wire.run(action)
+			except (UpdateError, TimeoutError):
+				require(wire.timeout == .25 and len(wire.actions) <= 1, fail)
+				if fail in ("trial", "stop", "power", "block", "flag"):
+					require(not wire.actions, fail)
+				if action == "sense" or fail == "skip-scan":
+					require(not wire.pulses and not wire.resets, fail)
+				if fail == "abort":
+					require(wire.resets == 1 and not wire.input, "Missed restart after stopped move")
+			else:
+				raise AssertionError(fail)
+	for expected in ACTIONS:
+		for actual in ACTIONS:
+			for action in set().union(*ACTIONS.values()):
+				if actual == expected and action in ACTIONS[expected]:
+					continue
 				wire = Transport(release=actual)
 				try:
 					wire.run(action, release=expected)
@@ -152,7 +193,7 @@ def run():
 					require(not wire.actions and not wire.pulses, action)
 				else:
 					raise AssertionError((expected, actual, action))
-	print("PASS PC checks on DEV-03 and DEV-07, split replies, 32 faults and no repeated or cross-build action")
+	print("PASS PC checks on DEV-03, DEV-07 and DEV-08, split replies, 61 faults and no repeated or cross-build action")
 
 
 if __name__ == "__main__":

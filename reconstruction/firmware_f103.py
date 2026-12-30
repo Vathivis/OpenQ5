@@ -19,6 +19,7 @@ CONTROL = OUT/"controller"
 TIMED = OUT/"timed"
 NEXT = OUT/"dev06"
 DESCENT = OUT/"dev07"
+SENSING = OUT/"dev08"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -47,6 +48,7 @@ TARGETS = {
 	5: (TIMED, TIMED_SOURCES),
 	6: (NEXT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 	7: (DESCENT, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
+	8: (SENSING, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c")),
 }
 
 
@@ -66,7 +68,7 @@ def application(revision):
 			flags = (*flags, "-DOPENQ5_TIMED")
 		if revision >= 6:
 			flags = (*flags, "-DOPENQ5_OVERRIDES", "-DOPENQ5_ARCS")
-		if revision == 7:
+		if revision >= 7:
 			flags = (*flags, "-DOPENQ5_DESCENT")
 		build.zig("clang", *flags, "-c", path, "-o", obj)
 		objects.append(obj)
@@ -104,8 +106,12 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					"q5_heat_settings", "q5_heat_sample", "q5_stream_pump", "q5_preview_step",
 					"q5_job_open", "q5_sim_command"} <= syms.keys(), "Missing controller service")
 				bench = {"q5_bench_request", "q5_bench_screen", "q5_bench_prompt",
-					"q5_bench_running", "q5_bench_exit", "q5_cold_pair"}
-				if revision == 7:
+					"q5_bench_running", "q5_bench_exit"}
+				check(("q5_cold_pair" in syms) == (revision == 7))
+				for symbol in ("q5_bench_sense", "q5_cold_window"):
+					check((symbol in syms) == (revision >= 8))
+				check((b"BENCH SENSE\0" in data) == (revision >= 8))
+				if revision >= 7:
 					check(bench <= syms.keys() and b"BENCH DESCEND\0" in data)
 					check(all(word not in data for word in (b"BENCH LOWER", b"BENCH NOZZLE", b"BENCH BED", b"HEAT US")))
 				else:

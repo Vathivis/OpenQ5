@@ -11,10 +11,17 @@ import usb_client as usb
 from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
-ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend")}
+ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense")}
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
+
+
+def check_scan(row):
+	m = re.fullmatch(r"WINDOWS 160 SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) GUARD OK", row)
+	require(m is not None, "Cold input check failed or incomplete")
+	single, elapsed, diff = map(int, m.groups())
+	require(single <= 160 and 0 < elapsed < 4000 and diff <= 50, "Cold input check outside limits")
 
 
 class Session:
@@ -81,6 +88,15 @@ class Session:
 		if test in ("timer", "watch"):
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
+		if self.release == "dev-08":
+			require(row == "SAMPLING LOCKED", "Missing locked sampling check")
+			row = self.read_line(end)
+			if row.startswith("WINDOWS "):
+				self.report(row)
+			if test == "sense":
+				check_scan(row)
+				require(self.read_line(end) == "ok", "Missing scan confirmation")
+				return row
 		require(row == "WAIT PANEL", "Missing panel confirmation")
 		self.report("Waiting for the local hold and release. Touch CANCEL to stop.")
 		self.due = self.clock()
@@ -91,6 +107,13 @@ class Session:
 		self.report("Before", *before)
 		end = self.clock()+3
 		row = self.read_line(end, True)
+		if self.release == "dev-08":
+			self.report(row)
+			require(row.startswith("WINDOWS "), "Missing scan after activation")
+			observation = row
+			row = self.read_line(end)
+			if row.startswith("DONE "):
+				check_scan(observation)
 		sampled = row.startswith("TOOL ")
 		if sampled:
 			second = self.read_line(end, True)
@@ -139,7 +162,7 @@ class Session:
 				and rows[1].startswith("SIM ONLY NODES:"), "Incomplete path preview")
 			self.report(rows[1])
 			return
-		if action not in ("timer", "watch"):
+		if action not in ("timer", "watch", "sense"):
 			require(self.query("RESET?") == ["IWDG FLAG SET"], "Run the locked timer check first")
 		timeout = self.link.port.timeout
 		try:
@@ -147,6 +170,10 @@ class Session:
 			row = self.once(action)
 		finally:
 			self.link.port.timeout = timeout
+		if action == "sense":
+			self.identify(image)
+			self.idle()
+			return
 		self.report(row)
 		self.check_reset(image)
 		require(row.startswith("DONE "), "Test stopped before completion")
@@ -163,7 +190,7 @@ def main():
 	import serial
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("action", choices=("check", "preview", *TOOLS, *ACTIONS["dev-07"]))
+	parser.add_argument("action", choices=("check", "preview", *TOOLS, *ACTIONS["dev-08"]))
 	parser.add_argument("--release", choices=tuple(ACTIONS), default="dev-03")
 	parser.add_argument("--port", required=True)
 	args = parser.parse_args()

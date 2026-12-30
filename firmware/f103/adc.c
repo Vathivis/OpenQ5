@@ -135,7 +135,51 @@ void q5_sense(Q5State *app) {
 	r->temperature[1] = format_reading(r->bed, "BED  ", s->value[1], s->rail & 2);
 }
 
-#ifdef OPENQ5_DESCENT
+#if OPENQ5_REVISION >= 8
+// Match the stock reduction of the two least significant bits. Use
+// 16 new pairs per 4 ms interval. Nothing from a prior interval can
+// make a disconnected or stalled input pass this check.
+static int permitted(int tool, int bed) {
+	return tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320 &&
+		tool-bed <= 50 && bed-tool <= 50;
+}
+
+const char *q5_cold_window(Q5ColdScan *stats) {
+	unsigned tool = 0, bed = 0;
+	if (fault)
+		return "ADC FAULT";
+	for (unsigned i = 0; i < 16; ++i) {
+		int t = sample(11);
+		int b = t < 0 ? -1 : sample(10);
+		if (b < 0) {
+			ADC_CR2 = 0;
+			fault = "ADC READ TIMEOUT";
+			return "ADC TIMEOUT";
+		}
+		if (t < 4 || t >= 4092 || b < 4 || b >= 4092)
+			return "ADC RAIL";
+		// 3847 through 4012 are exactly the type 1 table counts
+		// between 32.0 C and 0 C. Check every individual conversion
+		// before averaging. A single hot reading always stops the test.
+		if (t < 3847 || b < 3847)
+			return "ADC HOT";
+		if (t > 4012 || b > 4012)
+			return "ADC COLD";
+		if (!i && !permitted(estimate(t), estimate(b)))
+			++stats->single;
+		tool += (unsigned)t >> 2;
+		bed += (unsigned)b >> 2;
+	}
+	int t = estimate(tool >> 2), b = estimate(bed >> 2);
+	unsigned difference = t >= b ? t-b : b-t;
+	if (difference > stats->difference)
+		stats->difference = difference;
+	if (!permitted(t, b))
+		return difference > 50 ? "ADC DIFFERENCE" : "ADC WINDOW";
+	++stats->windows;
+	return 0;
+}
+#elif defined(OPENQ5_DESCENT)
 // One fresh tool/bed pair per step during the short cold direction test.
 // A full 64-pair scan takes longer than one step interval. Keep the
 // filtered preflight and never feed a single pair to the heat controller.

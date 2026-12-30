@@ -205,6 +205,15 @@ void q5_request(Q5State *app, const char *line) {
 	} else if (q5_equal(line, "BENCH?") || q5_equal(line, "PATH?")) {
 		q5_bench_check(app, *line == 'P');
 		return;
+#if OPENQ5_REVISION >= 8
+	} else if (q5_equal(line, "BENCH SENSE")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_bench_sense(app);
+		return;
+#endif
 #ifdef OPENQ5_DESCENT
 	} else if (q5_equal(line, "BENCH WATCH") || q5_equal(line, "BENCH DESCEND")) {
 		if (app->trial) {

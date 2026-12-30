@@ -54,8 +54,9 @@ def bad_reports():
 def verify(raw, names, *, revision=5):
 	from development_test import Development
 	from descent_test import Descent
+	from sensing_test import Sensing
 	bad_reports()
-	b = {5: Timed, 6: Development, 7: Descent}[revision](raw, names).boot()
+	b = {5: Timed, 6: Development, 7: Descent, 8: Sensing}[revision](raw, names).boot()
 	cable = SplitCable(b)
 	link = cable.client()
 	now = 0
@@ -118,7 +119,7 @@ def verify(raw, names, *, revision=5):
 	check(cable.records.count(b"M503\n") == 2 and not b.card.starts)
 	requests = [b"TIMING ARC\n"] if revision >= 6 else []
 	requests += [f"TIMING {name.upper()}\n".encode() for name, _ in cases]
-	check(cable.records.count(b"TIMING AGE?\n") == (5 if revision == 7 else 0))
+	check(cable.records.count(b"TIMING AGE?\n") == (5 if revision >= 7 else 0))
 	check([line for line in cable.records if line != b"TIMING AGE?\n" and line.startswith((b"TIMING ", b"SIM "))] ==
 		requests+[b"SIM PROFILE grid=13 rim=89\n"])
 	b.idle()

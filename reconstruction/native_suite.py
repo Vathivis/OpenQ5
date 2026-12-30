@@ -11,7 +11,7 @@ TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "tempera
 	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview")
 
 
-def run(board=False, controller=False, timed=False, development=False, descent=False):
+def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -70,8 +70,21 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 			validate(name, data, "dev-07")
 		descent_tests(raw, slots, names)
 		client_tests(raw, names, revision=7)
+	if sensing:
+		from bench_client_test import run as client
+		from sensing_test import verify as sensing_tests
+		from timing_client_test import verify as client_tests
+		from firmware_f103 import images
+		from usb_client import validate
+		if not board and not descent:
+			client()
+		raw, slots, names = images(True, revision=8)
+		for name, data in slots.items():
+			validate(name, data, "dev-08")
+		sensing_tests(raw, slots, names)
+		client_tests(raw, names, revision=8)
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
-		f"DEV-06 {development}, DEV-07 {descent}, {monotonic()-start:.1f} s")
+		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -81,5 +94,6 @@ if __name__ == "__main__":
 	parser.add_argument("--timed", action="store_true", help="also emulate DEV-05 and its timing client")
 	parser.add_argument("--development", action="store_true", help="also emulate DEV-06 and its timing client")
 	parser.add_argument("--descent", action="store_true", help="also emulate DEV-07 with modeled pins and no device")
+	parser.add_argument("--sensing", action="store_true", help="also emulate DEV-08 with cold sensor bursts")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed, args.development, args.descent)
+	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing)

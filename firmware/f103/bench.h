@@ -19,5 +19,8 @@ void q5_bench_exit(void);
 void q5_bench_check(Q5State *app, int path);
 void q5_bench_request(Q5State *app, enum Q5Check which);
 void q5_reset_report(void);
+#if OPENQ5_REVISION >= 8
+void q5_bench_sense(Q5State *app);
+#endif
 
 #endif
