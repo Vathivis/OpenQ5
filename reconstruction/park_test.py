@@ -49,11 +49,12 @@ def success(raw, slots, names):
 		print("PASS slot", slot, "independent stops", distance, "then", b.counts[1], "down", n, "groups", flush=True)
 
 
-def faults(raw, names):
-	for fault, reason, distance, phase, counts in (
+def faults(raw, names, *, full=False):
+	limits = () if full else (
 			(None, "X LIMIT", [641, 320, 100], 0, [640, 320, 100]),
 			(None, "Y LIMIT", [64, 1281, 160], 0, [64, 1280, 160]),
-			(None, "Z LIMIT", [200, 240, 321], 0, [200, 240, 320]),
+			(None, "Z LIMIT", [200, 240, 321], 0, [200, 240, 320]))
+	for fault, reason, distance, phase, counts in limits+(
 			("stuck", "NO RELEASE", [56, 48, 30], 1, [160]*3),
 			("lost contact", "LOST CONTACT", [56, 48, 30], 0, [38, 38, 30]),
 			("recontact", "RECONTACT", [56, 48, 30], 1, [12]*3),
@@ -62,7 +63,7 @@ def faults(raw, names):
 		b.distance = distance
 		ref.checked(b, reason, back_us=5000)
 		check(b.stage == phase and b.counts[phase] == counts, fault, b.counts)
-	print("PASS three independent limits, stuck, lost, repeated and unstable contact", flush=True)
+	print("PASS", len(limits), "short limits, stuck, lost, repeated and unstable contact", flush=True)
 
 
 class LateStop(ref.Reference):
@@ -83,11 +84,11 @@ def final_stop(raw, names):
 	print("PASS probe after 799 of 800 downward pulses, last group withheld and outputs locked", flush=True)
 
 
-def interlocks(raw, names):
-	with patch.object(ref.descent, "Descent", ParkBoard):
+def interlocks(raw, names, model=ParkBoard, identity=IDENTITY):
+	with patch.object(ref.descent, "Descent", model):
 		ref.descent.serial_sampling(raw, names)
 		ref.descent.coexistence(raw, names, sensing=True, motion="REFERENCE")
-	with patch.object(ref.sensing, "Window", ref.Reference), patch.object(ref.sensing, "IDENTITY", IDENTITY):
+	with patch.object(ref.sensing, "Window", ref.Reference), patch.object(ref.sensing, "IDENTITY", identity):
 		ref.sensing.locked(raw, names)
 
 

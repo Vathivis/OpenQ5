@@ -58,4 +58,4 @@ On the next request at 18:22:00 local time, the owner confirmed the test on the 
 
 The controller reported 324 sensor groups, 49 first pairs outside the old single-pair rule, a longest scan of 2,869 µs and a maximum filtered difference of 2.7 °C. The PC completed 102 heartbeat writes with at most 64.1 ms between them. The controller restarted in B with all four inputs open and no serial errors or drops. It reported zero heater targets and power, locked motion and unknown position.
 
-The Z limit was based on a visual estimate. It stopped this approach before the controller could test independent contacts or the descent.
+The owner had moved the carriages down before this test. All three moved up smoothly and stayed in place after the stop. The earlier visual estimate for Z stopped the approach before contact. [DEV-11](F103-full-home.md) uses the full configured travel range for all three towers.

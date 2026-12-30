@@ -159,6 +159,16 @@ static int connected(unsigned *last) {
 	return 0;
 }
 
+#if OPENQ5_REVISION >= 11
+static const char *panel_error;
+static int cancelled(const char *cause) {
+	panel_error = cause;
+	return 0;
+}
+#else
+#define cancelled(cause) 0
+#endif
+
 // Require an untouched panel, a new hold inside the marked rectangle
 // and a release. Touching anywhere else cancels. No output is active.
 static int permission(Q5State *app, unsigned *heartbeat) {
@@ -170,12 +180,21 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 		unsigned now = micros();
 		elapsed += (prior-now) & 0xffffff;
 		prior = now;
+#if OPENQ5_REVISION >= 11
+		if (!connected(heartbeat))
+			return cancelled("PANEL LINK");
+		if (!q5_open_inputs())
+			return cancelled("PANEL INPUT");
+		if (!usb_safe())
+			return cancelled("PANEL PINS");
+#else
 		if (!connected(heartbeat) || !q5_open_inputs() || !usb_safe())
 			return 0;
+#endif
 		if (elapsed >= next_sensor) {
 			q5_sense(app);
 			if (!q5_cold(app))
-				return 0;
+				return cancelled("PANEL SENSOR");
 			next_sensor = elapsed+200000;
 		}
 		if (elapsed < sample)
@@ -184,24 +203,31 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 		diag_touch(&app->io);
 		int finger = q5_bench_touch(&app->io);
 		if (finger < 0)
-			return 0;
+			return cancelled(app->io.touch_error ? "PANEL READ" : "PANEL CANCEL");
 		if (clear < 3) {
 			if (finger)
-				return 0;
+				return cancelled("PANEL HELD");
 			++clear;
 		} else if (finger) {
 			if (release)
-				return 0;
+				return cancelled("PANEL RETOUCH");
 			if (++touched == 26)
 				q5_bench_prompt(1);
 		} else if (touched) {
 			if (touched < 26)
-				return 0;
-			if (++release == 3)
+				return cancelled("PANEL SHORT HOLD");
+			if (++release == 3) {
+#if OPENQ5_REVISION >= 11
+				if (since(*heartbeat) >= 100000)
+					return cancelled("PANEL LINK");
+				return 1;
+#else
 				return elapsed < 30000000 && since(*heartbeat) < 100000;
+#endif
+			}
 		}
 	}
-	return 0;
+	return cancelled("PANEL TIMEOUT");
 }
 
 #define IWDG 0x40003000u
@@ -216,7 +242,7 @@ void q5_reset_report(void) {
 }
 
 // 3600 counts at LSI/16. At 30 to 60 kHz this is 0.96 to 1.92 s.
-// Only the two-pass reference refreshes it after checked progress.
+// Only the tower reference refreshes it after checked progress.
 // Every armed test, even a successful one, ends in a hardware reset.
 static int watchdog(void) {
 	if (REG32(0xe0042004) & BIT(8))
@@ -362,11 +388,14 @@ int q5_bench_pins(int moving) {
 	return levels(moving, 0, 0);
 }
 
-// A complete two-pass reference is longer than the watchdog timeout.
+// A complete tower reference is longer than the watchdog timeout.
 // Refresh only after 32 groups of verified pulses. A stalled controller,
 // bad sample, late tick, lost link or any failed check cannot refresh it.
 static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 	unsigned start = micros(), prior = start, progress = 0;
+#if OPENQ5_REVISION >= 11
+	unsigned previous = start, total = 0;
+#endif
 	const char *error = q5_reference_start(&reference);
 	if (error)
 		return refuse(error);
@@ -381,7 +410,15 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			if (error)
 				return refuse(error);
 			now = micros();
+#if OPENQ5_REVISION >= 11
+			// Sum short intervals across the 24-bit timer wraps. At
+			// 80 steps/mm even 232 mm up and 10 mm down fit in 120 s.
+			total += (previous-now) & 0xffffff;
+			previous = now;
+			if (total >= 120000000)
+#else
 			if (((start-now) & 0xffffff) >= 14000000)
+#endif
 				return refuse("TOTAL TIME");
 			elapsed = (prior-now) & 0xffffff;
 		} while (elapsed < interval);
@@ -625,7 +662,11 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	if (!permission(app, &heartbeat)) {
 		q5_stop(app);
 		q5_bench_exit();
+#if OPENQ5_REVISION >= 11
+		block(panel_error);
+#else
 		block("CANCELLED");
+#endif
 		return;
 	}
 	q5_bench_running();

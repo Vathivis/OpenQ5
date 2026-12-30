@@ -1,17 +1,24 @@
-// Short approach on the F103. Never use a virtual switch or a saved
+// Switch reference on the F103. Never use a virtual switch or a saved
 // position here. The drive is disabled after the test, so position is lost.
 #include "reference.h"
 #include "bench.h"
 
-#if OPENQ5_REVISION >= 10
-enum { APPROACH = Q5_SEEK_Y };
-#else
-enum { APPROACH = 8*Q5_UNITS };
+enum { PERIOD = 5000 };
+#if OPENQ5_REVISION < 10
+enum { SKEW = Q5_UNITS };
 #endif
-enum { SKEW = Q5_UNITS, PERIOD = 5000 };
 
 int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
-	if (m->home[2] != 30000 || !q5_home_begin(&r->home, d, m, APPROACH))
+#if OPENQ5_REVISION >= 11
+	// Use the full first-seek range of the homing controller on every
+	// tower. No starting position or relative carriage gap is known.
+	unsigned approach = d->height+2*Q5_UNITS;
+#elif OPENQ5_REVISION == 10
+	unsigned approach = Q5_SEEK_Y;
+#else
+	unsigned approach = 8*Q5_UNITS;
+#endif
+	if (m->home[2] != 30000 || !q5_home_begin(&r->home, d, m, approach))
 		return 0;
 	for (unsigned i = 0; i < 3; ++i) {
 		if (r->home.trim[i] > Q5_UNITS/2)
@@ -189,6 +196,8 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 #if OPENQ5_REVISION >= 10
 	if (prior == Q5_HOME_BACK)
 		return park(r, raw, pulses);
+#endif
+#if OPENQ5_REVISION == 10
 	// Permit contact on the last allowed edge. Stop the whole group
 	// before issuing an extra edge on any tower with no contact.
 	if (h->phase == Q5_HOME_SEEK) {

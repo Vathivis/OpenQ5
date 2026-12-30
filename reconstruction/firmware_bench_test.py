@@ -190,14 +190,14 @@ class Bench(Native):
 				self.reset_pending = True
 				u.emu_stop()
 
-	def send(self):
+	def send(self, *, budget=65000000):
 		# Stop emulation on the last report before the physical watchdog
 		# would reset the chip. Retain all GPIO and watchdog observations.
 		u = self.u
 		self.empty = 0
 		self.tx.clear()
 		self.rx.extend((byte, 0) for byte in ("BENCH "+self.tests.get(self.which, self.which)+"\n").encode())
-		u.emu_start(u.reg_read(arm.UC_ARM_REG_PC) | 1, 0, count=65000000)
+		u.emu_start(u.reg_read(arm.UC_ARM_REG_PC) | 1, 0, count=budget)
 		check(self.reset_pending or self.empty == 3, "Bench hung", hex(u.reg_read(arm.UC_ARM_REG_PC)))
 		check(self.get(0xe000ed08) == self.protected+PREFIX and not self.keys and self.locked)
 		self.guard.check_idle()

@@ -188,8 +188,8 @@ def slot_b(raw, data):
 	return raw.ljust(SLOTS["B"]-ORIGIN, b"\xff")+header("B", data, 2).ljust(PREFIX, b"\xff")+data
 
 
-def checked(b, reason="OK", *, back_us=15000):
-	rows = b.send()
+def checked(b, reason="OK", *, back_us=15000, full=False):
+	rows = b.send(budget=650000000) if full else b.send()
 	check(rows[:3] == ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL"] and rows[5] == "START", rows)
 	check(b.watch == (WATCHDOG[:4] if b.fault == "watchdog" else WATCHDOG))
 	check(b.reset_pending and b.cleared and not b.window and not b.high)
@@ -199,7 +199,7 @@ def checked(b, reason="OK", *, back_us=15000):
 	check(rows[-2].endswith(" GUARD "+reason), b.fault, rows)
 	state = "DONE" if reason == "OK" else "ABORT"
 	check(rows[-1] == f"{state} GROUPS {len(b.groups)} LOCKED RESET", b.fault, rows)
-	check(b.clock-b.start_time < 14000000)
+	check(b.clock-b.start_time < (120000000 if full else 14000000))
 	for (stage, start, _, prior), (after, end, _, current) in zip(b.groups, b.groups[1:]):
 		check(current-prior >= 32)
 		if stage == after:
@@ -261,18 +261,21 @@ def success(raw, slots, names):
 	print("PASS all seven tower masks, two contacts, three releases per pass, saved trims and counter wrap", flush=True)
 
 
-def blocked(raw, names):
+def blocked(raw, names, *, panel_errors=False):
 	cases = (("no link", "CANCELLED"), ("cancel", "CANCELLED"), ("stale", "CANCELLED"),
 		("tap", "CANCELLED"), ("timeout", "CANCELLED"), ("profile", "WIRING"), ("sensor", "SENSOR"),
 		("update", "CHECK SD BEFORE RESET"), ("pin", "PIN OR DEBUG"), ("no flag", "WATCHDOG CHECK"),
 		("reset stuck", "RESET FLAGS"), ("dry time", "SAMPLE TIME"), ("dry link", "SERIAL"),
 		("dry switch", "INPUT"), ("dry timeout", "ADC TIMEOUT"), ("dry difference", "ADC DIFFERENCE"))
 	for fault, reason in cases:
+		if panel_errors and reason == "CANCELLED":
+			reason = {"no link": "PANEL LINK", "cancel": "PANEL CANCEL", "stale": "PANEL HELD",
+				"tap": "PANEL SHORT HOLD", "timeout": "PANEL TIMEOUT"}[fault]
 		b = fixture(raw, names, fault)
 		rows = b.send()
 		check(rows[-1] == "Error:Bench blocked "+reason, fault, rows)
 		check(not b.watch and not b.enabled and not b.heat and not b.groups)
-		if reason == "CANCELLED":
+		if reason == "CANCELLED" or reason.startswith("PANEL "):
 			check(b.command("STATUS")[0].startswith("STOPPED "))
 	for mask in (1, 2, 4, 8):
 		b = fixture(raw, names)

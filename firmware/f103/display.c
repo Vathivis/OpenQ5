@@ -686,7 +686,11 @@ void q5_bench_screen(enum Q5Check which) {
 	(void)which;
 #if OPENQ5_REVISION >= 10
 	label(12, 50, 2, "HOME THEN DOWN 10 MM", AMBER, BACKGROUND);
+#if OPENQ5_REVISION >= 11
+	label(12, 71, 1, "EACH TOWER STOPS AT ITS OWN SWITCH", WHITE, BACKGROUND);
+#else
 	label(12, 71, 1, "MAX UP MM   X 8   Y 16   Z 4", WHITE, BACKGROUND);
+#endif
 #else
 	label(12, 50, 2, "TOWER HOMING TEST", AMBER, BACKGROUND);
 #endif

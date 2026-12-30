@@ -13,7 +13,7 @@ TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "tempera
 
 
 def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False,
-		reference=False, park=False):
+		reference=False, park=False, full_home=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -111,8 +111,24 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 			validate(name, data, "dev-10")
 		park_tests(raw, slots, names)
 		client_tests(raw, names, revision=10)
+	if full_home:
+		from bench_client_test import run as client
+		from firmware_f103 import images
+		from full_home_test import verify as home_tests, travel
+		from timing_client_test import verify as client_tests
+		from usb_client import validate
+		if not (board or descent or sensing or reference or park):
+			client()
+		raw, slots, names = images(True, revision=11)
+		for name, data in slots.items():
+			validate(name, data, "dev-11")
+		home_tests(raw, slots, names)
+		travel(raw, names)
+		travel(raw, names, missing=True)
+		client_tests(raw, names, revision=11)
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
-		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, DEV-10 {park}, {monotonic()-start:.1f} s")
+		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, DEV-10 {park}, "
+		f"DEV-11 {full_home}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -125,5 +141,6 @@ if __name__ == "__main__":
 	parser.add_argument("--sensing", action="store_true", help="also emulate DEV-08 with cold sensor bursts")
 	parser.add_argument("--reference", action="store_true", help="also emulate DEV-09 on both slots with tower switches")
 	parser.add_argument("--park", action="store_true", help="also emulate DEV-10 independent stops and a common 10 mm descent")
+	parser.add_argument("--full-home", action="store_true", help="emulate DEV-11 from the bottom of the Q5 travel range")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park)
+	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home)
