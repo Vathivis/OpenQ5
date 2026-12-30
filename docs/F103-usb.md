@@ -58,6 +58,8 @@ The [DEV-09 update](F103-reference.md#dev-09-hardware-result) moved from B to A.
 
 The [DEV-10 update](F103-park.md#q5-hardware-result) moved from A to B. The RAM check and the write pass returned CRC `998759DE`. The Q5 confirmed B at sequence 12. A retained DEV-09.
 
+The [DEV-11 update](F103-full-home.md#q5-hardware-result) moved from B to A. The Q5 confirmed sequence 13 with CRC `F20BF120` and restarted from the same slot after a watchdog test. B retained DEV-10.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.

@@ -34,3 +34,11 @@ The [ARM test](../reconstruction/full_home_test.py) calculates contact from the 
 | 17,502 / 17,592 / 17,643 | 17,642 | 0 | Missing Z contact, no extra pulse or descent |
 
 The long successful run used 18,449 sensor groups and 576 watchdog refreshes. The simulated elapsed time was 103.761 seconds. The timer crossed multiple wraps. This result measures the model only.
+
+## Q5 hardware result
+
+The Q5 started from confirmed DEV-10 in B at sequence 12. The PC verified the DEV-11 archive before sending slot A. Both images contain 60,636 bytes. The RAM pass returned `CHECKED F20BF120` and the write pass returned `STAGED F20BF120`. The trial reported locked outputs and passed the ADC and display checks. The selector confirmed A at sequence 13 and restarted DEV-11. The update took 312.06 seconds and 474 data blocks. DEV-10 remained in B.
+
+The Q5 reported 20.7 °C at the nozzle and 20.4 °C at the bed. The targets and power readings were zero. All four inputs were open. The serial report had no error or dropped byte. The saved switch trims were 26, 18 and 0 steps.
+
+A separate test returned `DONE TIMER 0 LOCKED RESET`. DEV-11 restarted from A and reported the independent watchdog reset flag. Both output locks remained active. All four inputs were open.
