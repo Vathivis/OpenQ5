@@ -1,4 +1,6 @@
-# F103 DEV-05 grid preview and timer checks
+# F103 grid preview and timer checks
+
+[DEV-06](#dev-06-live-reports-and-circles) adds live counter checks and a timed circle.
 
 DEV-05 adds two ways to test the [standalone controller](F103-controller.md). Both keep the motors and heaters locked. The first runs a survey with a temporary grid. The second runs the step planner against a hardware timer. Neither can start a print, home the printer, operate a heater or write settings.
 
@@ -86,3 +88,50 @@ Both results had fault 0. Both elapsed times were 90 µs above the scheduled dur
 **Use only completed DEV-05 reports for exact totals.** In one live FAST reply the first line of counts showed 45 events and the next showed 51 steps on each tower. In another reply it reported 1,162 events, 1,163 interrupts and 1,185 / 1,185 / 1,186 steps. The handler continued to update the fields while the foreground sent each line. The final replies were stable.
 
 The temporary 13 by 13 profile with the 89 mm second ring completed in 42.7 s over USB. It used two model commands, eight input bytes, 338,120 events, 518,969 ms of simulated time and 169 virtual contacts. The X / Y / Z / E counts were 275,068 / 268,486 / 223,010 / 0. Fault and detail were zero. Before and after this test, `M503` returned `Q5 grid=10 rim=0 source=DEFAULT`. The final measured temperatures were 21.2 °C and 20.6 °C. Both power reports and both targets stayed at zero. The UART reported no errors or dropped bytes. No file was selected and no hardware output test ran. The additional touchscreen controls still need a user check.
+
+## DEV-06 live reports and circles
+
+DEV-06 keeps the heaters and drives locked. It adds [XY arcs](F103-native-input.md#circular-moves-in-the-development-model) and [speed and flow changes](F103-native-executor.md#speed-and-flow) to the SD preview. Its third timer check, `TIMING ARC`, uses a fixed 4 mm radius, a 150 percent speed setting and no extrusion. The firmware rejects parameters after the command.
+
+The [timer report](../firmware/f103/timing.c) copies the counters with interrupts masked. It restores interrupts before it formats or sends text. The [board test](../reconstruction/development_test.py) stops transmission at three line boundaries and runs six real ARM interrupt handlers at each boundary. In DEV-05 the test reproduced 45 events and 51 steps. In DEV-06 the first report kept its original values and the next report contained the six additional events.
+
+The [PC client](../reconstruction/controller_client.py) rejects inconsistent counts in live DEV-06 checks. The fixed examples each use one interrupt per event. The vertical example needs one step per tower at every event. The client also checks the final counts, time, sensor updates and serial errors. Use the same port as for DEV-05.
+
+```powershell
+uv run --python 3.15t reconstruction/controller_client.py arc --port COM7
+```
+
+The [offline client test](../reconstruction/timing_client_test.py) includes a slow sensor check. Near the end of the circle the intervals reach 3,821 µs. A model that runs the foreground only once per 12 interrupts can miss the 125 ms sensor limit. The timer rejected event 1,099 when the last sample was 128,738 µs old. With regular foreground time the model finished all 1,110 events in 1,190,464 µs of planned time. The X / Y / Z / E counts were 768 / 706 / 740 / 0. No sensor limit changed.
+
+### Reproduce DEV-06
+
+```powershell
+uv run --python 3.15t reconstruction/native_suite.py --board --controller --timed --development
+uv run --python 3.15t reconstruction/controller_package.py --revision 6 --with-previous
+```
+
+The second command requires the local DEV-04 package as a model of the inactive slot. Omit `--with-previous` to use the rebuilt DEV-05 pair for both initial slots. The test rebuilds DEV-06 twice and verifies each slot. It checks the update, restart, return to DEV-05 and rejection of trials with missing ADC or display feedback. These are emulator results.
+
+| Slot | Bytes | CRC32 | SHA-256 |
+| --- | ---: | --- | --- |
+| A | 50,936 | `3AD0A36B` | `d45d3e7b8ef452820ef2d43724ba36c23984a6f95448132997c54202a5596c35` |
+| B | 50,936 | `4DA92550` | `a9d6a2421d57f001e691a6cd03b8472731f98ad10578b8599b05992aed72038c` |
+
+The local USB1 archive `build/openq5-f103/dev06/OpenQ5-F103-DEV-06.zip` contains 75,631 bytes. Its SHA-256 is `47293a8967c7949a843793b1bb44833e00a4412fa0a7d3e0385f5b411b97ebe3`. Use `--release dev-06` with the [USB1 client](F103-usb.md).
+
+## DEV-06 board result
+
+On 30 December 2026 the Q5 reported DEV-05 in A, sequence 7, with open switches, a released touchscreen, no active test and zero temperature targets and power. The monitor checked 50,936 bytes in RAM in 303.89 s. It reported the same CRC, `4DA92550`, after writing B. The trial reported DEV-06, both locks, ADC OK and panel OK. After confirmation the PC returned to the USB1 selector and started its default. B, sequence 8, passed the identity and board checks again. The whole update took 635.43 s. A remained available. This test did not interrupt power.
+
+| Check | Result | Events / interrupts | X / Y / Z / E | Measured time (µs) | Max late / handler (µs) | Refills / samples |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| PATH | Complete | 782 / 782 | 775 / 660 / 389 / 0 | 724,007 | 13 / 83 | 33 / 10 |
+| FAST | Complete | 3,200 / 3,200 | 3,200 / 3,200 / 3,200 / 0 | 848,520 | 14 / 83 | 184 / 11 |
+| ARC, first run | Sensor stop | 1,101 / 1,101 | 763 / 702 / 731 / 0 | 1,156,164 | 14 / 83 | 54 / 13 |
+| ARC, no intermediate queries | Complete | 1,110 / 1,110 | 768 / 706 / 740 / 0 | 1,190,543–1,190,544 | 14 / 83 | 54 / 14 |
+
+The two straight paths had the same counts as DEV-05. Peak measured time inside the handler decreased from 97 to 83 µs. During FAST the live reports at 33, 1,096 and 2,482 events each had the same number of steps for all three towers. All reported E counts were zero.
+
+**The circle exposed a sensor deadline problem.** In five runs with a 250 ms pause between status requests, two stopped with `SENSOR` and queue fault 4 after 1,101 and 1,099 events. All three runs without intermediate queries and four runs with a 90 ms pause completed. The final readings were 21.5 °C and 20.4 °C. Both power reports and targets were zero. There were no serial errors or dropped bytes. These runs only counted events in RAM.
+
+The stop occurred while the foreground was taking a new sample. In this fixed path there is no extrusion. The TIM2 check sets queue fault 4 when the last sample is older than 125 ms. The foreground can also fail the sample time check when the new ADC values arrive. These results identify a missed deadline. DEV-06 did not measure the duration of each individual task. A good result at one polling rate does not prove that the timing is reliable.

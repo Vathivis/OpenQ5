@@ -7,7 +7,7 @@ The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence 
 | Commands | Behavior in the interpreter |
 | --- | --- |
 | G0, G1, G20, G21, G90, G91, G92, M82, M83 | Travel, units, coordinate origin and extrusion modes. A move requires a known position. |
-| G2, G3 | [XY arcs in the development model](F103-native-input.md#circular-moves-in-the-development-model). A changed Z is rejected. |
+| G2, G3 | [XY arcs in DEV-06](F103-native-input.md#circular-moves-in-the-development-model). A changed Z is rejected. |
 | G33 | Run one circular survey in the model after an explicit probe setup. Block further commands until removal. |
 | G28 | Reference all three towers. Preserve the units, relative modes, feed and E coordinate. |
 | G4 P or S, M400 | Wait for a time in milliseconds or seconds. Each move completes before the next command. |
@@ -16,7 +16,7 @@ The [interpreter](../firmware/f103/executor.c) links the [reader, home sequence 
 | M0, M1, M25 | Pause at a command boundary. A separate resume operation is required. |
 | M18, M84 | Discard the known position. |
 | M110, M112, M81 | Reset line numbering or latch a stop. |
-| M220, M221 | Change the speed or flow percentage in the development model. See [limits](#speed-and-flow). |
+| M220, M221 | Change the speed or flow percentage in DEV-06. See [limits](#speed-and-flow). |
 
 This table describes the supported forms only. The interpreter stops on unsupported commands, bad arguments and damaged or repeated numbered file lines. It accepts a final line without a newline. At end of file it finishes the last event and clears the heater targets, power requests, fan request and position reference. An external stop takes priority over a pending operation. A pause can last up to 60 seconds and a heater wait up to five minutes in this test model.
 
@@ -24,7 +24,7 @@ The caller supplies the current clock, fresh sensor pairs and switch inputs. It 
 
 ## Speed and flow
 
-The [native model](../firmware/f103/override.c) implements the percentage ranges in the [reconstructed Q5 code](../src/f103/extruder.c). `M220 S75` selects 75 percent of the programmed feed. `M221 S80` selects 80 percent of the calculated E steps. Each command without `S` resets its own value to 100. The speed range is 25 through 500 and the flow range is 25 through 200. Values outside those ranges select the nearest limit. Only integer percentages and the single tool T0 are supported. These options require `OPENQ5_OVERRIDES`. DEV-04 and DEV-05 keep their original interpreter.
+The [native model](../firmware/f103/override.c) implements the percentage ranges in the [reconstructed Q5 code](../src/f103/extruder.c). `M220 S75` selects 75 percent of the programmed feed. `M221 S80` selects 80 percent of the calculated E steps. Each command without `S` resets its own value to 100. The speed range is 25 through 500 and the flow range is 25 through 200. Values outside those ranges select the nearest limit. Only integer percentages and the single tool T0 are supported. These options require `OPENQ5_OVERRIDES`. DEV-06 enables them for previews. DEV-04 and DEV-05 keep their original interpreter.
 
 The program stores F and the logical E coordinate separately from the adjusted move. Each new speed uses the original F. The planner limits the result to 12,000 mm/min and rejects a result below 1 mm/min. Flow applies to signed E step differences, including retraction. The planner carries the unused fraction into the next move. This prevents a long series of short requests from losing all extrusion at a low percentage. The cold extrusion check still applies before scaling.
 

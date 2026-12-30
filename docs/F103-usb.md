@@ -46,7 +46,9 @@ The [DEV-03 test](F103-native.md#dev-03-hardware-result) moved from DEV-02 B to 
 
 The [DEV-04 test](F103-controller.md#q5-hardware-result) moved from DEV-03 A to DEV-04 B. RAM and flash checks matched `AB4055B1`. Confirmation and a new connection showed sequence 6. The controller completed both simulations with heaters and motors locked. DEV-03 was the backup at that point.
 
-The [DEV-05 test](F103-timing.md#q5-hardware-result) moved from DEV-04 B to DEV-05 A. RAM and flash checks matched `A672C938`. Both the selector and a separate connection showed sequence 7. The printer completed the timed paths and the 169-contact simulation with actuator outputs locked. DEV-04 remains in B.
+The [DEV-05 test](F103-timing.md#q5-hardware-result) moved from DEV-04 B to DEV-05 A. RAM and flash checks matched `A672C938`. Both the selector and a separate connection showed sequence 7. The printer completed the timed paths and the 169-contact simulation with actuator outputs locked. DEV-04 stayed in B at that point.
+
+The [DEV-06 test](F103-timing.md#dev-06-board-result) moved from DEV-05 A to DEV-06 B. The monitor checked the RAM copy and staged image against `4DA92550`. The selector and separate USB sessions showed B, sequence 8. The straight paths passed. Two timed circles stopped on the sensor deadline. All of these tests used locked outputs.
 
 ## One-time SD installation
 
