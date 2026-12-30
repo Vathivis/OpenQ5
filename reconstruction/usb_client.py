@@ -208,7 +208,12 @@ def monitor(link, current):
 
 
 def run_default(link, expected):
-	link.request("Q5RUN", transition=True)
+	try:
+		link.request("Q5RUN", transition=True)
+	except TimeoutError:
+		# The application can start even when the greeting is lost.
+		# Query it without sending a second start request.
+		pass
 	require(info(link) == ("APP", expected, "OK"), "Default application did not start")
 	healthy(link, expected)
 
@@ -254,21 +259,22 @@ def transfer(link, target, data, write, progress=None):
 
 
 def confirm_trial(link, target):
-	# A missing reply can mean either a lost request or a finished write.
-	# Retry once only after the same trial and its lock report are verified.
+	# A reply can be lost, damaged or replaced by the boot greeting
+	# after the confirmation word is written. Query the actual state.
 	for attempt in range(2):
 		try:
-			require(link.request(packet("K"+target.fields())) == "OK K", "Confirmation failed")
+			link.request(packet("K"+target.fields()))
+			timed_out = False
 		except TimeoutError:
-			observed = info(link)
-			if observed == ("APP", target, "OK"):
-				return
-			require(not attempt and observed == ("APP", target, "TRIAL"), "Confirmation not observed")
-			healthy(link, target, trial=True)
-			require(info(link) == observed, "Trial changed before confirmation retry")
-			continue
-		require(info(link) == ("APP", target, "OK"), "Confirmation not observed")
-		return
+			timed_out = True
+		observed = info(link)
+		if observed in (("APP", target, "OK"), ("BOOT", target, "OK")):
+			return observed[0]
+		# Only a timeout with the unchanged, healthy trial allows a retry.
+		require(timed_out and not attempt and observed == ("APP", target, "TRIAL"),
+			"Expected confirmed image not observed")
+		healthy(link, target, trial=True)
+		require(info(link) == observed, "Trial changed before confirmation retry")
 
 
 def update(link, slots, *, install=False, progress=None, release="usb1"):
@@ -297,9 +303,10 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 	except (TimeoutError, UpdateError) as error:
 		recover(link, current)
 		raise UpdateError("Trial failed. Previous application restarted and verified") from error
-	confirm_trial(link, target)
-	# Re-enter the actual selector and start its default, without relying on DTR.
-	monitor(link, target)
+	# If the board reset after the write, the selector has already
+	# checked both slots. Always start and verify its selected default.
+	if confirm_trial(link, target) == "APP":
+		monitor(link, target)
 	run_default(link, target)
 	return target
 

@@ -96,7 +96,11 @@ uv run --offline --python 3.15t reconstruction/usb_client.py install --port COM7
 
 The PC checks both SHA-256 values, selects the other slot and runs the RAM pass again. It sends 256-byte blocks, then checks the result of the flash readback. The updater writes the header last and starts a trial. The PC must see the expected slot, sequence, length, CRC, diagnostic identity and heater and motion locks before it requests confirmation. It then restarts the selector and verifies the default. Installing the same diagnostic in the other slot tests the update path without changing the displayed version.
 
-If a trial fails a health check, the client tries to start the previous confirmed application. The receiver rejects lines with serial errors before it runs the command. The PC can repeat an explicitly rejected line. After a confirmation timeout, it checks the selected image. If the image is already confirmed, the PC sends no further confirmation. It retries once only if two queries identify the same unconfirmed trial and the identity and lock checks pass again. After any error, run `status` before another action. For a responsive trial or monitor, the command below starts the confirmed default without an erase or a new confirmation.
+If a trial fails a health check, the client tries to start the previous confirmed application. The receiver rejects lines with serial errors before it runs the command. The PC can repeat an explicitly rejected line. After requesting confirmation, the PC asks for the actual state. The board can reset after it writes the confirmation word and before the PC receives the reply. The PC accepts only the expected slot, sequence, size, CRC and `OK` state. If the monitor is already running, the PC uses the default it selected. A running application must go through the selector again. A timeout allows one confirmation retry only if two queries identify the same unconfirmed trial and its health checks pass again.
+
+A missing startup greeting after `Q5RUN` causes a status query. The PC sends no second start request. It must see the confirmed application, its identity and its lock report before it reports success. An explicit device error still stops the operation.
+
+After any error, run `status` before another action. For a responsive trial or monitor, the command below starts the confirmed default without an erase or a new confirmation.
 
 ```powershell
 uv run --offline --python 3.15t reconstruction/usb_client.py recover --port COM7
@@ -140,5 +144,11 @@ uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstru
 ## Verification limits
 
 The [offline tests](../reconstruction/usb_test.py) run the PC client against linked ARM code in a [peripheral model](../reconstruction/usb_model.py). They check A to B to A, both display controllers, exact flash contents, damaged headers, bad vectors, invalid ZIPs, lost replies, interruption before confirmation, simulated flash failures and a failed trial. They check all 13 actuator output latches and reject SD access during the transfer.
+
+The [confirmation test](../reconstruction/usb_confirmation_test.py) runs the DEV-12 to DEV-13 transition in each direction. It restarts the linked monitor from the simulated flash contents before and after the two-byte confirmation write. Before that write it selects the previous application. After that write it selects the new application. The test removes the reply, substitutes a damaged ASCII line or the monitor greeting, and separately drops the final application greeting. It checks that only one confirmation and one start request were sent in each case.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
+```
 
 The model does not execute the factory SD loader. It cannot verify USB bridge timing, real flash programming, brownouts, electrical output levels or actual rollback. The 30 December clean build from `f41c255e` reproduced all nine files. A separate clean build without the SD utility produced the same USB ZIP. The copy on the Q5 card matched the SD candidate by length and SHA-256. These results verify the files only. They do not change the stock reconstruction tracker.
