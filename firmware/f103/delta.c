@@ -115,10 +115,7 @@ int q5_delta_setup(Q5Delta *d, const Q5Machine *m) {
 // Do not change any output on a rejected target. Check Cartesian limits
 // before squaring and apply the height limits to each carriage separately.
 int q5_delta_at(const Q5Delta *d, const Q5Point *p, int32_t tower[3]) {
-	if (!d->height || p->z < 0 || p->z > d->height ||
-			p->x < -d->radius || p->x > d->radius ||
-			p->y < -d->radius || p->y > d->radius ||
-			p->x*p->x+p->y*p->y > d->radius*d->radius)
+	if (!q5_delta_bounds(d, p))
 		return 0;
 	int result[3];
 	for (unsigned i = 0; i < 3; ++i) {

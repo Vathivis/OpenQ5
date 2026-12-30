@@ -5,15 +5,17 @@
 """Check DEV-14 straight paths near the round bed and full-precision map transitions."""
 from itertools import product
 from math import ceil, dist
-from struct import pack
+from struct import pack, unpack
 
-from machine import require
+from machine import SRAM, require
 from native_arc_test import SPEC, shape
+from native_buffered_test import Player
 from native_correction_test import MAP, survey
 from native_delta_test import DELTA, MACHINE, POS, project, setup
-from native_executor_test import RUN, POSITION, Runtime, UNITS
+from native_executor_test import RUN, POSITION, SWITCH, Runtime, UNITS
 from native_model import Algorithms
 from native_path_test import LINE, PATH, SURVEY, begin, next_segment, rounded
+from native_preview_test import VIEW, FINISHED, REJECTED, RUNNING
 from native_travel_test import LIMIT
 
 
@@ -129,10 +131,102 @@ def transitions(arm):
 	print("PASS 12 fractional Z transitions including exact limits, unchanged G92 origin and no steps")
 
 
+def ceilings(arm):
+	d = setup(arm)
+	total = 0
+	for x, y, top in ((7120, 0, 15739), (-7120, 0, 15739), (0, 7120, 15254), (0, -7120, 17143)):
+		require(project(d, (x, y, top)) and not project(d, (x, y, top+1)))
+		for correction in (-40, 0, 40):
+			arm.set(SURVEY, survey(correction))
+			start = x, y, top-120-correction
+			for extra in (0, 1):
+				end = x, y, top+extra-correction
+				for p, q in ((start, end), (end, start)):
+					require(bool(begin(arm, p, q, survey=SURVEY)) == (extra == 0), p, q, correction)
+					if not extra:
+						sign = 1 if p == start else -1
+						for _ in range(3):
+							step = next_segment(arm)
+							require(step and step[:3] == (40*sign,)*3, step)
+					require(next_segment(arm) is None)
+					total += 1
+		# Enabling a negative correction raises logical Z without
+		# lifting the physical tool. The return must exactly invert it.
+		arm.set(MAP, survey(-40))
+		r = Runtime(arm)
+		require(r.call("map", MAP, 0))
+		arm.set(POS, pack("<3i", x, y, top-20))
+		require(arm.call("locate", RUN+56, DELTA, MACHINE, POS))
+		before = r.position()
+		r.line("M323 S1")
+		require(r.position()[2] == (top+20)*125)
+		r.line("M323 S0")
+		require(r.position() == before and not any(r.steps))
+
+	# A correction must never make an out-of-bounds logical point legal.
+	for z, adjust in ((-1, 40), (d[-1]+1, -40)):
+		arm.set(SURVEY, survey(adjust))
+		require(project(d, (0, 0, z+adjust)))
+		require(not begin(arm, (0, 0, 8000), (0, 0, z), survey=SURVEY) and next_segment(arm) is None)
+	print("PASS", total, "corrected ceiling paths, four stationary toggles and strict logical Z limits")
+
+
+def rear_switch(arm):
+	# A maximum negative correction can put the real rear carriage at
+	# its switch while logical Z remains in bounds. A geometric endpoint
+	# does not permit the executor to ignore the next switch reading.
+	d = setup(arm)
+	arm.set(MAP, survey(-160))
+	require(project(d, (0, 8400, 15195)) == (24017, 24017, 32322))
+	require(project(d, (0, 8400, 15196)) is None)
+	r = Runtime(arm)
+	require(r.call("map", MAP, 1))
+	for line in ("G28", "G1 Z180", "G1 Y105", "G1 Z191.9375"):
+		r.line(line)
+	require(r.raw() == 4 and r.position()[2] == 1919375)
+	steps = r.steps.copy()
+	r.line("M323 S0")
+	require(r.position()[2] == 1899375)
+	r.line("M323 S1")
+	require(r.position()[2] == 1919375 and r.steps == steps)
+	require(r.submit("G1 Z180") and not r.tick())
+	r.stopped(SWITCH)
+	require(r.state()[2] == 4 and r.steps == steps)
+	print("PASS rear switch still blocks travel at the corrected physical ceiling")
+
+
+def buffered_switch():
+	player = Player(True, revision=14)
+	grid = SRAM+0x6400
+	for z, reason, ceiling in (("191.9250", 0, False), ("191.9375", SWITCH, True), ("191.9500", POSITION, False)):
+		climb = b"G28\nG1 Z180\nG1 Y105\nG1 Z"+z.encode()+b"\n"
+		file = climb+b"M323 S0\nM323 S1\nG1 Z180\n"
+		player.start(file)
+		player.a.set(grid, survey(-160))
+		require(player.a.call("exec_map", VIEW+108, grid, 1))
+		for _ in range(100):
+			player.frames()
+			s = player.status()
+			if s[0] != RUNNING:
+				break
+		require(s[0] == (REJECTED if reason else FINISHED) and s[2] == reason and not s[5], z, s)
+		require(s[6] == (len(climb) if reason else len(file)) and not s[13] and not s[15], z, s)
+		towers = unpack("<3i", player.a.memory(VIEW+56, 12))
+		require(towers == ((24017, 24017, 32322) if ceiling else (23062, 23062, 31367)), z, towers)
+		if ceiling:
+			require(s[12] == 3 and not player.frames(), s)
+		elif reason:
+			require(s[3] == LIMIT and not s[12], s)
+	print("PASS buffered file retreats below the rear switch, stops at contact and rejects one step above")
+
+
 def run():
 	arm = Algorithms("rim", *UNITS, revision=14)
 	paths(arm)
 	transitions(arm)
+	ceilings(arm)
+	rear_switch(arm)
+	buffered_switch()
 
 
 if __name__ == "__main__":

@@ -22,10 +22,11 @@ FRAME, BATCH = 32, 384
 
 
 class Player:
-	def __init__(self, queued):
+	def __init__(self, queued, *, revision=9):
 		here = Path(__file__).parent
 		units = ("pulse_queue", "pulse_clock") if queued else ()
-		self.a = Algorithms("buffered" if queued else "direct", *UNITS, "preview", "program_file", *units,
+		group = "buffered" if queued else "direct"
+		self.a = Algorithms(f"{group}-{revision}", *UNITS, "preview", "program_file", *units, revision=revision,
 			extra=(SRC/"sd_file.c", SRC/"sd_fat.c", here/"native_card_fixture.c",
 				here/"native_preview_fixture.c", here/"native_frames.c"))
 		self.a.set(MACHINE, machine(Q5))

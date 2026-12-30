@@ -15,6 +15,15 @@ typedef struct {
 	int32_t radius, height;
 } Q5Delta;
 
+// Check a Cartesian point before applying the grid. Tower limits
+// apply to the corrected physical position in q5_delta_at().
+static inline int q5_delta_bounds(const Q5Delta *d, const Q5Point *p) {
+	return d->height && p->z >= 0 && p->z <= d->height &&
+		p->x >= -d->radius && p->x <= d->radius &&
+		p->y >= -d->radius && p->y <= d->radius &&
+		p->x*p->x+p->y*p->y <= d->radius*d->radius;
+}
+
 int q5_delta_setup(Q5Delta *d, const Q5Machine *m);
 int q5_delta_at(const Q5Delta *d, const Q5Point *p, int32_t tower[3]);
 unsigned q5_isqrt(unsigned square);

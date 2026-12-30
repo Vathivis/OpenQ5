@@ -230,7 +230,14 @@ int q5_change_correction(Q5Position *p, const Q5Delta *d, const Q5Survey *survey
 	if (!survey || survey->active > 1 || !q5_survey_correction(survey, next.x, next.y, &height))
 		return 0;
 	int shift = enable ? -height : height;
+#if OPENQ5_REVISION >= 14
+	// On enable the old Z is already the physical position. On
+	// disable apply the old correction to get that same position.
+	if (!enable)
+		next.z += height;
+#else
 	next.z += shift;
+#endif
 	int32_t tower[3];
 	if (!q5_delta_at(d, &next, tower))
 		return 0;

@@ -86,9 +86,17 @@ int q5_path_begin(Q5Path *path, const Q5Delta *geometry, const Q5Survey *survey,
 	path->count = path->index = 0;
 	const Q5Point *a = &line->from, *b = &line->to;
 	int32_t tower[3];
-	if (!line->feed || line->feed > 12000 || !line->acceleration || line->acceleration > 1000 ||
-			!q5_delta_at(geometry, a, tower) || !q5_delta_at(geometry, b, tower))
+	if (!line->feed || line->feed > 12000 || !line->acceleration || line->acceleration > 1000)
 		return 0;
+#if OPENQ5_REVISION >= 14
+	// Check the logical envelope now. The loop below validates both
+	// endpoints and all intervening tower targets after correction.
+	if (!q5_delta_bounds(geometry, a) || !q5_delta_bounds(geometry, b))
+		return 0;
+#else
+	if (!q5_delta_at(geometry, a, tower) || !q5_delta_at(geometry, b, tower))
+		return 0;
+#endif
 #ifdef OPENQ5_ARCS
 	path->arc.sweep = 0;
 	if (spec) {

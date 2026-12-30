@@ -87,6 +87,8 @@ def candidate(model, folder, raw, slots, names):
 	profile.write_bytes(b"grid=13\nrim=89\n")
 	toggle = b"G28\nG1 Z20 F3600\nG1 X89\nG1 Z0.0999\nM323 S1\nG1 X88.9\n"
 	rim = b"G28\nG1 Z100\nG1 X74.2375 Y74.25\n"
+	upper = b"M323 S1\nG28\nG1 Z100 F3600\nG1 X-89\nG1 Z196.8375\nG1 Z100\n"
+	switch = b"G28\nG1 Z100 F3600\nG1 X-89\nG1 Z196.6875\nM323 S1\nG1 Z100\n"
 	active = b"G92 E1.25\nG28\nM109 S200\nG1 E1.5 F320\nM104 S0\nM84\n"
 	cases = (
 		(b"G92 E0\n", "COMPLETE", (0, 0, 0, 0)),
@@ -99,6 +101,9 @@ def candidate(model, folder, raw, slots, names):
 		(rim+b"G1 X74.25 Y74.25\n", "MOVE LIMIT", (21691, 11637, 11463, 0)),
 		(toggle, "MOVE LIMIT", (24982, 19873, 19914, 0)),
 		(toggle.replace(b"0999", b"1000"), "COMPLETE", (24997, 19873, 19919, 0)),
+		(switch, "COMPLETE", (27375, 32452, 27400, 0)),
+		(upper, "COMPLETE", (27383, 32476, 27424, 0)),
+		(upper.replace(b"8375", b"8500"), "MOVE LIMIT", (11889, 16982, 11930, 0)),
 	)
 	identity = "FIRMWARE_NAME:OpenQ5 F103 DEV-14"
 	for i, (job, status, steps) in enumerate(cases):
