@@ -37,3 +37,11 @@ The [reconstruction](../src/f103/sd_home_delta.c) uses two approaches, a backoff
 4. Reject early or late ticks, probe contact, cancellation, unstable inputs and failed release. Suppress every pending step on a fault. A failed sequence has no alignment move and produces no position.
 
 The [ARM test](../reconstruction/native_homing_test.py) ran 49 sequences with 15,615 samples and 12 invalid profile or distance cases. It checked the step count on each tower and the position after release. These switches are simulated. The test does not qualify the initial distance, switch repeatability, time limits, speed, driver polarity or carriage travel on hardware. Before a driver can use this code it must check the interlocks and actual live inputs at each pulse. Drop the reference on a missed pulse, stop or drive release.
+
+## Schedule all four drives in RAM
+
+The [feed scheduler](../firmware/f103/feed.c) takes an accepted travel request. It shares the E steps among all segments with an integer remainder. For a move with no XYZ travel it uses segments of at most 1 mm of filament. For mixed motion it preserves the path duration or extends it if E needs more time. The event spacing is at least 200 µs. A step mask can select several of the four drives. The direction bits are logical. There is no driver output.
+
+The consumer must acknowledge each event before asking for the next one. Completion after the last event commits the modal position. A stop, a switch input, a failed path or loss of the extrusion condition discards the position. A real motion backend would also need to watch the interlocks throughout each interval. The current scheduler uses rest-to-rest moves without lookahead, and extrusion-only speed changes have no acceleration ramp.
+
+The [ARM test](../reconstruction/native_feed_test.py) checked 18 input lines and 5,012 events. An independent calculation checked each interval, mask and direction. The test included retracts, moves with more E steps than tower steps, cold rejection, loss of heat and cancellation on the final acknowledgment. No motor or heater was connected.
