@@ -69,6 +69,12 @@ static int live(Q5Executor *x, unsigned now) {
 		return 0;
 	if (!q5_heat_guard(&x->heat, now, 0))
 		return temperature_error(x);
+#if OPENQ5_REVISION >= 14
+	// The survey owns the physical position until probe removal.
+	// Expiry during removal must prevent detach from restoring it.
+	if (x->mode == Q5_RUN_REMOVE && x->idle_ms && now-x->activity >= x->idle_ms)
+		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_NOT_HOMED);
+#endif
 #if OPENQ5_REVISION >= 9
 	// A dwell or temperature wait can outlast the stepper timeout.
 	// Never infer a known position from the next move after expiry.
@@ -98,7 +104,8 @@ int q5_exec_sample(Q5Executor *x, unsigned now, int tool, int bed, unsigned bad)
 
 static int finish(Q5Executor *x, unsigned now) {
 #if OPENQ5_REVISION >= 9
-	if (x->mode == Q5_RUN_HOME || x->mode == Q5_RUN_FEED || x->mode == Q5_RUN_REMOVE)
+	if (x->mode == Q5_RUN_HOME || x->mode == Q5_RUN_FEED ||
+			(OPENQ5_REVISION < 14 && x->mode == Q5_RUN_REMOVE))
 		x->activity = now;
 #endif
 	x->delay_us = 0;
@@ -153,6 +160,11 @@ int q5_exec_attach(Q5Executor *x, Q5Survey *memory, unsigned grid, unsigned rim,
 static int measure(Q5Executor *x) {
 	if (!x->probe || !cold(x))
 		return q5_exec_stop(x, Q5_RUN_PROBE, Q5_LEVEL_SETTINGS);
+#if OPENQ5_REVISION >= 14
+	// A slow G33 line can cross the timeout after probe attachment.
+	if (!x->position.located)
+		return q5_exec_stop(x, Q5_RUN_POSITION, Q5_NOT_HOMED);
+#endif
 	Q5Point p = {0, 0, x->position.xyz[2]/(Q5_SCALE/Q5_UNITS)};
 	if (x->survey) {
 		int correction;
@@ -475,8 +487,15 @@ int q5_exec_tick(Q5Executor *x, unsigned now, unsigned inputs, unsigned elapsed_
 		return 0;
 	if (inputs & Q5_HOME_CANCEL)
 		return q5_exec_stop(x, Q5_RUN_CANCEL, inputs);
-	if (x->mode == Q5_RUN_LEVEL)
-		return survey_tick(x, inputs, elapsed_us);
+	if (x->mode == Q5_RUN_LEVEL) {
+		int ok = survey_tick(x, inputs, elapsed_us);
+#if OPENQ5_REVISION >= 14
+		// Keep the last tower step time during settling and probe removal.
+		if (ok && x->step)
+			x->activity = now;
+#endif
+		return ok;
+	}
 	if (x->mode == Q5_RUN_HOME)
 		return home(x, now, inputs, elapsed_us);
 	if (inputs)

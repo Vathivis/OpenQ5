@@ -161,6 +161,7 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		client_tests(raw, names, revision=13)
 	if dev14:
 		from firmware_f103 import images
+		from grid_publication_test import verify as publication
 		from panel_window_test import verify as panel
 		from timing_trace_test import verify as timing
 		from usb_client import validate
@@ -171,6 +172,7 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		panel(prior, candidate)
 		timing(prior, 13)
 		timing(candidate, 14)
+		publication(*candidate)
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
 		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, DEV-10 {park}, "
 		f"DEV-11 {full_home}, DEV-12 {contact}, DEV-13 {two_pass}, DEV-14 {dev14}, {monotonic()-start:.1f} s")
@@ -189,6 +191,6 @@ if __name__ == "__main__":
 	parser.add_argument("--full-home", action="store_true", help="emulate DEV-11 from the bottom of the Q5 travel range")
 	parser.add_argument("--contact", action="store_true", help="replay the DEV-11 last switch timing on DEV-12")
 	parser.add_argument("--two-pass", action="store_true", help="check the DEV-13 origin and the first planned line")
-	parser.add_argument("--dev14", action="store_true", help="compare DEV-13 and DEV-14 panel deadlines and timer events in the emulator")
+	parser.add_argument("--dev14", action="store_true", help="check DEV-14 panel deadlines, timer events and saved grids in the emulator")
 	args = parser.parse_args()
 	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact, args.two_pass, args.dev14)

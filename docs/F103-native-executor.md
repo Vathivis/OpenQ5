@@ -67,6 +67,10 @@ The [level sequence](../firmware/f103/level.c) uses the circle and optional penu
 - Return to the center after the last ascent. Require three open samples before publishing the last measurement and switching maps. On any earlier failure discard the draft and the position reference. Do not start a recovery move with unknown coordinates.
 - Require explicit removal with clear inputs before accepting another command. Convert the physical center Z back to logical Z by subtracting the active correction. Apply that conversion after subsequent homing too. This avoids applying the center correction twice.
 
+DEV-14 checks the position again when it receives the end of the G33 command. With a one-second inactivity timeout, a newline 999 ms after homing can start the scan. At 1,000 ms the position has expired. The interpreter stops before starting the survey. The same check applies at the end of a file and when the millisecond counter wraps.
+
+In DEV-14 the timeout for probe removal starts at the last tower step on the return to center. Settling and removing the probe do not restart it. For example, removal at 999 ms leaves one millisecond of a one-second interval. Removal at or after 1,000 ms cannot restore a position. The standalone interpreter keeps the completed map. The [controller](F103-reference.md#use-a-completed-grid-in-a-file-preview) copies a survey to the separate saved grid only after the entire preview succeeds. These rules apply when the model has an inactivity timeout. The built-in survey has none.
+
 ```powershell
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_level_test.py
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_g33_test.py
