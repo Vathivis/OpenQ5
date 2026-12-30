@@ -32,8 +32,23 @@ static int schedule(Q5PulseClock *c, unsigned now) {
 	return 1;
 }
 
+#if OPENQ5_REVISION >= 6
+// Single TIM2 consumer. A successful allow has acquired both the current
+// event and, unless last, its successor. The producer can add events but
+// cannot release either slot. Only the consumer advances tail on ack.
+static const Q5Pulse *acquired(const Q5PulseQueue *q) {
+	return &q->event[q->tail & (Q5_PULSES-1)];
+}
+#endif
+
 static int prepare(Q5PulseClock *c, unsigned now) {
+#if OPENQ5_REVISION >= 6
+	// After an ack, tail points at that acquired successor. The next
+	// interrupt checks the live interlocks again before using the event.
+	const Q5Pulse *p = c->events ? acquired(c->queue) : q5_pulses_front(c->queue);
+#else
 	const Q5Pulse *p = q5_pulses_front(c->queue);
+#endif
 	if (!p)
 		return q5_clock_abort(c, Q5_PULSE_EMPTY);
 	c->positive = p->positive;
@@ -66,7 +81,19 @@ enum Q5ClockMode q5_clock_at(Q5PulseClock *c, unsigned now, unsigned inputs, int
 		return fail(c, Q5_PULSE_LATE);
 	if (inputs)
 		return fail(c, inputs & Q5_HOME_CANCEL ? Q5_PULSE_STOP : Q5_PULSE_LIMIT);
+#if OPENQ5_REVISION >= 6
+	// A split delay must not reserve an event until its final compare.
+	const Q5Pulse *p;
+	if (c->remaining)
+		p = q5_pulses_front(c->queue);
+	else {
+		if (!q5_pulses_allow(c->queue, inputs, warm))
+			return fail(c, Q5_PULSE_FAILED);
+		p = acquired(c->queue);
+	}
+#else
 	const Q5Pulse *p = q5_pulses_front(c->queue);
+#endif
 	if (!p || c->positive != p->positive)
 		return fail(c, Q5_PULSE_FAILED);
 	if (p->needs_heat && !warm)
@@ -75,8 +102,10 @@ enum Q5ClockMode q5_clock_at(Q5PulseClock *c, unsigned now, unsigned inputs, int
 		schedule(c, now);
 		return c->mode;
 	}
+#if OPENQ5_REVISION < 6
 	if (!q5_pulses_allow(c->queue, inputs, warm))
 		return fail(c, Q5_PULSE_FAILED);
+#endif
 	c->step = p->step;
 	c->started = now;
 	c->mode = Q5_CLOCK_EVENT;

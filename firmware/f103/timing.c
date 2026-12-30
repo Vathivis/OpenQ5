@@ -80,6 +80,10 @@ void q5_tim2_irq(void) {
 			halt();
 			return;
 		}
+#if OPENQ5_REVISION >= 6
+		// These three additions run at every event, up to 5 kHz.
+		#pragma clang loop unroll(full)
+#endif
 		for (unsigned i = 0; i < 3; ++i)
 			steps[i] += (mask >> i) & 1;
 		mode = q5_clock_ack(&clock, micros()-epoch, mask, q5_open_inputs() ? 0 : 1);

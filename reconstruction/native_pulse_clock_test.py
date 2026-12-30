@@ -116,7 +116,34 @@ def run():
 		require(read()[0] == FAULT and read()[4:7] == (0, 0, 0))
 		require(not pulses("end", r.now, 0))
 		r.stopped(want)
-	print("PASS ARM pulse clock,", total, "interrupts, exact deadlines, wraps and 15 stops", flush=True)
+	# A producer can latch a fault before the compare, between an
+	# event and its ack, or after the consumer has selected a successor.
+	for phase in ("before", "pending", "next", "direction", "cold edge", "late input"):
+		hot = phase == "cold edge"
+		r = start("G1 E.01 F60" if hot else "G1 Z10.05 F600", 0, warm=hot)
+		due = read()[2]
+		if phase == "direction":
+			a.set(pulses("front")+5, bytes([0]))
+		if phase == "before":
+			require(not pulses("fail", 5))
+		if phase in ("before", "direction", "cold edge"):
+			require(clock("at", due, 0, 0) == FAULT)
+		else:
+			require(clock("at", due, 0, 1) == EVENT)
+			step = read()[4]
+			if phase == "pending":
+				require(not pulses("fail", 5))
+				require(clock("ack", due+8, step, 0) == FAULT)
+			else:
+				require(clock("ack", due+8, step, 0) == WAIT)
+				next_due = read()[2]
+				if phase == "next":
+					require(not pulses("fail", 5))
+				require(clock("at", next_due, 8 if phase == "late input" else 0, 1) == FAULT)
+		require(read()[4:6] == (0, 0))
+		require(not pulses("end", r.now, 0))
+		r.stopped({"direction": TIMING, "cold edge": TEMPERATURE, "late input": SWITCH}.get(phase, CANCEL))
+	print("PASS ARM pulse clock,", total, "interrupts, exact deadlines, wraps and 21 stops", flush=True)
 
 
 if __name__ == "__main__":
