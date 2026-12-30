@@ -4,7 +4,9 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-11 full travel homing test](docs/F103-full-home.md).** All three towers travel upward continuously. Each stops at its own switch. Once all switches close, the carriages move down 10 mm together. The full travel ARM test passed with simulated switches. The controller disables the drives after the test and clears the position.
+**[DEV-12 switch timing](docs/F103-full-home.md#dev-12-contact-timing).** On the first continuous run the Q5 reached all three upper switches. Y closed just before its next pulse. DEV-11 stopped the entire test at that point. With that timing reproduced on ARM, DEV-12 stopped the Y motor, confirmed all three switches and sent the 800 downward steps to each tower.
+
+**[Earlier DEV-11 full travel test](docs/F103-full-home.md).** All three towers travel upward continuously. Each stops at its own switch. Once all switches close, the carriages move down 10 mm together. The full travel ARM test passed with simulated switches. The controller disables the drives after the test and clears the position.
 
 **[Earlier DEV-10 independent tower stops](docs/F103-park.md).** Each tower stops at its own upper switch. Once all three switches close, the carriages move down together by 800 steps each. That is 10 mm at the saved step setting. Both USB slots passed with simulated switches. The [first DEV-10 run](docs/F103-park.md#first-independent-approach) stopped at the 4 mm limit for Z before contact. This is a supervised check for a specific starting position. The drives switch off at the end and the controller clears the position.
 

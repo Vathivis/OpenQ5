@@ -42,3 +42,40 @@ The Q5 started from confirmed DEV-10 in B at sequence 12. The PC verified the DE
 The Q5 reported 20.7 °C at the nozzle and 20.4 °C at the bed. The targets and power readings were zero. All four inputs were open. The serial report had no error or dropped byte. The saved switch trims were 26, 18 and 0 steps.
 
 A separate test returned `DONE TIMER 0 LOCKED RESET`. DEV-11 restarted from A and reported the independent watchdog reset flag. Both output locks remained active. All four inputs were open.
+
+### First continuous approach
+
+The owner confirmed one continuous test at the printer. At 18:38:31 local time the PC requested the cycle. The Q5 reported 20.7 °C at the nozzle and 20.4 °C at the bed before motion.
+
+| Tower | Upward step pulses | Nominal travel at 80 steps/mm | Downward pulses |
+| --- | ---: | ---: | ---: |
+| X | 4,224 | 52.8000 mm | 0 |
+| Y | 6,327 | 79.0875 mm | 0 |
+| Z | 3,458 | 43.2250 mm | 0 |
+
+The owner saw all three carriages reach the switches. Y arrived last. The controller reported `GUARD NEW CONTACT` and `ABORT GROUPS 6327 LOCKED RESET`. The Q5 disabled its drives before the restart. The owner saw the carriages drop a little, with the largest drop on Y. The test did not command any descent.
+
+The controller recorded 6,331 sensor groups. The longest scan took 2,873 µs. The largest filtered temperature difference was 3.4 °C. The PC completed 716 heartbeat writes with at most 63.7 ms between them. The controller restarted in A with all inputs open, zero heater power and targets, no serial errors or drops and unknown position.
+
+## DEV-12 contact timing
+
+DEV-11 checked the switch inputs when it planned a step and again just before the rising edge. If a switch closed between the two reads, the code stopped the whole run. The [revised pulse routine](../firmware/f103/reference.c) removes the step for that tower, restores its counter to the number of pulses actually sent, then checks the other towers before their pulses. If the last tower has arrived, there is no step to send.
+
+The first contact holds the tower still. The switch must stay closed for three successive samples within eight checks. A short change of state while the switch settles cannot produce another upward step. Failure to settle stops the cycle. A loss of contact after confirmation also stops it. The controller keeps all three drivers enabled through the 800-step descent and disables them at the end. The carriages can still move under gravity after that.
+
+### Reproduce the stop
+
+```powershell
+uv run --offline --python 3.15t reconstruction/contact_test.py
+uv run --offline --python 3.15t reconstruction/native_suite.py --contact
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 12 --with-previous
+```
+
+The [test fixture](../reconstruction/contact_test.py) changes the modeled switch input after the planner reads both GPIO ports. The real printer supplied the three step counts and the last tower. The precise instant of contact is simulated. The fixture checks the actual GPIO writes in both linked programs.
+
+| ARM program | Up X / Y / Z | Down X / Y / Z | Pulse groups | Sensor groups | Result |
+| --- | --- | --- | ---: | ---: | --- |
+| DEV-11 | 4,224 / 6,327 / 3,458 | 0 / 0 / 0 | 6,327 | 6,331 | NEW CONTACT |
+| DEV-12 | 4,224 / 6,327 / 3,458 | 800 / 800 / 800 | 7,127 | 7,134 | DONE |
+
+The test also closes several switches within one group, closes them on separate groups and checks the last valid settling sample. A switch that still needs a ninth sample stops the test before reversal. These results are independent of the stock comparison totals.

@@ -124,14 +124,42 @@ static int skew(const unsigned moved[3]) {
 #endif
 
 static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
+#if OPENQ5_REVISION >= 12
+	// A switch can close while the planner calculates this group.
+	// Undo only the reservations that have not reached the step pins.
+	// Each pass removes at least one tower or leaves the loop.
+	for (;;) {
+		const char *error = q5_reference_poll(r);
+		if (error)
+			return error;
+		unsigned contact = r->up ? mask & r->contact : 0;
+		if (!contact)
+			break;
+		for (unsigned i = 0; i < 3; ++i) {
+			if (!(contact & (1u << i)))
+				continue;
+			if (!r->counts[0][i])
+				return "BLOCKED";
+			r->home.moved[i] = r->counts[0][i];
+			// This poll is the first of three actual contact samples.
+			r->home.age[i] = r->home.same[i] = 1;
+		}
+		mask &= ~contact;
+		r->home.step = mask;
+		if (!mask)
+			return 0;
+	}
+#endif
 	unsigned e = (mask & 1 ? BIT(3) : 0) | (mask & 2 ? BIT(0) : 0);
 	unsigned b = mask & 4 ? BIT(5) : 0;
+#if OPENQ5_REVISION < 12
 	// Recheck after computing the step mask, before the first rising edge.
 	const char *error = q5_reference_poll(r);
 	if (error)
 		return error;
 	if (r->up && (mask & r->contact))
 		return "NEW CONTACT";
+#endif
 	// Keep the port order and spacing independent of the selected axes.
 	// Zero bits in BSRR leave the corresponding latch unchanged.
 	BSRR(GPIOE) = e;
@@ -191,8 +219,19 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 		return "LOST CONTACT";
 	// A latched contact prevents motion. Only a fresh input may count
 	// toward the three successive confirmations.
+#if OPENQ5_REVISION >= 12
+	if (r->up && (r->contact & ~raw)) {
+		// If a switch bounces between ticks, keep that tower stopped.
+		// The existing seek state requires three consecutive closed
+		// samples within eight checks. A short pulse alone cannot pass.
+		for (unsigned i = 0; i < 3; ++i)
+			if ((r->contact & ~raw & (1u << i)) && !h->age[i])
+				h->age[i] = 1;
+	}
+#else
 	if (r->up && (r->contact & ~raw))
 		return "UNSTABLE";
+#endif
 #if OPENQ5_REVISION >= 10
 	if (prior == Q5_HOME_BACK)
 		return park(r, raw, pulses);

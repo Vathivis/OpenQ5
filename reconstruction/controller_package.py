@@ -16,7 +16,7 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 11
+LATEST = 12
 
 
 class Trial(Cable):
@@ -32,11 +32,11 @@ class Trial(Cable):
 			b.expect("STATUS", LOCKS, "ok")
 			b.expect("SIM DEMO", "Error:Simulation unavailable")
 			b.expect("SIM GRID", "Error:Simulation unavailable")
-			if self.release in ("dev-05", "dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11"):
+			if self.release in ("dev-05", "dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
 				b.expect("SIM PROFILE grid=13 rim=89", "Error:Simulation unavailable")
 				b.expect("TIMING FAST", "Error:Timing unavailable")
 				b.expect("TIMING PATH", "Error:Timing unavailable")
-				if self.release in ("dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11"):
+				if self.release in ("dev-06", "dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
 					b.expect("TIMING ARC", "Error:Timing unavailable")
 				check(not b.running and not b.enabled)
 			b.expect("HEATCFG?", "Error:Settings busy")
@@ -44,12 +44,12 @@ class Trial(Cable):
 				b.expect(command, "Error:Trial active")
 			for mode in ("LOWER", "NOZZLE", "BED", "TIMER"):
 				b.expect("BENCH "+mode, "Error:Command disabled")
-			if self.release in ("dev-08", "dev-09", "dev-10", "dev-11"):
+			if self.release in ("dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
 				b.expect("BENCH SENSE", "Error:Trial active")
-			if self.release in ("dev-07", "dev-08", "dev-09", "dev-10", "dev-11"):
-				for mode in ("WATCH", "REFERENCE" if self.release in ("dev-09", "dev-10", "dev-11") else "DESCEND"):
+			if self.release in ("dev-07", "dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
+				for mode in ("WATCH", "REFERENCE" if self.release in ("dev-09", "dev-10", "dev-11", "dev-12") else "DESCEND"):
 					b.expect("BENCH "+mode, "Error:Trial active")
-			if self.release in ("dev-09", "dev-10", "dev-11"):
+			if self.release in ("dev-09", "dev-10", "dev-11", "dev-12"):
 				b.expect("BENCH DESCEND", "Error:Command disabled")
 				b.expect("SIM MAP ON", "Error:No completed model grid")
 			if b.panel.identifier == 0x8552 and not b.sensors.stall:
@@ -78,12 +78,13 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	from reference_test import ReferenceBoard
 	from park_test import ParkBoard
 	from full_home_test import FullHomeBoard
+	from contact_test import ContactBoard
 	models = {3: Native, 4: Controller, 5: Timed, 6: Development, 7: Descent, 8: Sensing, 9: ReferenceBoard,
-		10: ParkBoard, 11: FullHomeBoard}
+		10: ParkBoard, 11: FullHomeBoard, 12: ContactBoard}
 	model, previous_model = models[revision], models[revision-1]
 	# Start from the Q5 installation recorded for each upgrade.
 	active, other, seq = {4: ("A", "B", 5), 5: ("B", "A", 6), 6: ("A", "B", 7), 7: ("B", "A", 8), 8: ("A", "B", 9),
-		9: ("B", "A", 10), 10: ("A", "B", 11), 11: ("B", "A", 12)}[revision]
+		9: ("B", "A", 10), 10: ("A", "B", 11), 11: ("B", "A", 12), 12: ("A", "B", 13)}[revision]
 	release, earlier = f"dev-{revision:02}", f"dev-{revision-1:02}"
 	ab = installed(raw, old, backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
@@ -166,8 +167,9 @@ def package(with_previous=False, *, revision=FIRST):
 	from reference_test import verify as reference_tests
 	from park_test import verify as park_tests
 	from full_home_test import verify as full_home_tests
+	from contact_test import verify as contact_tests
 	tests = {4: verify, 5: timing_tests, 6: development_tests, 7: descent_tests, 8: sensing_tests,
-		9: reference_tests, 10: park_tests, 11: full_home_tests}
+		9: reference_tests, 10: park_tests, 11: full_home_tests, 12: contact_tests}
 	check(revision in tests)
 	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, revision-1, revision-2))
 	_, old, _ = images(True, revision=revision-1)

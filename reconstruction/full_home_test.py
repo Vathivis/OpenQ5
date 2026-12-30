@@ -23,7 +23,7 @@ class FullHomeBoard(ref.ReferenceBoard):
 			return super().boot(name)
 
 
-def approach(b, distance, *, missing=False):
+def approach(b, distance, *, missing=False, release="dev-11"):
 	b.distance = distance.copy()
 	rows = ref.checked(b, "NO CONTACT" if missing else "OK", back_us=5000, full=True)
 	up = [min(n, LIMIT) for n in distance]
@@ -38,7 +38,7 @@ def approach(b, distance, *, missing=False):
 	else:
 		check(b.turns == [True, False] and b.distance == [800]*3 and not b.contacts)
 		check(len(b.sensors.samples)-b.active_start == 32*(n+7))
-		check_reference(rows[6:11], rows[11], (26, 18, 0), "dev-11")
+		check_reference(rows[6:11], rows[11], (26, 18, 0), release)
 	print("PASS seek", up, "descent", b.counts[1], "groups", n, "us", b.clock-b.start_time,
 		"watchdog refreshes", len(b.refresh), flush=True)
 
@@ -51,10 +51,10 @@ def travel(raw, names, *, missing=False):
 		check(b.clock-b.start_time > 5*(1 << 24))
 
 
-def verify(raw, slots, names):
+def verify(raw, slots, names, *, release="dev-11"):
 	park.interlocks(raw, names, FullHomeBoard, IDENTITY)
 	with patch.object(ref, "IDENTITY", IDENTITY), patch.object(ref.Reference, "output", FULL_HOME):
-		ref.host_checks(raw, names, "dev-11")
+		ref.host_checks(raw, names, release)
 		b = ref.fixture(raw, names, timer=True)
 		check(b.send() == ["CHECKING LOCKED", "DONE TIMER 0 LOCKED RESET"])
 		check(b.watch == ref.WATCHDOG and not b.refresh and not b.edges and not b.enabled and not b.heat)
@@ -62,16 +62,16 @@ def verify(raw, slots, names):
 		for command in ("G28", "G1 Z10", "M104 S100", "BENCH DESCEND", "BENCH REFERENCE 1", "BENCH BED"):
 			b.expect(command, "Error:Command disabled")
 		# All three contacts occur beyond the old per-tower limits.
-		approach(b, [844, 1450, 558])
+		approach(b, [844, 1450, 558], release=release)
 		with patch.object(ref.board, "IDENTITY", IDENTITY):
 			b = ref.Reference(ref.slot_b(raw, slots["B"]), names, "LOWER", "noise").boot("B")
 		b.put(ref.RCC+0x24, 1 << 29, 4)
 		ref.board.profile(b, b"grid=13\nrim=89\n", jobs=0)
 		b.sensors.inputs.update({10: 3944, 11: 3936})
 		b.dry_clock = 12000000
-		approach(b, [2490, 2380, 3210])
+		approach(b, [2490, 2380, 3210], release=release)
 		check(b.clock-b.start_time > (1 << 24))
-		park.faults(raw, names, full=True)
+		park.faults(raw, names, full=True, debounce=release == "dev-12")
 		park.final_stop(raw, names)
 		ref.blocked(raw, names, panel_errors=True)
 		ref.active_stops(raw, names)

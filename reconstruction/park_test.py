@@ -49,7 +49,7 @@ def success(raw, slots, names):
 		print("PASS slot", slot, "independent stops", distance, "then", b.counts[1], "down", n, "groups", flush=True)
 
 
-def faults(raw, names, *, full=False):
+def faults(raw, names, *, full=False, debounce=False):
 	limits = () if full else (
 			(None, "X LIMIT", [641, 320, 100], 0, [640, 320, 100]),
 			(None, "Y LIMIT", [64, 1281, 160], 0, [64, 1280, 160]),
@@ -58,12 +58,12 @@ def faults(raw, names, *, full=False):
 			("stuck", "NO RELEASE", [56, 48, 30], 1, [160]*3),
 			("lost contact", "LOST CONTACT", [56, 48, 30], 0, [38, 38, 30]),
 			("recontact", "RECONTACT", [56, 48, 30], 1, [12]*3),
-			("bounce", "UNSTABLE", [56, 48, 30], 0, [30]*3)):
+			("bounce", "UNSTABLE", [56, 48, 30], 0, [37, 37, 30] if debounce else [30]*3)):
 		b = ref.fixture(raw, names, fault)
 		b.distance = distance
 		ref.checked(b, reason, back_us=5000)
 		check(b.stage == phase and b.counts[phase] == counts, fault, b.counts)
-	print("PASS", len(limits), "short limits, stuck, lost, repeated and unstable contact", flush=True)
+	print("PASS stuck, lost, repeated and unstable contact", flush=True)
 
 
 class LateStop(ref.Reference):

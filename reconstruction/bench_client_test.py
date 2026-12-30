@@ -72,7 +72,7 @@ class Transport:
 			rows = ["IWDG FLAG CLEAR" if self.fail == "flag" else "IWDG FLAG SET", "ok"]
 		elif line == "PATH?":
 			rows = ["CHECKING LOCKED", "SIM ONLY NODES:100", SUCCESS, "ok"]
-		elif self.release in ("dev-09", "dev-10", "dev-11") and line == "M119":
+		elif self.release in ("dev-09", "dev-10", "dev-11", "dev-12") and line == "M119":
 			blocked = self.fail == "switch" or (self.fail == "last-switch" and self.resets)
 			rows = [*CLEAR, "ok"]
 			if blocked:
@@ -95,7 +95,7 @@ class Transport:
 			elif line == "BENCH SENSE":
 				rows.extend(["SAMPLING LOCKED", self.measure(), "ok"])
 			else:
-				if self.release in ("dev-08", "dev-09", "dev-10", "dev-11") and self.fail != "skip-scan":
+				if self.release in ("dev-08", "dev-09", "dev-10", "dev-11", "dev-12") and self.fail != "skip-scan":
 					rows.append("SAMPLING LOCKED")
 				rows.append("WAIT PANEL")
 				if self.fail != "timeout":
@@ -116,7 +116,7 @@ class Transport:
 							"wrong-scan": (-2, rows[-2].replace("GUARD OK", "GUARD LINK")),
 							"groups": (-1, "DONE GROUPS 1145 LOCKED RESET"),
 						}
-						if self.release in ("dev-10", "dev-11"):
+						if self.release in ("dev-10", "dev-11", "dev-12"):
 							rows[-6:] = ["SEEK X:400 Y:1000 Z:160", "BACK X:800 Y:800 Z:800",
 								"REPEAT X:0 Y:0 Z:0", "ALIGN X:0 Y:0 Z:0",
 								"WINDOWS 1807 SINGLE 15 MAXUS 2858 D10 28 GUARD OK", "DONE GROUPS 1800 LOCKED RESET"]
@@ -133,7 +133,7 @@ class Transport:
 								"wrong-scan": (-2, rows[-2].replace("GUARD OK", "GUARD LINK")),
 								"groups": (-1, "DONE GROUPS 1799 LOCKED RESET"),
 							})
-						if self.release == "dev-11":
+						if self.release in ("dev-11", "dev-12"):
 							rows[-6] = "SEEK X:17310 Y:17642 Z:17592"
 							rows[-2] = "WINDOWS 18449 SINGLE 1501 MAXUS 2865 D10 28 GUARD OK"
 							rows[-1] = "DONE GROUPS 18442 LOCKED RESET"
@@ -147,6 +147,10 @@ class Transport:
 								"wrong-scan": (-2, rows[-2].replace("GUARD OK", "GUARD LINK")),
 								"groups": (-1, "DONE GROUPS 18441 LOCKED RESET"),
 							})
+						if self.release == "dev-12":
+							bad["settle"] = (-2, rows[-2].replace("18449", "18455"))
+							if self.fail == "bounce":
+								rows[-2] = rows[-2].replace("18449", "18454")
 						if self.fail in bad:
 							index, content = bad[self.fail]
 							rows[index] = content
@@ -169,8 +173,8 @@ class Transport:
 					rows = rows[:rows.index("WAIT PANEL")+1]+["Error:Bench blocked CANCELLED"]
 		for row in rows:
 			self.input.extend([row[:1].encode(), b"", (row[1:]+"\r\n").encode()])
-			if row == "START" and self.release in ("dev-09", "dev-10", "dev-11"):
-				self.input.extend([b""]*(7000 if self.release == "dev-11" else 810))
+			if row == "START" and self.release in ("dev-09", "dev-10", "dev-11", "dev-12"):
+				self.input.extend([b""]*(7000 if self.release in ("dev-11", "dev-12") else 810))
 
 		if rows[-1].endswith(" LOCKED RESET") and self.fail != "short":
 			self.input.append(None)
@@ -250,7 +254,7 @@ def run():
 			else:
 				raise AssertionError(fail)
 	checked = 0
-	for release in ("dev-09", "dev-10", "dev-11"):
+	for release in ("dev-09", "dev-10", "dev-11", "dev-12"):
 		for action in ("check", "preview", "watch", "reference", "sense"):
 			wire = Transport(release=release)
 			wire.run(action)
@@ -258,12 +262,15 @@ def run():
 			require(bool(wire.pulses) == (action == "reference"), action)
 			require(wire.resets == int(action in ("watch", "reference")) and not wire.input, action)
 			if action == "reference":
-				require(len(wire.actions) == 1 and wire.pulses[-1]-wire.pulses[0] >= (104 if release == "dev-11" else 12),
+				require(len(wire.actions) == 1 and wire.pulses[-1]-wire.pulses[0] >= (104 if release in ("dev-11", "dev-12") else 12),
 					"Homing heartbeat stopped early")
 				require(max(b-a for a, b in zip(wire.pulses, wire.pulses[1:])) < .1, "Excessive heartbeat gap")
 		reference_faults = failures+("skip-scan", "range", "retract", "repeat", "order", "align",
 			"intervals", "late", "wrong-scan", "groups", "limit", "trim", "settings", "switch", "last-switch")
 		reference_faults += ("skew",) if release == "dev-09" else ("range-y", "range-z", "zero-seek")
+		if release == "dev-12":
+			Transport("bounce", release).run("reference")
+			reference_faults += ("settle",)
 		checked += len(reference_faults)
 		for fail in reference_faults:
 			wire = Transport(fail, release)

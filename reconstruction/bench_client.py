@@ -13,7 +13,7 @@ from usb_client import UpdateError, require
 TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
 	"dev-09": ("watch", "reference", "sense"), "dev-10": ("watch", "reference", "sense"),
-	"dev-11": ("watch", "reference", "sense")}
+	"dev-11": ("watch", "reference", "sense"), "dev-12": ("watch", "reference", "sense")}
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
@@ -37,7 +37,7 @@ def check_reference(rows, result, trims, release="dev-09"):
 		counts.append(tuple(map(int, m.groups())))
 	require(len(rows) == 5 and len(counts) == 4, "Missing homing report")
 	seek, back, repeat, align = counts
-	if release in ("dev-10", "dev-11"):
+	if release in ("dev-10", "dev-11", "dev-12"):
 		# DEV-11 derives the actual stop from the saved profile. The
 		# largest supported frame has 230 mm of travel and 2 mm release.
 		limits = (640, 1280, 320) if release == "dev-10" else (232*80,)*3
@@ -46,7 +46,14 @@ def check_reference(rows, result, trims, release="dev-09"):
 		groups = max(seek)+800
 		require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
 		# Three clear samples, three confirming the last contact, one final release check.
-		check_scan(rows[4], groups+7)
+		windows = groups+7
+		if release == "dev-12":
+			# The final contact can take three through eight samples
+			# to settle. The tower is stationary during those samples.
+			m = re.match(r"WINDOWS ([0-9]+) ", rows[4])
+			require(m and windows <= int(m[1]) <= windows+5, "Invalid switch settling interval")
+			windows = int(m[1])
+		check_scan(rows[4], windows)
 		return
 	require(release == "dev-09", "Unknown reference cycle")
 	require(min(seek) >= 1 and max(seek) <= 640 and max(seek)-min(seek) <= 80, "First contact outside limits")
@@ -134,7 +141,7 @@ class Session:
 		if test in ("timer", "watch"):
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
-		if self.release in ("dev-08", "dev-09", "dev-10", "dev-11"):
+		if self.release in ("dev-08", "dev-09", "dev-10", "dev-11", "dev-12"):
 			require(row == "SAMPLING LOCKED", "Missing locked sampling check")
 			row = self.read_line(end)
 			if row.startswith("WINDOWS "):
@@ -151,7 +158,7 @@ class Session:
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
-		reference_time = 122 if self.release == "dev-11" else 16
+		reference_time = 122 if self.release in ("dev-11", "dev-12") else 16
 		end = self.clock()+(reference_time if test == "reference" else 3)
 		row = self.read_line(end, True)
 		if test == "reference":
