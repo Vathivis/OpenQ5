@@ -149,13 +149,17 @@ class Board:
 				or self.card.read(addr, width),
 				"Unexpected register read", hex(addr))
 
+	def rx_interrupt(self):
+		return False
+
 	def write(self, u, access, addr, width, value, _):
-		check(u.reg_read(arm.UC_ARM_REG_PRIMASK) == 1, "Interrupts enabled", hex(addr))
+		check(u.reg_read(arm.UC_ARM_REG_PRIMASK) == 1 or self.rx_interrupt(), "Interrupts enabled", hex(addr))
 		self.guard.write(addr, value)
 		if addr == RCC+0x10 and value & (1 << 14):
 			self.sensors.reset_spi()
 		if addr == USART+4:
-			check(width == 2 and self.get(USART+12, 2) == 0x200c and self.get(USART+8, 2) == 69)
+			check(width == 2 and self.get(USART+12, 2) == (0x202c if self.rx_interrupt() else 0x200c)
+				and self.get(USART+8, 2) == 69)
 			self.tx.append(value)
 			self.empty = 0
 			return

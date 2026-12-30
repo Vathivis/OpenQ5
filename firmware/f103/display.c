@@ -1,6 +1,7 @@
 // The same FSMC wiring and panel setup as the installed DIAG-02.
 // Keep its source intact so both recovery slots stay reproducible.
 #include "firmware.h"
+#include "survey.h"
 #include "../../diagnostic/f103/touch.c"
 #include "../../src/independent/home_font.h"
 
@@ -138,6 +139,7 @@ enum { DANGER = 0xfaca, ACCENT = 0x4e39, DARK = 0x1126 };
 static enum Page page;
 static unsigned first_file;
 static int redraw, was_stopped;
+static unsigned shown_grid, shown_rim;
 
 static void button(unsigned x, unsigned y, const char *name) {
 	box(x, y, 147, 38, HEADER);
@@ -170,7 +172,7 @@ static void frame(Q5State *app) {
 	box(0, 0, 4, 34, MINT);
 	label(12, 10, 2, titles[page], WHITE, DARK);
 	if (page == HOME) {
-		label(96, 14, 1, "DEV 01", ACCENT, DARK);
+		label(96, 14, 1, "DEV 02", ACCENT, DARK);
 		for (unsigned i = 0; i < 2; ++i) {
 			unsigned x = i ? 164 : 9;
 			box(x, 43, 147, 72, HEADER);
@@ -238,32 +240,53 @@ static void files(Q5State *app) {
 }
 
 static void survey(Q5State *app) {
-	Q5Profile *config = &app->profile;
-	char grid[24], ring[24];
-	if (config->grid) {
-		char *end = number(append(grid, "GRID "), config->grid);
-		number(append(end, " X "), config->grid);
-	} else {
-		append(grid, "NO PROFILE");
+	const Q5Profile *config = &app->profile;
+	char text[22];
+	char *end = number(text, config->grid);
+	number(append(end, " X "), config->grid);
+	field(0, 170, 61, 2, 12, config->grid ? text : "NO PROFILE", WHITE, BACKGROUND);
+	append(number(text, config->grid*config->grid), " POINTS");
+	field(1, 170, 88, 2, 12, text, ACCENT, BACKGROUND);
+	field(2, 170, 116, 1, 23, config->rim ? "RINGS 89 / 95 MM" : "RADIUS 95 MM", MUTED, BACKGROUND);
+	field(3, 170, 135, 1, 23, config->source, WHITE, BACKGROUND);
+	field(4, 170, 154, 1, 24, app->io.card.status, MUTED, BACKGROUND);
+	field(5, 170, 180, 1, 23, "PREVIEW ONLY", AMBER, BACKGROUND);
+}
+
+static void plot(const Q5Profile *config) {
+	shown_grid = config->grid;
+	shown_rim = config->rim;
+	if (!shown_grid)
+		return;
+	// Outline and nodes use the same physical axes as the serial preview.
+	int x = 75;
+	for (int y = 0; y <= 75; ++y) {
+		int prior = x;
+		while (x*x+y*y > 75*75)
+			--x;
+		for (int dy = -1; dy <= 1; dy += 2) {
+			box(84+x, 123+dy*y, prior-x+1, 1, LINE);
+			box(84-prior, 123+dy*y, prior-x+1, 1, LINE);
+		}
 	}
-	if (config->rim)
-		append(number(append(ring, "RING "), config->rim), " MM");
-	else
-		append(ring, "RING OFF");
-	field(0, 12, 55, 2, 23, config->source, MINT, BACKGROUND);
-	field(1, 12, 86, 2, 23, grid, WHITE, BACKGROUND);
-	field(2, 12, 117, 2, 23, ring, WHITE, BACKGROUND);
-	field(3, 12, 155, 1, 44, app->io.card.status, MUTED, BACKGROUND);
-	field(4, 12, 179, 1, 44, "RESCAN SD FILES TO RELOAD Q5.CFG", MUTED, BACKGROUND);
+	Q5Node node;
+	for (unsigned i = 0; q5_grid_point(shown_grid, shown_rim, i, &node); ++i) {
+		int px = 84+node.x*72/Q5_OUTER;
+		int py = 123-node.y*72/Q5_OUTER;
+		box(px-1, py-1, 3, 3, i ? MINT : AMBER);
+	}
 }
 
 void q5_ui_update(Q5State *app) {
 	if (!display)
 		return;
-	if (redraw || app->stopped != was_stopped) {
+	if (redraw || app->stopped != was_stopped ||
+			(page == SURVEY && (shown_grid != app->profile.grid || shown_rim != app->profile.rim))) {
 		redraw = 0;
 		was_stopped = app->stopped;
 		frame(app);
+		if (page == SURVEY)
+			plot(&app->profile);
 	}
 	switch (page) {
 	case HOME:
@@ -276,8 +299,12 @@ void q5_ui_update(Q5State *app) {
 		thermal(app);
 		break;
 	case SWITCHES:
-		for (unsigned i = 0; i < 4; ++i)
-			field(i, 12, 57+37*i, 2, 25, app->io.input[i], WHITE, BACKGROUND);
+		for (unsigned i = 0; i < 4; ++i) {
+			char counts[44];
+			q5_counts(counts, &app->switches, i);
+			field(i, 12, 45+42*i, 2, 25, app->io.input[i], WHITE, BACKGROUND);
+			field(i+4, 12, 66+42*i, 1, 40, counts, MUTED, BACKGROUND);
+		}
 		break;
 	case SURVEY:
 		survey(app);

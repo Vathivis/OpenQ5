@@ -66,6 +66,8 @@ def unpack_slot(elf_bytes, name):
 	check(next_addr == end and unpack_from("<II", raw, 304) == (ABI, base))
 	for i, word in enumerate(unpack_from("<76I", raw)):
 		want = STACK if not i else syms["diag_reset"] if i == 1 else 0 if i in RESERVED else syms["diag_fault"]
+		if i == 16+39 and "q5_usart3_irq" in syms:
+			want = syms["q5_usart3_irq"]
 		check(word == want, "Bad slot vector", name, i)
 	return bytes(raw), syms
 

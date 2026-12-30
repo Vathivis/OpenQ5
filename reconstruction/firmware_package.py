@@ -4,8 +4,7 @@
 # ///
 """Rebuild, exercise USB1 recovery and package only the reviewed native slots."""
 from io import BytesIO
-from pathlib import Path
-import sys
+from argparse import ArgumentParser
 
 from diagnostic_f103 import ORIGIN, check, digest
 from diagnostic_package import archive
@@ -15,7 +14,7 @@ import usb_client as client
 import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
-RELEASE = "dev-01"
+RELEASE = "dev-02"
 
 
 def previous_pair():
@@ -92,7 +91,31 @@ def upgrades(raw, slots, names, old):
 	print("PASS failed panel or calibration aborts trial and restarts the previous slot", flush=True)
 
 
-def package():
+def previous_install(raw, slots, names, old):
+	# The current hardware has DEV-01 A sequence 3 and USB1 B sequence 2.
+	# Keep this test optional so a clean build needs no prior binaries.
+	prev = client.load_bundle(release="dev-01")
+	pair = installed(raw, old)
+	at = usb.SLOTS["A"]-ORIGIN
+	prior = usb.header("A", prev["A"], 3).ljust(usb.PREFIX, b"\xff")+prev["A"]
+	mixed = pair[:at]+prior.ljust(usb.SIZE, b"\xff")+pair[at+usb.SIZE:]
+	current = target(prev, "A", 3)
+	b = Native(mixed, names, 0x8552)
+	check(b.transact() and b.auto() and client.info(b) == ("APP", current, "OK"))
+	client.healthy(b, current)
+	backup = b.flash_snapshot("A")
+	cable = Cable(b)
+	check(client.update(cable.client(), slots, install=True, release=RELEASE) == target(slots, "B", 4))
+	check(b.flash_snapshot("A") == backup and b.rx_interrupt() and not b.card.starts)
+	b = Native(b.cold_image(), names, 0x8552).boot("B")
+	check(b.rx_interrupt())
+	b.expect("M105", ROOM)
+	check(client.update(Cable(b).client(), prev, install=True, release="dev-01") == target(prev, "A", 5))
+	client.healthy(b, target(prev, "A", 5))
+	print("PASS DEV-01 A to DEV-02 B, cold start and return to DEV-01", flush=True)
+
+
+def package(with_previous=False):
 	raw, slots, names = images(True)
 	for name, payload in slots.items():
 		client.validate(name, payload, RELEASE)
@@ -100,6 +123,8 @@ def package():
 	previous = previous_pair()
 	verify(raw, slots, names)
 	upgrades(raw, slots, names, previous)
+	if with_previous:
+		previous_install(raw, slots, names, previous)
 	check(images() == (raw, slots, names), "ELF changed during tests")
 	payload = archive({name+".slot": data for name, data in slots.items()})
 	check(client.load_bundle(BytesIO(payload), release=RELEASE) == slots)
@@ -114,5 +139,6 @@ def package():
 
 
 if __name__ == "__main__":
-	check(len(sys.argv) == 1)
-	package()
+	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
+	parser.add_argument("--with-previous", action="store_true", help="Also test the local DEV-01 pair")
+	package(parser.parse_args().with_previous)

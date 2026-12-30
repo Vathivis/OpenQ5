@@ -4,7 +4,7 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-01"
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-02"
 #define Q5_LOCKS "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
 
 typedef struct {
@@ -30,7 +30,13 @@ typedef struct {
 } Q5Job;
 
 typedef struct {
+	uint8_t prior, stable, seen;
+	unsigned hits[4], releases[4];
+} Q5Switches;
+
+typedef struct {
 	DiagReadings io;
+	Q5Switches switches;
 	Q5Sample adc;
 	Q5Profile profile;
 	Q5Job jobs[Q5_FILES];
@@ -48,6 +54,8 @@ void q5_ui_update(Q5State *app);
 void q5_ui_touch(Q5State *app);
 int q5_ready(Q5State *app);
 void q5_stop(Q5State *app);
+void q5_switches(Q5State *app);
+char *q5_counts(char *buffer, const Q5Switches *switches, unsigned i);
 void q5_request(Q5State *app, const char *line);
 void q5_line(const char *text);
 int q5_equal(const char *a, const char *b);

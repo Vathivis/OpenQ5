@@ -1,0 +1,137 @@
+// Read the Q5 2 KiB settings chip via PB6 and PB7. The only transmitted
+// bytes are the two device selections and one address byte per read.
+#include "firmware.h"
+#include "machine_profile.h"
+#include "../../src/f103/settings.h"
+
+enum { CLOCK = BIT(6), DATA = BIT(7), BUS = CLOCK | DATA };
+#define LINES REG32(GPIOB+8)
+
+static void drive_low(unsigned pins) {
+	BSRR(GPIOB) = pins << 16;
+	diag_delay_us(5);
+}
+
+static void release(unsigned pins) {
+	BSRR(GPIOB) = pins;
+	diag_delay_us(5);
+}
+
+static int high_clock(void) {
+	release(CLOCK);
+	for (unsigned i = 0; i < 128; ++i)
+		if (LINES & CLOCK)
+			return 1;
+	return 0;
+}
+
+static int start(void) {
+	release(DATA);
+	if (!high_clock() || !(LINES & DATA))
+		return 0;
+	drive_low(DATA);
+	drive_low(CLOCK);
+	return 1;
+}
+
+static int stop(void) {
+	drive_low(DATA);
+	int ready = high_clock();
+	release(DATA);
+	return ready && (LINES & BUS) == BUS;
+}
+
+static int send_address(unsigned byte) {
+	for (unsigned bit = 128; bit; bit >>= 1) {
+		if (byte & bit)
+			release(DATA);
+		else
+			drive_low(DATA);
+		if (!high_clock() || !!(LINES & DATA) != !!(byte & bit)) {
+			drive_low(CLOCK);
+			return 0;
+		}
+		drive_low(CLOCK);
+	}
+	release(DATA);
+	int ack = high_clock() && !(LINES & DATA);
+	drive_low(CLOCK);
+	return ack;
+}
+
+static int receive_byte(uint8_t *out, int more) {
+	unsigned value = 0;
+	release(DATA);
+	for (unsigned i = 0; i < 8; ++i) {
+		if (!high_clock()) {
+			drive_low(CLOCK);
+			return 0;
+		}
+		value = 2*value+!!(LINES & DATA);
+		drive_low(CLOCK);
+	}
+	if (more)
+		drive_low(DATA);
+	int ready = high_clock();
+	drive_low(CLOCK);
+	release(DATA);
+	*out = value;
+	return ready;
+}
+
+// Random read with a repeated START. Never cross a 256-byte block in
+// one transaction. End the last byte with NACK, then release the bus.
+static int read_block(unsigned offset, uint8_t *buffer, unsigned count) {
+	unsigned device = 0xa0 | ((offset >> 8) << 1);
+	if (!count || offset >= 2048 || count > 256-(offset & 255) || !start())
+		return 0;
+	int success = send_address(device) && send_address(offset & 255) &&
+		start() && send_address(device | 1);
+	while (success && count) {
+		--count;
+		success = receive_byte(buffer++, count != 0);
+	}
+	return stop() && success;
+}
+
+static const char *read_fields(uint8_t *image) {
+	if ((LINES & BUS) != BUS)
+		return "EEPROM BUS BUSY";
+	for (unsigned i = 0; i < Q5_SETTINGS_BYTES; i += 256) {
+		unsigned count = Q5_SETTINGS_BYTES-i;
+		if (!read_block(i, image+i, count > 256 ? 256 : count))
+			return "EEPROM READ ERROR";
+	}
+	// The separate configuration copy has no EPR checksum. Require two
+	// identical observations for sensor, driver and polarity fields.
+	static const struct { uint16_t at, length; } groups[] = {
+		{0x66c, 13}, {0x6a0, 49}, {0x78c, 9}, {0x7a8, 1}
+	};
+	uint8_t second[49];
+	for (unsigned i = 0; i < sizeof(groups)/sizeof(*groups); ++i) {
+		unsigned at = groups[i].at, length = groups[i].length;
+		if (!read_block(at, image+at, length) || !read_block(at, second, length))
+			return "EEPROM READ ERROR";
+		for (unsigned j = 0; j < length; ++j)
+			if (image[at+j] != second[j])
+				return "EEPROM UNSTABLE";
+	}
+	return 0;
+}
+
+const char *q5_inspect_settings(Q5Machine *machine) {
+	static uint8_t image[2048];
+	if (!usb_safe())
+		return "EEPROM INHIBIT";
+	// Preload high, then select 2 MHz open drain. Never drive either
+	// bus line high. Refuse a missing pull-up or a busy bus.
+	BSRR(GPIOB) = BUS;
+	pin_mode(GPIOB, 6, 6);
+	pin_mode(GPIOB, 7, 6);
+	diag_delay_us(10);
+	const char *error = read_fields(image);
+	release(BUS);
+	pin_mode(GPIOB, 7, 4);
+	pin_mode(GPIOB, 6, 4);
+	return error ? error : q5_decode_settings(image, machine);
+}

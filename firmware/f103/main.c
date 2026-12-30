@@ -4,6 +4,7 @@
 #include "../../diagnostic/f103/board.c"
 #undef diag_main
 #include "firmware.h"
+#include "serial.h"
 
 _Noreturn void diag_main(void);
 
@@ -37,6 +38,7 @@ int q5_ready(Q5State *state) {
 }
 
 void q5_stop(Q5State *state) {
+	mask_irqs();
 	if (!diag_inhibit())
 		diag_fault();
 	// diag_inhibit gates peripheral clocks. The locked application uses
@@ -45,6 +47,7 @@ void q5_stop(Q5State *state) {
 	APB1 |= BIT(18) | BIT(14);
 	AHB |= BIT(8);
 	state->stopped = 1;
+	unmask_irqs();
 }
 
 static void dispatch(void) {
@@ -53,6 +56,7 @@ static void dispatch(void) {
 	if (matches(line, "Q5?")) {
 		usb_hello(app.slot);
 	} else if (matches(line, "Q5ENTER")) {
+		mask_irqs();
 		if (!diag_inhibit())
 			diag_fault();
 		usb_jump(BOOT);
@@ -65,17 +69,19 @@ static void dispatch(void) {
 			q5_line("ERR NOT READY");
 			return;
 		}
+		mask_irqs();
 		usb_request(line, length, app.slot);
+		unmask_irqs();
 		app.trial = ((const Header *)app.slot)->state != CONFIRMED;
 	} else {
 		q5_request(&app, line);
 	}
 }
 
-static void input(unsigned sr, unsigned now) {
-	unsigned c = DR & 255;
+static void input(unsigned byte, unsigned now) {
+	unsigned c = byte & 255;
 	received = now;
-	if (sr & 15)
+	if (byte >> 8)
 		rejected = 1;
 	if (c == '\n' || c == '\r') {
 		if (rejected) {
@@ -112,7 +118,7 @@ static void service(unsigned now) {
 	}
 	if (touch_time >= 40000) {
 		touch_time %= 40000;
-		diag_inputs(&app.io);
+		q5_switches(&app);
 		if (diag_panel_present()) {
 			diag_touch(&app.io);
 			q5_ui_touch(&app);
@@ -138,12 +144,13 @@ _Noreturn void diag_main(void) {
 	q5_adc_start();
 	q5_sense(&app);
 	diag_history(&app.io);
-	diag_inputs(&app.io);
+	q5_switches(&app);
 	diag_time(&app.io);
 	q5_ui_start(&app);
 	if (diag_panel_present())
 		diag_touch(&app.io);
 	serial_start();
+	q5_rx_start();
 	if (!inhibited())
 		diag_fault();
 	previous = received = REG32(0xe000e018);
@@ -151,10 +158,10 @@ _Noreturn void diag_main(void) {
 	q5_line(Q5_LOCKS);
 	usb_hello(app.slot);
 	for (;;) {
-		unsigned sr = SR;
+		int byte = q5_rx_take();
 		unsigned now = REG32(0xe000e018);
-		if (sr & (BIT(5) | 15)) {
-			input(sr, now);
+		if (byte >= 0) {
+			input(byte, now);
 			continue;
 		}
 		if (!inhibited())

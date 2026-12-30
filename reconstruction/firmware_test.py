@@ -6,15 +6,18 @@
 from struct import pack_into
 import sys
 
+import unicorn as uc
+from unicorn import arm_const as arm
+
 from diagnostic_card import filesystem
 from diagnostic_devices import ADC, PC, RCC, Sensors
-from diagnostic_f103 import check
-from diagnostic_test import GPIOA, GPIOC, VTOR
+from diagnostic_f103 import ORIGIN, check
+from diagnostic_test import GPIOA, GPIOC, USART, VTOR
 from firmware_f103 import OUT, images
-from usb_f103 import PREFIX, SLOTS
+from usb_f103 import PREFIX, SLOTS, unpack_slot
 from usb_model import Machine
 
-IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-01"
+IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-02"
 LOCKS = "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
 ROOM = "ok T:25.0 /0.0 B:20.0 /0.0 @:0 B@:0"
 DEFAULT = "Q5 grid=10 rim=0 source=DEFAULT"
@@ -87,6 +90,37 @@ class Native(Machine):
 	def __init__(self, raw, names, lcd=0xffff):
 		super().__init__(raw, names, lcd)
 		self.sensors = Calibrated(self)
+
+	def rx_interrupt(self):
+		return self.get(VTOR) != ORIGIN and self.get(USART+12, 2) == 0x202c and self.get(0xe000e104) == 128 \
+			and self.get(0xe000e427, 1) == 128
+
+	def write(self, u, access, addr, width, value, context):
+		if addr in (0xe000e104, 0xe000e427):
+			check(self.get(VTOR) in (SLOTS["A"]+PREFIX, SLOTS["B"]+PREFIX))
+			check(width == (4 if addr == 0xe000e104 else 1) and value == 128)
+			check(self.u.reg_read(arm.UC_ARM_REG_PRIMASK) == 1)
+			self.guard.check_idle()
+			return
+		super().write(u, access, addr, width, value, context)
+
+	def interrupt(self, data, error=None):
+		# Execute the actual vector handler with an emulated exception
+		# frame. Keep the interrupted foreground register state intact.
+		u = self.u
+		check(self.rx_interrupt() and not self.rx)
+		handler = self.get(self.get(VTOR)+55*4)
+		foreground = u.context_save()
+		sp = u.reg_read(arm.UC_ARM_REG_MSP)-32
+		for i, byte in enumerate(data):
+			self.rx.append((byte, 8 if error == i else 0))
+			u.reg_write(arm.UC_ARM_REG_MSP, sp)
+			u.reg_write(arm.UC_ARM_REG_LR, ORIGIN | 1)
+			u.reg_write(arm.UC_ARM_REG_XPSR, 1 << 24)
+			u.reg_write(arm.UC_ARM_REG_PRIMASK, 0)
+			u.emu_start(handler, ORIGIN, count=500)
+			check(not self.rx and u.reg_read(arm.UC_ARM_REG_PC) == ORIGIN and u.reg_read(arm.UC_ARM_REG_MSP) == sp)
+		u.context_restore(foreground)
 
 	def boot(self, name="A"):
 		self.protected = SLOTS[name]
@@ -273,6 +307,12 @@ def panel_tests(raw, names):
 				(60, 185, "profile"), (230, 186, "system")):
 			touch(b, x, y)
 			capture(page)
+			if page == "profile":
+				from native_survey_test import point
+				for k in range(169):
+					px, py, _ = point(13, 89, k)
+					x, y = 84+int(px*72/7600), 123-int(py*72/7600)
+					check(panel.screen[y*320+x] == (0x572f if k else 0xfe8a), "Missing survey node", k)
 			if page == "files":
 				b.expect("M503", "Q5 grid=13 rim=89 source=Q5.CFG", "ok")
 				touch(b, 254, 185)
@@ -295,7 +335,86 @@ def panel_tests(raw, names):
 		print("PASS panel", hex(lcd), len(seen), "views, five-point alignment, stop", flush=True)
 
 
+def previews(raw, names):
+	from native_survey_test import point
+	b = Native(raw, names).boot()
+	for n in range(5, 14):
+		for rim in (0, 89):
+			profile(b, (f"grid={n}"+("\nrim=89" if rim else "")).encode())
+			check("SD READY" in b.command("M21"))
+			before = b.card.starts
+			expected = ["PREVIEW ONLY 80 UNITS/MM"]
+			for order in range(n*n):
+				x, y, index = point(n, rim, order)
+				expected.append(f"NODE {index} X:{x} Y:{y}")
+			b.expect("GRID?", *expected, "ok")
+			check(b.card.starts == before)
+	profile(b, b"grid=14")
+	check("Q5.CFG INVALID" in b.command("M21"))
+	b.expect("GRID?", "NO PROFILE", "ok")
+	b.expect("G33", "Error:Command disabled")
+	check(not b.program and not b.erase)
+	print("PASS serial preview of all 1578 survey points plus missing profile and disabled probing", flush=True)
+
+
+def switches(raw, names):
+	b = Native(raw, names).boot()
+	keys = ("X", "Y", "Z", "PROBE")
+	def set_inputs(mask):
+		b.put(GPIOA+8, ((mask & 1) << 15) | ((mask & 2) << 11) | int(not mask & 8) << 11, 4)
+		b.put(GPIOC+8, (mask & 4) << 2, 4)
+		b.tick_us()
+	for i in range(4):
+		set_inputs(1 << i)
+		set_inputs(0)
+		b.expect("SWITCHES?", *(f"{name} OPEN HITS {int(j<i)}  RELEASES {int(j<i)}"
+			for j, name in enumerate(keys)), "ok")
+		set_inputs(1 << i)
+		set_inputs(1 << i)
+		check(b.command("SWITCHES?")[i] == keys[i]+" ACTIVE HITS 1  RELEASES 0")
+		set_inputs(0)
+		set_inputs(0)
+	b.expect("SWITCHES?", *(name+" OPEN HITS 1  RELEASES 1" for name in keys), "ok")
+	print("PASS switch history after bounce, contact and release on all four inputs", flush=True)
+
+
+def uart(raw, names):
+	b = Native(raw, names, 0x8552).boot()
+	check(b.rx_interrupt())
+	_, syms = unpack_slot((OUT/"A.elf").read_bytes(), "A")
+	u = b.u
+	start = syms["q5_adc_compare"] & ~1
+	hook = u.hook_add(uc.UC_HOOK_CODE, lambda cpu, *args: cpu.emu_stop(), begin=start, end=start)
+	b.rx.extend((byte, 0) for byte in b"ADC?\n")
+	b.empty = 0
+	u.emu_start(u.reg_read(arm.UC_ARM_REG_PC) | 1, 0, count=50000)
+	u.hook_del(hook)
+	check(u.reg_read(arm.UC_ARM_REG_PC) == start and not u.reg_read(arm.UC_ARM_REG_PRIMASK))
+	b.interrupt(b"M115\nSTATUS\nM105\n")
+	rows = b.transact()
+	check(rows[0].startswith("RAW 239.5") and rows[-5:] == [IDENTITY, "ok", LOCKS, "ok", ROOM], rows)
+	for _ in range(3):
+		b.interrupt(b"M115\n"*48)
+		check(b.transact() == [IDENTITY, "ok"]*48)
+	b.interrupt(b"Q5ENTER\n", error=3)
+	check(b.transact() == ["ERR LINE"])
+	b.interrupt(b"X"*256+b"Q5ENTER\n")
+	check(b.transact() == [])
+	b.expect("M115", "ERR LINE")
+	b.expect("M115", IDENTITY, "ok")
+	rows = b.command("UART?")
+	check(rows[0].endswith(" ERR:1 DROP:9"), rows)
+	check(b.get(VTOR) == SLOTS["A"]+PREFIX and not b.erase and not b.program)
+	print("PASS USART3 vector, concurrent ADC, FIFO wrap, overrun and truncated command rejection", flush=True)
+
+
 def verify(raw, slots, names):
+	from firmware_settings_test import number_tests, settings_tests
+	number_tests()
+	settings_tests(Native, raw, names)
+	uart(raw, names)
+	previews(raw, names)
+	switches(raw, names)
 	sensor_tests(raw, names)
 	storage_tests(raw, names)
 	commands(raw, names)
@@ -304,4 +423,4 @@ def verify(raw, slots, names):
 
 if __name__ == "__main__":
 	check(len(sys.argv) == 1)
-	verify(*images())
+	verify(*images(True))

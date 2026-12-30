@@ -10,6 +10,15 @@ enum {
 	Q5_MESH_CELLS = 25
 };
 
+static inline uint8_t q5_settings_sum(const volatile uint8_t *bytes) {
+	uint8_t sum = 0;
+	for (unsigned i = 0; i < Q5_SETTINGS_BYTES; ++i) {
+		if (i != Q5_CHECKSUM_OFFSET)
+			sum += bytes[i];
+	}
+	return sum;
+}
+
 uint8_t q5_settings_checksum(void);
 void q5_refresh_checksum(void);
 void q5_nv_int32(unsigned offset, int32_t value);

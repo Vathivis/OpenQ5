@@ -8,12 +8,7 @@ static volatile uint8_t *const mirror = (volatile uint8_t *)Q5_MIRROR;
 
 // 0x37db0. The checksum covers the settings block, excluding its own byte.
 uint8_t q5_settings_checksum(void) {
-	uint8_t sum = 0;
-	for (unsigned i = 0; i < Q5_SETTINGS_BYTES; ++i) {
-		if (i != Q5_CHECKSUM_OFFSET)
-			sum += mirror[i];
-	}
-	return sum;
+	return q5_settings_sum(mirror);
 }
 
 // 0x37e00. Avoid an EEPROM write if the RAM copy is already current.

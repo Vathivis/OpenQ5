@@ -18,9 +18,10 @@ OUT = Path("build/openq5-f103")
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
-	*(s for s in usb.COMMON if s.name != "port.c"),
+	NATIVE/"startup.S", *(s for s in usb.COMMON if s.name not in ("port.c", "entry.S")),
 	SOURCE/"monitor.c", SOURCE/"card.c",
-	*(NATIVE/name for name in ("main.c", "adc.c", "display.c", "commands.c", "storage.c", "profile.c")),
+	*(NATIVE/name for name in ("main.c", "serial.c", "eeprom.c", "machine_profile.c",
+		"adc.c", "display.c", "commands.c", "storage.c", "profile.c", "survey.c")),
 	*(build.SRC/name for name in ("sd_file.c", "sd_list.c", "sd_fat.c", "sd_name.c")),
 )
 
@@ -53,7 +54,7 @@ def images(rebuild=False):
 		raw, slots, names = usb.images()
 		for name, data in slots.items():
 			_, syms = usb.unpack_slot((OUT/(name+".elf")).read_bytes(), name)
-			check({"q5_file_read", "openq5_next_entry", "q5_sense", "q5_request", "q5_stop"} <= syms.keys())
+			check({"q5_decode_settings", "q5_grid_point", "q5_usart3_irq", "q5_file_read", "openq5_next_entry", "q5_sense", "q5_request", "q5_stop"} <= syms.keys())
 			check(not {"q5_file_write", "diag02_main", "diag02_temperatures"} & syms.keys())
 			# The recovered FAT reader can flush a dirty window. The only
 			# linked implementation must be "movs r0, #4; bx lr" (protected).

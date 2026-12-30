@@ -1,4 +1,7 @@
 #include "firmware.h"
+#include "serial.h"
+#include "machine_profile.h"
+#include "survey.h"
 
 static void measurements(const char *label, const Q5Sample *sample) {
 	char line[88];
@@ -34,6 +37,68 @@ static void inputs(DiagReadings *r) {
 	diag_inputs(r);
 	for (unsigned i = 0; i < 4; ++i)
 		q5_line(r->input[i]);
+}
+
+void q5_switches(Q5State *app) {
+	diag_inputs(&app->io);
+	unsigned a = REG32(GPIOA+8), c = REG32(GPIOC+8);
+	unsigned active = !!(a & BIT(15)) | (!!(a & BIT(12)) << 1) |
+		(!!(c & BIT(4)) << 2) | (!(a & BIT(11)) << 3);
+	Q5Switches *sw = &app->switches;
+	if (!sw->seen) {
+		sw->seen = 1;
+		sw->stable = active;
+	}
+	// Count a change only after two matching background samples.
+	// These are display statistics. Never use them for a motion limit.
+	unsigned changed = (sw->stable ^ active) & ~(active ^ sw->prior);
+	for (unsigned i = 0; i < 4; ++i) {
+		if (changed & BIT(i)) {
+			if (active & BIT(i))
+				++sw->hits[i];
+			else
+				++sw->releases[i];
+		}
+	}
+	sw->prior = active;
+	sw->stable ^= changed;
+}
+
+char *q5_counts(char *p, const Q5Switches *sw, unsigned i) {
+	p = number(append(p, "HITS "), sw->hits[i]);
+	return number(append(p, "  RELEASES "), sw->releases[i]);
+}
+
+static void switch_report(const Q5Switches *sw) {
+	static const char *const label[] = {"X ", "Y ", "Z ", "PROBE "};
+	char line[64];
+	for (unsigned i = 0; i < 4; ++i) {
+		char *p = append(line, label[i]);
+		q5_counts(append(p, sw->stable & BIT(i) ? "ACTIVE " : "OPEN "), sw, i);
+		q5_line(line);
+	}
+}
+
+static char *signed_steps(char *p, int value) {
+	if (value < 0)
+		*p++ = '-';
+	return number(p, value < 0 ? -value : value);
+}
+
+static void preview(const Q5Profile *config) {
+	Q5Node point;
+	char text[80];
+	if (!q5_grid_point(config->grid, config->rim, 0, &point)) {
+		q5_line("NO PROFILE");
+		return;
+	}
+	q5_line("PREVIEW ONLY 80 UNITS/MM");
+	for (unsigned i = 0; q5_grid_point(config->grid, config->rim, i, &point); ++i) {
+		char *p = number(append(text, "NODE "), point.index);
+		p = signed_steps(append(p, " X:"), point.x);
+		signed_steps(append(p, " Y:"), point.y);
+		q5_line(text);
+	}
 }
 
 static void configuration(const Q5State *app) {
@@ -91,6 +156,14 @@ void q5_request(Q5State *app, const char *line) {
 	} else if (q5_equal(line, "M105")) {
 		temperatures(app);
 		return;
+	} else if (q5_equal(line, "UART?")) {
+		char stats[72];
+		char *p = number(append(stats, "UART RX:"), q5_rx_count());
+		p = number(append(p, " ERR:"), q5_rx_errors());
+		number(append(p, " DROP:"), q5_rx_drops());
+		q5_line(stats);
+	} else if (q5_equal(line, "SWITCHES?")) {
+		switch_report(&app->switches);
 	} else if (q5_equal(line, "M119")) {
 		inputs(&app->io);
 	} else if (q5_equal(line, "M114")) {
@@ -102,6 +175,15 @@ void q5_request(Q5State *app, const char *line) {
 	} else if (app->stopped) {
 		q5_line("Error:Stopped. Reset required.");
 		return;
+	} else if (q5_equal(line, "GRID?")) {
+		preview(&app->profile);
+	} else if (q5_equal(line, "SETTINGS?")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_line("EEPROM CHECKING");
+		q5_report_settings();
 	} else if (q5_equal(line, "ADC?")) {
 		Q5Comparison result;
 		const char *error = q5_adc_compare(&result);
