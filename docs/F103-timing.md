@@ -67,3 +67,22 @@ The [package test](../reconstruction/controller_package.py) rebuilds DEV-04, che
 | B | `0x08046200` | 48,792 | `1694015F` | `8648121603596b191acaf6ee75150b611f35f9afbb8232dbdee8c2f6532fc74b` |
 
 The local file `build/openq5-f103/timed/OpenQ5-F103-DEV-05.zip` contains 72,244 bytes. Its SHA-256 is `f52a2df4c19f615d6e6b7db3b220715878d5d1089ba3cd7c5ba81a9c11473af9`. The [USB1 client](F103-usb.md) uses `--release dev-05`. The ZIP cannot install the monitor or update a stock board through the SD slot.
+
+## Q5 hardware result
+
+On 30 December 2026 the printer ran DEV-04 in B, sequence 6. The PC checked its identity, confirmed state, saved simulation result, physical inputs, sensor readings and lock reports. The USB1 monitor accepted 48,792 bytes into RAM and returned `A672C938`. The PC checked the selected application again before the first flash write. The monitor then returned the same CRC for the staged A image.
+
+DEV-05 started as a trial. The Q5 reported the expected application ID, both output locks and working ADC and panel checks. The PC confirmed A, sequence 7, returned to the USB1 selector and ran the selected application. The new session and both checks passed. The transfer and checks took 606.66 seconds. DEV-04 remained in B. This was a software restart through USB1. Loss of power and recovery from a failed trial still require separate evidence.
+
+The two on-board checks used TIM2 and measured cold temperature inputs. They counted events in RAM. The PC queried the board during each run.
+
+| Test | Final events / interrupts | X / Y / Z / E | Elapsed (µs) | Max late (µs) | Max handler (µs) | Refills / sensor pairs |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| PATH | 782 / 782 | 775 / 660 / 389 / 0 | 724,017 | 14 | 97 | 33 / 10 |
+| FAST | 3,200 / 3,200 | 3,200 / 3,200 / 3,200 / 0 | 848,530 | 14 | 97 | 184 / 11 |
+
+Both results had fault 0. Both elapsed times were 90 µs above the scheduled duration, including time inside the last handler. The longest observed handler occupied almost half of a 200 µs interval. These values only cover two paths on this board with the actuator pins locked.
+
+**Use only completed DEV-05 reports for exact totals.** In one live FAST reply the first line of counts showed 45 events and the next showed 51 steps on each tower. In another reply it reported 1,162 events, 1,163 interrupts and 1,185 / 1,185 / 1,186 steps. The handler continued to update the fields while the foreground sent each line. The final replies were stable.
+
+The temporary 13 by 13 profile with the 89 mm second ring completed in 42.7 s over USB. It used two model commands, eight input bytes, 338,120 events, 518,969 ms of simulated time and 169 virtual contacts. The X / Y / Z / E counts were 275,068 / 268,486 / 223,010 / 0. Fault and detail were zero. Before and after this test, `M503` returned `Q5 grid=10 rim=0 source=DEFAULT`. The final measured temperatures were 21.2 °C and 20.6 °C. Both power reports and both targets stayed at zero. The UART reported no errors or dropped bytes. No file was selected and no hardware output test ran. The additional touchscreen controls still need a user check.

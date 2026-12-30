@@ -44,7 +44,9 @@ The [DEV-02 test](F103-native.md#dev-02-hardware-result) moved from DEV-01 A to 
 
 The [DEV-03 test](F103-native.md#dev-03-hardware-result) moved from DEV-02 B to DEV-03 A. The Q5 verified CRC `E1AB8AC2` and reported sequence 5 after confirmation, selector restart and an independent watchdog reset. The original USB1 monitor stayed in place. DEV-02 was then available in B.
 
-The [DEV-04 test](F103-controller.md#q5-hardware-result) moved from DEV-03 A to DEV-04 B. RAM and flash checks matched `AB4055B1`. Confirmation and a new connection showed sequence 6. The controller completed both simulations with heaters and motors locked. DEV-03 remains in A.
+The [DEV-04 test](F103-controller.md#q5-hardware-result) moved from DEV-03 A to DEV-04 B. RAM and flash checks matched `AB4055B1`. Confirmation and a new connection showed sequence 6. The controller completed both simulations with heaters and motors locked. DEV-03 was the backup at that point.
+
+The [DEV-05 test](F103-timing.md#q5-hardware-result) moved from DEV-04 B to DEV-05 A. RAM and flash checks matched `A672C938`. Both the selector and a separate connection showed sequence 7. The printer completed the timed paths and the 169-contact simulation with actuator outputs locked. DEV-04 remains in B.
 
 ## One-time SD installation
 
