@@ -4,6 +4,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[DEV-13 two-pass homing](docs/F103-two-pass.md) passed in the ARM emulator.** The controller checks each switch a second time, applies the three saved offsets and keeps the motors on for one planned 8 mm move. The two USB slots passed with simulated inputs. No DEV-13 motion has been tested on the printer.
+
 **[DEV-12 homing on the Q5](docs/F103-full-home.md#dev-12-hardware-result).** All three carriages reached their own switches in one continuous approach. The Q5 then sent 800 steps down to each tower, a nominal 10 mm. The owner saw the carriages move down together and stay in place after the motors released. The test clears the position at restart. It does not establish a calibrated origin for printing.
 
 **[Earlier DEV-11 full travel test](docs/F103-full-home.md#first-continuous-approach).** The carriages reached all three upper switches. Y closed between two input reads and stopped the run before descent. The [ARM replay](docs/F103-full-home.md#reproduce-the-stop) reproduced the stop and verified the DEV-12 fix.

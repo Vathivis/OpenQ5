@@ -62,6 +62,8 @@ The [DEV-11 update](F103-full-home.md#q5-hardware-result) moved from B to A. The
 
 The [DEV-12 update](F103-full-home.md#dev-12-hardware-result) moved from A to B. The 60,744-byte application passed both CRC checks with `CF8FBC28`. The Q5 confirmed B at sequence 14. It restarted in B after the locked watchdog check and after the supervised homing cycle. A retained DEV-11.
 
+The [DEV-13 two-pass build](F103-two-pass.md) has passed the modeled upgrade from DEV-12, a missing confirmation reply and fallback after a failed trial. The local bundle contains two 61,200-byte applications. The last confirmed hardware version remains DEV-12 in B.
+
 ## One-time SD installation
 
 The [recovery record](F103-recovery.md) applies to this controller. Keep a separate known working SD recovery image. A physical rollback from this target still needs a test. Keep heater and motor loads isolated for the first bench test. A software status report cannot measure heater power.
