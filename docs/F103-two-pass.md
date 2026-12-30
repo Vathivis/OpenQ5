@@ -54,6 +54,23 @@ The [first test](../reconstruction/two_pass_test.py) reads the actual GPIO write
 
 Both 61,200-byte applications linked with 19,704 bytes of static RAM and 43,416 bytes between the end of static data and the stack top. The model verified the transfer from DEV-12 in B to DEV-13 in A, the next transfer to B, a missing confirmation reply, and recovery after failed display or ADC checks. The CRC values are `5CE94FAA` for A and `B7441C32` for B. These are local development builds. No USB bundle is in Git.
 
+## Stop checks at the first planned move
+
+The [transition test](../reconstruction/reference_boundary_test.py) closes X and Y between the two switch reads on the second approach. The controller sends 160 repeat steps on X and Y, then six more on Z alone. The three alignment counts are 186, 178 and 160. In the successful case all 640 planned groups follow. This gives 1,175 pulse groups and 36 watchdog refreshes.
+
+With a serial stop, a switch closure, a sensor at its upper rail or a conversion timeout at the start of the planned line, each run ends at 535 groups. No travel step occurs. A separate pair of tests fails the last bed conversion in a window during the second approach. Each stops at group 191, before the next watchdog refresh at group 192. The emulator checks heater outputs, driver disables and the order of the step writes up to the final report. It stops before the physical watchdog would reset the board.
+
+The [temperature check](../reconstruction/cold_window_test.py) varies one conversion through all 4,096 counts on each channel in both ARM slots. The locked check uses 4 ms intervals. During motion the board takes 16 new pairs per scheduled interval. A rail reading stops the check after both conversions of the pair finish. A timeout sets a persistent ADC fault. A new serial byte received after the last check before a step can still be followed by one pulse group. The planned 5 and 10 ms intervals exclude the time spent sending and checking the pulses.
+
+The raw and filtered limits apply at different stages. Each individual count must be between 3,847 and 4,012. The filter discards the low two bits of each conversion, then rescales the sum. A steady 3,847 becomes 3,844 and fails the filtered temperature check. A steady 3,975 becomes 3,972 and passes if the two sensors agree. These results describe the integer calculation. They cannot establish actual sensor accuracy or nozzle clearance.
+
+Run the two checks separately or use `native_suite.py --two-pass`.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/reference_boundary_test.py
+uv run --offline --python 3.15t reconstruction/cold_window_test.py
+```
+
 ## Remaining checks
 
 Measure the repeat contacts, the actual vertical move and the released position on the Q5. Check sustained timing and position retention separately. The physical probe, workspace limits, live thermal control and printing still need independent verification. The native tests do not change the 942 verified stock functions or the 20 partial functions.

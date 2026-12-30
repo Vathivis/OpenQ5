@@ -136,9 +136,9 @@ void q5_sense(Q5State *app) {
 }
 
 #if OPENQ5_REVISION >= 8
-// Match the stock reduction of the two least significant bits. Use
-// 16 new pairs per 4 ms interval. Nothing from a prior interval can
-// make a disconnected or stalled input pass this check.
+// Match the stock reduction of the two least significant bits.
+// Read 16 new pairs for each check. The locked scan checks every 4 ms.
+// A moving test checks once per scheduled interval, before its pulse.
 static int permitted(int tool, int bed) {
 	return tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320 &&
 		tool-bed <= 50 && bed-tool <= 50;

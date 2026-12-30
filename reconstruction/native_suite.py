@@ -142,6 +142,8 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		client_tests(raw, names, revision=12)
 	if two_pass:
 		from bench_client_test import run as client
+		from cold_window_test import verify as cold_windows
+		from reference_boundary_test import verify as boundaries
 		from two_pass_test import verify as two_pass_tests, travel
 		from firmware_f103 import images
 		from timing_client_test import verify as client_tests
@@ -152,6 +154,8 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		for name, data in slots.items():
 			validate(name, data, "dev-13")
 		two_pass_tests(raw, slots, names)
+		cold_windows(slots)
+		boundaries(raw, slots, names)
 		travel(raw, names)
 		travel(raw, names, missing=True)
 		client_tests(raw, names, revision=13)
