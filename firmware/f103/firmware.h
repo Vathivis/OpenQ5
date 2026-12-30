@@ -4,7 +4,7 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-02"
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-03"
 #define Q5_LOCKS "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
 
 typedef struct {
@@ -41,7 +41,7 @@ typedef struct {
 	Q5Profile profile;
 	Q5Job jobs[Q5_FILES];
 	unsigned files, more, slot, sequence;
-	int trial, stopped;
+	int trial, stopped, update_pending;
 } Q5State;
 
 const char *q5_adc_start(void);

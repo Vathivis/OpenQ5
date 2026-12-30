@@ -14,7 +14,7 @@ import usb_client as client
 import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
-RELEASE = "dev-02"
+RELEASE = "dev-03"
 
 
 def previous_pair():
@@ -42,6 +42,16 @@ def installed(raw, slots):
 	return data
 
 
+class TrialCable(Cable):
+	def write(self, data):
+		result = super().write(data)
+		if data == b"\n" and self.records[-1].startswith(b"!T"):
+			for mode in ("LOWER", "NOZZLE", "BED", "TIMER"):
+				self.board.expect("BENCH "+mode, "CHECKING LOCKED", "Error:Bench blocked INHIBIT")
+			check(not self.board.card.starts)
+		return result
+
+
 def upgrades(raw, slots, names, old):
 	current, next_image = target(old, "B", 2), target(slots, "A", 3)
 	ab = installed(raw, old)
@@ -49,7 +59,7 @@ def upgrades(raw, slots, names, old):
 	b.protected = usb.SLOTS["B"]
 	check(b.transact() and b.auto() and client.info(b) == ("APP", current, "OK"))
 	before = b.cold_image()
-	cable = Cable(b)
+	cable = TrialCable(b)
 	link = cable.client()
 	rejected(client.update, link, slots, install=True)
 	rejected(client.update, link, {**slots, "B": old["B"]}, install=True, release=RELEASE)
@@ -91,28 +101,30 @@ def upgrades(raw, slots, names, old):
 	print("PASS failed panel or calibration aborts trial and restarts the previous slot", flush=True)
 
 
-def previous_install(raw, slots, names, old):
-	# The current hardware has DEV-01 A sequence 3 and USB1 B sequence 2.
-	# Keep this test optional so a clean build needs no prior binaries.
-	prev = client.load_bundle(release="dev-01")
-	pair = installed(raw, old)
-	at = usb.SLOTS["A"]-ORIGIN
-	prior = usb.header("A", prev["A"], 3).ljust(usb.PREFIX, b"\xff")+prev["A"]
-	mixed = pair[:at]+prior.ljust(usb.SIZE, b"\xff")+pair[at+usb.SIZE:]
-	current = target(prev, "A", 3)
+def previous_install(raw, slots, names):
+	# Match this board before the upgrade. Neither earlier ZIP is required
+	# for a clean build or for the original USB1 migration tests.
+	first = client.load_bundle(release="dev-01")
+	prev = client.load_bundle(release="dev-02")
+	mixed = raw[:usb.SLOTS["A"]-ORIGIN]
+	for n, name, pair in ((3, "A", first), (4, "B", prev)):
+		header = usb.header(name, pair[name], n).ljust(usb.PREFIX, b"\xff")
+		mixed += (header+pair[name]).ljust(usb.SIZE, b"\xff")
+	current = target(prev, "B", 4)
 	b = Native(mixed, names, 0x8552)
+	b.protected = usb.SLOTS["B"]
 	check(b.transact() and b.auto() and client.info(b) == ("APP", current, "OK"))
 	client.healthy(b, current)
-	backup = b.flash_snapshot("A")
+	backup = b.flash_snapshot("B")
 	cable = Cable(b)
-	check(client.update(cable.client(), slots, install=True, release=RELEASE) == target(slots, "B", 4))
-	check(b.flash_snapshot("A") == backup and b.rx_interrupt() and not b.card.starts)
-	b = Native(b.cold_image(), names, 0x8552).boot("B")
+	check(client.update(cable.client(), slots, install=True, release=RELEASE) == target(slots, "A", 5))
+	check(b.flash_snapshot("B") == backup and b.rx_interrupt() and not b.card.starts)
+	b = Native(b.cold_image(), names, 0x8552).boot("A")
 	check(b.rx_interrupt())
 	b.expect("M105", ROOM)
-	check(client.update(Cable(b).client(), prev, install=True, release="dev-01") == target(prev, "A", 5))
-	client.healthy(b, target(prev, "A", 5))
-	print("PASS DEV-01 A to DEV-02 B, cold start and return to DEV-01", flush=True)
+	check(client.update(Cable(b).client(), prev, install=True, release="dev-02") == target(prev, "B", 6))
+	client.healthy(b, target(prev, "B", 6))
+	print("PASS DEV-02 B to DEV-03 A, cold start and return to DEV-02", flush=True)
 
 
 def package(with_previous=False):
@@ -124,7 +136,7 @@ def package(with_previous=False):
 	verify(raw, slots, names)
 	upgrades(raw, slots, names, previous)
 	if with_previous:
-		previous_install(raw, slots, names, previous)
+		previous_install(raw, slots, names)
 	check(images() == (raw, slots, names), "ELF changed during tests")
 	payload = archive({name+".slot": data for name, data in slots.items()})
 	check(client.load_bundle(BytesIO(payload), release=RELEASE) == slots)
@@ -140,5 +152,5 @@ def package(with_previous=False):
 
 if __name__ == "__main__":
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
-	parser.add_argument("--with-previous", action="store_true", help="Also test the local DEV-01 pair")
+	parser.add_argument("--with-previous", action="store_true", help="Also test the local DEV-01 and DEV-02 pairs")
 	package(parser.parse_args().with_previous)

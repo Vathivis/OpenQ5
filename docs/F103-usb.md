@@ -55,7 +55,7 @@ The SD candidate includes the updater and slot A. It does not initialize slot B.
 
 ## PC commands
 
-The default pair, `--release usb1`, installs the original DIAG-02 Tools. To select the [native application](F103-native.md), use `--release dev-02` (or `--release dev-01` with its earlier local package) on both `check` and `install`. A `check` transfers to RAM and restarts the confirmed default. An `install` writes to the inactive slot. A ZIP with mismatched slots fails before transfer.
+The default pair, `--release usb1`, installs the original DIAG-02 Tools. To select the [native application](F103-native.md), use `--release dev-03` (or `--release dev-02` or `--release dev-01` with the corresponding earlier local package) on both `check` and `install`. A `check` transfers to RAM and restarts the confirmed default. An `install` writes to the inactive slot. A ZIP with mismatched slots fails before transfer. DEV-03 contains [supervised checks](F103-bench.md). All checks that can activate an output require local confirmation and a live PC session. The updater does not start them.
 
 Run these commands individually at the repository root. Select the Q5 CH340 port explicitly. The client uses 115200 baud, 8N1 with DTR and RTS off. Opening the port can still restart this controller. Stop other serial clients first.
 

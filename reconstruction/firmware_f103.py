@@ -21,7 +21,8 @@ SOURCES = (
 	NATIVE/"startup.S", *(s for s in usb.COMMON if s.name not in ("port.c", "entry.S")),
 	SOURCE/"monitor.c", SOURCE/"card.c",
 	*(NATIVE/name for name in ("main.c", "serial.c", "eeprom.c", "machine_profile.c",
-		"adc.c", "display.c", "commands.c", "storage.c", "profile.c", "survey.c")),
+		"adc.c", "display.c", "commands.c", "storage.c", "profile.c", "survey.c",
+		"delta.c", "path.c", "bench.c")),
 	*(build.SRC/name for name in ("sd_file.c", "sd_list.c", "sd_fat.c", "sd_name.c")),
 )
 
@@ -54,7 +55,8 @@ def images(rebuild=False):
 		raw, slots, names = usb.images()
 		for name, data in slots.items():
 			_, syms = usb.unpack_slot((OUT/(name+".elf")).read_bytes(), name)
-			check({"q5_decode_settings", "q5_grid_point", "q5_usart3_irq", "q5_file_read", "openq5_next_entry", "q5_sense", "q5_request", "q5_stop"} <= syms.keys())
+			check({"q5_bench_request", "q5_delta_setup", "q5_path_next", "q5_dda_next",
+				"q5_decode_settings", "q5_grid_point", "q5_usart3_irq", "q5_file_read", "openq5_next_entry", "q5_sense", "q5_request", "q5_stop"} <= syms.keys())
 			check(not {"q5_file_write", "diag02_main", "diag02_temperatures"} & syms.keys())
 			# The recovered FAT reader can flush a dirty window. The only
 			# linked implementation must be "movs r0, #4; bx lr" (protected).

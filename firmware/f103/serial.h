@@ -6,6 +6,7 @@
 void q5_usart3_irq(void);
 void q5_rx_start(void);
 int q5_rx_take(void);
+unsigned q5_rx_period_time(void);
 unsigned q5_rx_count(void);
 unsigned q5_rx_errors(void);
 unsigned q5_rx_drops(void);

@@ -17,7 +17,7 @@ from firmware_f103 import OUT, images
 from usb_f103 import PREFIX, SLOTS, unpack_slot
 from usb_model import Machine
 
-IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-02"
+IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-03"
 LOCKS = "DIAG ONLY HEAT:LOCKED MOTION:LOCKED WRITES:OFF"
 ROOM = "ok T:25.0 /0.0 B:20.0 /0.0 @:0 B@:0"
 DEFAULT = "Q5 grid=10 rim=0 source=DEFAULT"
@@ -409,6 +409,7 @@ def uart(raw, names):
 
 
 def verify(raw, slots, names):
+	from firmware_bench_test import verify as bench_tests
 	from firmware_settings_test import number_tests, settings_tests
 	number_tests()
 	settings_tests(Native, raw, names)
@@ -419,6 +420,7 @@ def verify(raw, slots, names):
 	storage_tests(raw, names)
 	commands(raw, names)
 	panel_tests(raw, names)
+	bench_tests(raw, names)
 
 
 if __name__ == "__main__":

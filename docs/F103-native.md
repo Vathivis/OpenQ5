@@ -1,6 +1,6 @@
 # OpenQ5 F103 native application
 
-**DEV-02 is a development build for an idle Q5 with the USB1 monitor.** It has no print command, motor drive, heater control, homing, extrusion, probe movement or settings write. A test of this build cannot qualify those functions. The planned first release is 2.6.
+**DEV-03 is a development build for an idle Q5 with the USB1 monitor.** It starts with heat and motion locked. It has [three supervised output checks](F103-bench.md) and a separate locked watchdog test. It has no printing, homing, extrusion, probe movement or settings write. The planned first release is 2.6.
 
 The application links C source into each of the two [USB1 slots](F103-usb.md). It starts at its own vector table. It needs no copy of stock flash, assembly fragments from the vendor, PC service replies or address map from the emulator. The SD loader and the installed USB1 monitor stay in place. The code at [src/f103](../src/f103) still serves as the comparison build for the [962 tracked functions](F103.csv). The native application uses only the components that have a board interface. The full emulator executable has a different memory map and must stay off the printer.
 
@@ -46,6 +46,8 @@ Use the [USB1 serial settings](F103-usb.md#pc-commands). A closed port can reope
 | `SWITCHES?` | Show the state and transition counts since startup. A change requires two matching background samples. The counts are for observation only. |
 | `UART?` | Received bytes, hardware errors and bytes dropped by the queue |
 | `SETTINGS?` | Read and validate version 16 settings. Show named fields without applying them. |
+| `BENCH?`, `PATH?` | Check idle conditions or simulate the full survey route from the saved geometry. These queries leave the outputs locked. |
+| `RESET?` | Report the independent watchdog reset flag. The SD loader can affect reset history. |
 | `M20` | Refresh the card and list short names without accessing the job contents. |
 
 The nozzle uses PC1 and the bed uses PC0. The official Q5 configuration specifies EPCOS 100 kΩ thermistors. [FLSUN Q5 configuration](https://github.com/Flsun3d/Flsun_Speeder_Pad/blob/bb4bb2dcf55ee68572bbdf0c14a005d1be01e9a8/firmware/Q5-klipper/printer.cfg#L24-L100)
@@ -66,7 +68,15 @@ The [builder](../reconstruction/firmware_f103.py) checks the resident monitor ha
 
 The local ZIP contains only `A.slot` and `B.slot`. It cannot install USB1 on a stock board. The command above does not access a serial port or create an SD installer.
 
-Add `--with-previous` to test an upgrade from the local reviewed DEV-01 package and a return to it. The default tests build the earlier USB1 applications from source.
+Add `--with-previous` to test an upgrade from the local reviewed DEV-01 A and DEV-02 B pair and a return to it. The default tests build the earlier USB1 applications from source.
+
+| DEV-03 output | Bytes | CRC32 | SHA-256 |
+| --- | ---: | --- | --- |
+| A | 30,300 | `E1AB8AC2` | `ede640c3010eabf84d257e02e913bc56d56c2e6a8a79337ca1b399fe40d76e0f` |
+| B | 30,300 | `19D23791` | `0dda34858392ba39f3598604670a921c14af92cd1746698b0355a05290bb083f` |
+| `OpenQ5-F103-DEV-03.zip` | 44,676 | — | `67fcbf9df5d88c9646e2aa544b41d980e60d4cc41f1e34a548f40e66c5f41975` |
+
+Both DEV-03 links use 9,324 bytes of zero-initialized RAM. The simulated SD test observed 1,328 bytes of stack use. This is a sample from one code path. See the [supervised checks](F103-bench.md) for the limits of the hardware tests. The [earlier DEV-02 source](https://github.com/Vathivis/OpenQ5/tree/b34bdee) produced the following pair.
 
 | DEV-02 output | Bytes | CRC32 | SHA-256 |
 | --- | ---: | --- | --- |
@@ -136,7 +146,7 @@ The [native survey module](../firmware/f103/survey.c) supplies the preview in DE
 
 ## Delta geometry under test
 
-The [native transform](../firmware/f103/delta.c) is separate from the installed DEV-02 image. It uses the decoded settings to locate each tower, round the horizontal coordinates, truncate the adjusted rod lengths and compute the three carriage heights. The angles use fixed-point arithmetic during setup. Subsequent points use integer square roots. The reference is [the reconstructed transform](../src/f103/kinematics.c). The native code checks the printable disk, Z travel, the floor and each upper carriage limit. It rejects all three results together if a target is invalid.
+The [native transform](../firmware/f103/delta.c) is used by the DEV-03 route preview. It uses the decoded settings to locate each tower, round the horizontal coordinates, truncate the adjusted rod lengths and compute the three carriage heights. The angles use fixed-point arithmetic during setup. Subsequent points use integer square roots. The reference is [the reconstructed transform](../src/f103/kinematics.c). The native code checks the printable disk, Z travel, the floor and each upper carriage limit. It rejects all three results together if a target is invalid.
 
 The native version supports the 80-step Q5 profile and relative switch trims with one zero reference, as stored by [G132](../src/f103/dispatch_g.c). Invalid settings disable the transform. The conversion of saved floats to thousandths can change a result close to a rounding boundary. The tests cover this printer's profile and synthetic adjustments. They do not prove equivalence for all saved floats.
 
@@ -154,7 +164,7 @@ The [path planner](../firmware/f103/path.c) checks the start, the end and every 
 
 One test moves from (−60, 40, 205) to (60, 40, 205) mm in the numerical model of this Q5. Both endpoints fit. The rear tower would pass its upper limit near the middle. The planner rejects the line and leaves no pending steps.
 
-The [ARM path test](../reconstruction/native_path_test.py) covered 225 lines, 13,343 segments and 17,494 scheduling events. It checked the full 13 by 13 route with an 89 mm ring, level correction, invalid requests, time totals, axis directions and final positions. These are scheduled events in RAM. The tests do not measure electrical timing or motor movement. The planner has no junction blending or extruder output. It is separate from the installed DEV-02 build.
+The [ARM path test](../reconstruction/native_path_test.py) covered 225 lines, 13,343 segments and 17,494 scheduling events. It checked the full 13 by 13 route with an 89 mm ring, level correction, invalid requests, time totals, axis directions and final positions. These are scheduled events in RAM. The tests do not measure electrical timing or motor movement. The planner has no junction blending or extruder output. DEV-03 runs this planner for a numerical survey preview.
 
 ```powershell
 uv run --offline --python 3.15t --find-links build/python-3.15t/wheels reconstruction/native_path_test.py

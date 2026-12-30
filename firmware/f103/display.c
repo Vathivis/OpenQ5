@@ -2,6 +2,7 @@
 // Keep its source intact so both recovery slots stay reproducible.
 #include "firmware.h"
 #include "survey.h"
+#include "bench.h"
 #include "../../diagnostic/f103/touch.c"
 #include "../../src/independent/home_font.h"
 
@@ -172,7 +173,7 @@ static void frame(Q5State *app) {
 	box(0, 0, 4, 34, MINT);
 	label(12, 10, 2, titles[page], WHITE, DARK);
 	if (page == HOME) {
-		label(96, 14, 1, "DEV 02", ACCENT, DARK);
+		label(96, 14, 1, "DEV 03", ACCENT, DARK);
 		for (unsigned i = 0; i < 2; ++i) {
 			unsigned x = i ? 164 : 9;
 			box(x, 43, 147, 72, HEADER);
@@ -383,4 +384,46 @@ void q5_ui_touch(Q5State *app) {
 			show(ALIGN);
 		}
 	}
+}
+
+int q5_bench_panel(void) {
+	return display == 0x8552 && !calibrating;
+}
+
+int q5_bench_touch(const DiagReadings *r) {
+	if (r->touch_error)
+		return -1;
+	if (!r->x && !r->y)
+		return 0;
+	Point p = convert(&current, (Point){r->x, r->y});
+	return p.x >= 164 && p.x < 311 && p.y >= 155 && p.y < 203 ? 1 : -1;
+}
+
+void q5_bench_prompt(int release) {
+	box(164, 155, 147, 48, release ? MINT : AMBER);
+	label(185, 172, 2, release ? "RELEASE" : "HOLD 1 S", BACKGROUND, release ? MINT : AMBER);
+}
+
+void q5_bench_screen(enum Q5Check which) {
+	box(0, 0, 320, 240, BACKGROUND);
+	box(0, 0, 320, 34, DARK);
+	label(12, 10, 2, "SUPERVISED TEST", WHITE, DARK);
+	label(12, 50, 2, which == LOWER ? "LOWER 0.5 MM" :
+		which == NOZZLE ? "NOZZLE PULSE 0.4 S" : "BED PULSE 0.7 S", AMBER, BACKGROUND);
+	label(12, 84, 1, "KEEP CLEAR. STAY AT THE POWER SWITCH.", WHITE, BACKGROUND);
+	label(12, 104, 1, "HOLD UNTIL GREEN. RELEASE TO START.", WHITE, BACKGROUND);
+	label(12, 124, 1, "TOUCH AGAIN TO STOP. RESET FOLLOWS.", MUTED, BACKGROUND);
+	box(9, 155, 147, 48, HEADER);
+	label(44, 172, 2, "CANCEL", WHITE, HEADER);
+	q5_bench_prompt(0);
+	label(12, 220, 1, "ONE TEST ONLY    /    NO PRINTING", ACCENT, BACKGROUND);
+}
+
+void q5_bench_running(void) {
+	box(9, 155, 302, 48, DANGER);
+	label(40, 172, 2, "TOUCH SCREEN TO STOP", BACKGROUND, DANGER);
+}
+
+void q5_bench_exit(void) {
+	show(HOME);
 }

@@ -1,0 +1,396 @@
+// Conditions for one supervised development test. These are deliberately
+// narrower than the mechanical limits in the planner.
+#include "bench.h"
+#include "serial.h"
+
+int q5_open_inputs(void) {
+	unsigned a = REG32(GPIOA+8), c = REG32(GPIOC+8);
+	return (a & (BIT(15) | BIT(12) | BIT(11))) == BIT(11) && !(c & BIT(4));
+}
+
+int q5_cold(const Q5State *app) {
+	int tool = app->io.temperature[0], bed = app->io.temperature[1];
+	return !app->adc.rail && tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320 &&
+		tool-bed <= 50 && bed-tool <= 50;
+}
+
+static int stock_wiring(const Q5Machine *m) {
+	if (m->probe_high || m->hotend != 1 || m->bed != 1 || m->invert[3] != 1 || m->enable[3])
+		return 0;
+	for (unsigned i = 0; i < 3; ++i)
+		if (m->invert[i] || m->enable[i] || m->direction[i] != 1 || m->dual[i])
+			return 0;
+	return 1;
+}
+
+// Survey preview uses the same path and scheduler as the tests. No motor
+// code runs here. Include the approach from center and the return to center.
+static int preview(const Q5Delta *d, const Q5Machine *m, Q5State *app) {
+	if (m->probe[0] || m->probe[1] || m->probe[2] <= 0 || m->probe[2] > 30000)
+		return 0;
+	int z = m->probe[2]*Q5_UNITS/1000+5*Q5_UNITS;
+	Q5Line line = {{0, 0, z}, {0, 0, z}, 2400, 300};
+	Q5Path path;
+	Q5Segment segment;
+	Q5Node node;
+	unsigned grid = app->profile.grid, count = grid*grid;
+	unsigned segments = 0, ticks = 0, total = 0;
+	for (unsigned i = 0; i <= count; ++i) {
+		if (i < count) {
+			if (!q5_grid_point(grid, app->profile.rim, i, &node))
+				return 0;
+			line.to.x = node.x;
+			line.to.y = node.y;
+		} else {
+			line.to.x = line.to.y = 0;
+		}
+		if (!q5_path_begin(&path, d, 0, &line))
+			return 0;
+		int next;
+		while ((next = q5_path_next(&path, &segment)) > 0) {
+			Q5DDA dda;
+			if (!q5_dda_begin(&dda, &segment) || UINT32_MAX-total < segment.micros)
+				return 0;
+			++segments;
+			ticks += dda.count;
+			total += segment.micros;
+		}
+		if (next || !usb_safe())
+			return 0;
+		line.from = line.to;
+	}
+	char report[96];
+	char *p = number(append(report, "SIM ONLY NODES:"), count);
+	p = number(append(p, " SEGMENTS:"), segments);
+	p = number(append(p, " TICKS:"), ticks);
+	number(append(p, " MS:"), total/1000);
+	q5_line(report);
+	return 1;
+}
+
+static int levels(int moving, int tool, int bed);
+
+static const char *check(Q5State *app, int route) {
+	if (app->stopped || app->trial || !usb_safe())
+		return "INHIBIT";
+	if (!q5_bench_panel() || REG16(0x1ffff7e0) != 512 || REG32(RCC+4) != 0 ||
+			REG32(0xe000e014) != 0xffffff || (REG32(0xe000e010) & 7) != 1)
+		return "BOARD";
+	if (!q5_open_inputs())
+		return "SWITCH OR PROBE";
+	if (!levels(0, 0, 0) || (REG32(0xe0042004) & BIT(8)))
+		return "PIN OR DEBUG";
+	if (q5_rx_errors() || q5_rx_drops())
+		return "SERIAL";
+	q5_sense(app);
+	if (!q5_cold(app))
+		return "SENSOR";
+	q5_card(app);
+	if (!q5_equal(app->io.card.status, "SD READY") || app->update_pending)
+		return "CHECK SD BEFORE RESET";
+	Q5Machine m;
+	const char *error = q5_inspect_settings(&m);
+	if (error)
+		return error;
+	if (!stock_wiring(&m))
+		return "WIRING";
+	Q5Delta d;
+	if (!q5_delta_setup(&d, &m))
+		return "GEOMETRY";
+	if (route && !preview(&d, &m, app))
+		return "PATH";
+	q5_sense(app);
+	if (!q5_cold(app) || !q5_open_inputs() || !usb_safe())
+		return "STATE CHANGED";
+	return 0;
+}
+
+static void block(const char *error) {
+	char message[76];
+	append(append(message, "Error:Bench blocked "), error);
+	q5_line(message);
+}
+
+void q5_bench_check(Q5State *app, int route) {
+	q5_line("CHECKING LOCKED");
+	const char *error = check(app, route);
+	if (error)
+		block(error);
+	else {
+		q5_line("COLD INPUTS OPEN SETTINGS OK SD OK");
+		q5_line("ok");
+	}
+}
+
+// A heartbeat is one period byte with no line terminator. All other
+// input, including a framing error or the first byte of M112, cancels
+// the request. This receiver runs only during a single bench session.
+static unsigned micros(void) {
+	return REG32(0xe000e018);
+}
+
+static unsigned since(unsigned start) {
+	return (start-micros()) & 0xffffff;
+}
+
+// Allow 150 ms between received heartbeats. Keep a further 50 ms
+// inside the 200 ms test bound for an ADC acquisition and shutdown.
+enum { LINK_US = 150000 };
+
+static int connected(unsigned *last) {
+	if (since(*last) >= LINK_US)
+		return 0;
+	for (unsigned i = 0; i < 16; ++i) {
+		int byte = q5_rx_take();
+		if (byte < 0)
+			return since(*last) < LINK_US;
+		if (byte != '.')
+			return 0;
+		*last = q5_rx_period_time();
+	}
+	return 0;
+}
+
+// Require an untouched panel, a new hold inside the marked rectangle
+// and a release. Touching anywhere else cancels. No output is active.
+static int permission(Q5State *app, unsigned *heartbeat) {
+	unsigned prior = micros(), elapsed = 0, touched = 0, clear = 0, release = 0;
+	unsigned sample = 0, next_sensor = 0;
+	*heartbeat = prior;
+	q5_line("WAIT PANEL");
+	while (elapsed < 30000000) {
+		unsigned now = micros();
+		elapsed += (prior-now) & 0xffffff;
+		prior = now;
+		if (!connected(heartbeat) || !q5_open_inputs() || !usb_safe())
+			return 0;
+		if (elapsed >= next_sensor) {
+			q5_sense(app);
+			if (!q5_cold(app))
+				return 0;
+			next_sensor = elapsed+200000;
+		}
+		if (elapsed < sample)
+			continue;
+		sample = elapsed+40000;
+		diag_touch(&app->io);
+		int finger = q5_bench_touch(&app->io);
+		if (finger < 0)
+			return 0;
+		if (clear < 3) {
+			if (finger)
+				return 0;
+			++clear;
+		} else if (finger) {
+			if (release)
+				return 0;
+			if (++touched == 26)
+				q5_bench_prompt(1);
+		} else if (touched) {
+			if (touched < 26)
+				return 0;
+			if (++release == 3)
+				return elapsed < 30000000 && since(*heartbeat) < 100000;
+		}
+	}
+	return 0;
+}
+
+#define IWDG 0x40003000u
+#define KEY REG32(IWDG)
+#define DIVIDER REG32(IWDG+4)
+#define RELOAD REG32(IWDG+8)
+#define UPDATING REG32(IWDG+12)
+#define RESET_STATUS REG32(RCC+0x24)
+
+void q5_reset_report(void) {
+	q5_line(RESET_STATUS & BIT(29) ? "IWDG FLAG SET" : "IWDG FLAG CLEAR");
+}
+
+// 3600 counts at LSI/16. At 30 to 60 kHz this is 0.96 to 1.92 s.
+// Set the watchdog once, before a physical test. Never feed it during
+// the test. Even a successful run ends in a complete hardware reset.
+static int watchdog(void) {
+	if (REG32(0xe0042004) & BIT(8))
+		return 0;
+	KEY = 0xcccc;
+	KEY = 0x5555;
+	DIVIDER = 2;
+	RELOAD = 3599;
+	unsigned start = micros();
+	for (unsigned i = 0; i < 80000; ++i) {
+		if (!(UPDATING & 3) && DIVIDER == 2 && RELOAD == 3599) {
+			KEY = 0xaaaa;
+			KEY = 0;
+			__asm volatile ("dsb" ::: "memory");
+			return 1;
+		}
+		if (since(start) > 40000)
+			break;
+	}
+	return 0;
+}
+
+static int level(unsigned port, unsigned pin, unsigned high) {
+	// Compare pin mode, output latch and digital input. This cannot
+	// establish the voltage or load on the far side of the driver.
+	unsigned mode = REG32(port+4*(pin/8)) >> (4*(pin%8));
+	return (mode & 15) == 2 && !!(REG32(port+12) & BIT(pin)) == high &&
+		!!(REG32(port+8) & BIT(pin)) == high;
+}
+
+static int levels(int moving, int tool, int bed) {
+	return level(GPIOC, 3, tool) && level(GPIOA, 0, bed) && level(GPIOB, 0, 0) &&
+		level(GPIOE, 4, !moving) && level(GPIOE, 1, !moving) && level(GPIOB, 8, !moving) &&
+		level(GPIOB, 3, 1) && level(GPIOA, 3, 1) && level(GPIOE, 3, 0) &&
+		level(GPIOE, 0, 0) && level(GPIOB, 5, 0) && level(GPIOD, 6, 0) && level(GPIOA, 6, 0);
+}
+
+static int clear_panel(Q5State *app) {
+	diag_touch(&app->io);
+	return !app->io.touch_error && !app->io.x && !app->io.y;
+}
+
+static int direction_down(void) {
+	return level(GPIOE, 2, 0) && level(GPIOB, 9, 0) && level(GPIOB, 4, 0);
+}
+
+// A single half-millimeter direction check. The head is not homed.
+// There is no upward move, automatic return or position assignment.
+static int lower(Q5State *app, unsigned *heartbeat, unsigned *done) {
+	Q5DDA dda;
+	const Q5Segment down = {{-40, -40, -40}, 400000};
+	if (!q5_dda_begin(&dda, &down) || dda.direction || dda.count != 40)
+		return 0;
+	BSRR(GPIOE) = BIT(2+16);
+	BSRR(GPIOB) = BIT(9+16) | BIT(4+16);
+	pin_mode(GPIOE, 2, 2);
+	pin_mode(GPIOB, 9, 2);
+	pin_mode(GPIOB, 4, 2);
+	diag_delay_us(10);
+	if (!direction_down() || !levels(0, 0, 0) || !q5_open_inputs() || !connected(heartbeat))
+		return 0;
+	BSRR(GPIOE) = BIT(4+16) | BIT(1+16);
+	BSRR(GPIOB) = BIT(8+16);
+	unsigned start = micros();
+	unsigned deadline = 0;
+	while (*done < 40) {
+		unsigned mask;
+		unsigned interval = q5_dda_next(&dda, &mask);
+		if (interval != 10000 || mask != 7)
+			return 0;
+		deadline += interval;
+		if (!clear_panel(app))
+			return 0;
+		do {
+			if (!q5_open_inputs() || !connected(heartbeat) || !direction_down() || !levels(1, 0, 0))
+				return 0;
+		} while (since(start) < deadline);
+		if (since(start) > deadline+1000 || !connected(heartbeat) || !q5_open_inputs())
+			return 0;
+		BSRR(GPIOE) = BIT(3) | BIT(0);
+		BSRR(GPIOB) = BIT(5);
+		diag_delay_us(5);
+		BSRR(GPIOE) = BIT(3+16) | BIT(0+16);
+		BSRR(GPIOB) = BIT(5+16);
+		++*done;
+	}
+	diag_delay_us(10);
+	return q5_open_inputs() && levels(1, 0, 0);
+}
+
+// The two pulses are mutually exclusive. There is no temperature
+// setpoint. Stop on a bad channel, a sharp change or a missed deadline.
+static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
+	unsigned port = tool ? GPIOC : GPIOA, pin = tool ? 3 : 0;
+	unsigned limit = tool ? 400000 : 700000;
+	int before[2] = {app->io.temperature[0], app->io.temperature[1]};
+	unsigned start = micros();
+	BSRR(port) = BIT(pin);
+	diag_delay_us(5);
+	int ok = 0;
+	for (;;) {
+		if (!connected(heartbeat) || !q5_open_inputs() || !levels(0, tool, !tool) || !clear_panel(app))
+			break;
+		unsigned now = since(start);
+		if (now >= limit-40000) {
+			ok = now <= limit;
+			break;
+		}
+		q5_sense(app);
+		int t = app->io.temperature[0]-before[0], b = app->io.temperature[1]-before[1];
+		if (!q5_cold(app) || t < -20 || t > (tool ? 40 : 20) || b < -20 || b > 20 ||
+				since(start)-now > 40000)
+			break;
+	}
+	BSRR(port) = BIT(pin+16);
+	*done = since(start);
+	return ok && *done <= limit;
+}
+
+static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
+	q5_stop(app);
+	diag_delay_us(10);
+	if (!usb_safe() || !levels(0, 0, 0))
+		diag_fault();
+	if (done && (which == NOZZLE || which == BED)) {
+		q5_sense(app);
+		q5_line(app->io.tool);
+		q5_line(app->io.bed);
+	}
+	const char *label = which == TIMER ? "TIMER " : which == LOWER ? "STEPS " : "HEAT US ";
+	char result[72];
+	char *p = append(result, ok ? "DONE " : "ABORT ");
+	p = number(append(p, label), done);
+	append(p, " LOCKED RESET");
+	q5_line(result);
+	// No command parser or return to USB1 with a live watchdog.
+	for (;;)
+		if (!usb_safe())
+			diag_fault();
+}
+
+void q5_bench_request(Q5State *app, enum Q5Check which) {
+	q5_line("CHECKING LOCKED");
+	const char *error = check(app, 0);
+	if (error || !levels(0, 0, 0) || (REG32(0xe0042004) & BIT(8)) || !clear_panel(app)) {
+		block(error ? error : "PIN OR PANEL");
+		return;
+	}
+	if (which == TIMER) {
+		// Clear the old reset flags so the next reading can be attributed
+		// to this test if the SD loader preserves the reset cause.
+		RESET_STATUS |= BIT(24);
+		int ready = watchdog();
+		finish(app, ready, TIMER, 0);
+	}
+	if (which != LOWER && which != NOZZLE && which != BED) {
+		block("MODE");
+		return;
+	}
+	q5_bench_screen(which);
+	unsigned heartbeat;
+	if (!permission(app, &heartbeat)) {
+		q5_stop(app);
+		q5_bench_exit();
+		block("CANCELLED");
+		return;
+	}
+	q5_bench_running();
+	q5_sense(app);
+	if (!q5_cold(app) || !q5_open_inputs() || !levels(0, 0, 0) || !clear_panel(app) ||
+			!connected(&heartbeat)) {
+		q5_stop(app);
+		q5_bench_exit();
+		block("STATE CHANGED");
+		return;
+	}
+	q5_line(app->io.tool);
+	q5_line(app->io.bed);
+	q5_line("START");
+	unsigned done = 0;
+	int ok = watchdog() && connected(&heartbeat) && q5_open_inputs() && levels(0, 0, 0);
+	if (ok)
+		ok = which == LOWER ? lower(app, &heartbeat, &done) : heat(app, &heartbeat, which == NOZZLE, &done);
+	finish(app, ok, which, done);
+}

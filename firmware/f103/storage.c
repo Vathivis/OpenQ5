@@ -50,12 +50,17 @@ static int equal_name(const char *name, const char *expected) {
 	return !*name && !*expected;
 }
 
-static int job_name(const char *s) {
+static const char *extension_of(const char *s) {
 	const char *extension = "";
 	while (*s) {
 		if (*s++ == '.')
 			extension = s;
 	}
+	return extension;
+}
+
+static int job_name(const char *s) {
+	const char *extension = extension_of(s);
 	return equal_name(extension, "GCODE") || equal_name(extension, "GCO") ||
 		equal_name(extension, "G") || equal_name(extension, "GC");
 }
@@ -129,11 +134,15 @@ static const char *directory(Q5State *app, DiagCard *summary) {
 			break;
 		if (status)
 			return "SD DIRECTORY ERROR";
+		const char *alias = (char *)info.name;
+		const char *name = *long_name ? long_name : alias;
+		// A watchdog reset passes through the SD loader. Check both
+		// names before skipping hidden entries. Never open an update.
+		if (equal_name(extension_of(alias), "BIN") || equal_name(extension_of(name), "BIN"))
+			app->update_pending = 1;
 		if (info.attributes & 0x1e)
 			continue;
 		++count;
-		const char *alias = (char *)info.name;
-		const char *name = *long_name ? long_name : alias;
 		if (equal_name(alias, "Q5.CFG")) {
 			if (config || !equal_name(name, "Q5.CFG") || !info.size ||
 					info.size > 128 || cluster < 2 || cluster >= volume.entries)
@@ -192,6 +201,7 @@ const char *diag_volume(DiagCard *summary, uint32_t *buffer) {
 void q5_card(Q5State *app) {
 	DiagCard *card = &app->io.card;
 	app->files = app->more = 0;
+	app->update_pending = 0;
 	card->root[0] = card->file[0] = card->sample[0] = 0;
 	card->status = "READING SD";
 	q5_ui_update(app);

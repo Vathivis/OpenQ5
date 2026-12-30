@@ -12,7 +12,7 @@
 
 enum { RX_COUNT = 256, RX_MASK = RX_COUNT-1 };
 static volatile uint16_t fifo[RX_COUNT];
-static volatile unsigned head, tail, overflow, received, errors, dropped;
+static volatile unsigned head, tail, overflow, received, errors, dropped, period_time;
 
 void q5_usart3_irq(void) {
 	unsigned status = SR;
@@ -28,6 +28,10 @@ void q5_usart3_irq(void) {
 		++dropped;
 		return;
 	}
+	// Record arrival at the receiver. A busy sensor or display loop must
+	// not make a queued bench heartbeat fresh when it is finally read.
+	if (ch == '.' && !(status & 15))
+		period_time = REG32(0xe000e018);
 	fifo[head] = ch | ((status & 15) << 8);
 	head = next;
 }
@@ -61,6 +65,10 @@ int q5_rx_take(void) {
 	}
 	unmask_irqs();
 	return value;
+}
+
+unsigned q5_rx_period_time(void) {
+	return period_time;
 }
 
 unsigned q5_rx_count(void) {
