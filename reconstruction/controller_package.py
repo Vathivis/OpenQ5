@@ -16,7 +16,12 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 13
+LATEST = 14
+
+
+def previous(revision):
+	# DEV-13 stayed offline. Both two-pass builds start from DEV-12.
+	return 12 if revision == 14 else revision-1
 
 
 class Trial(Cable):
@@ -81,16 +86,21 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	from park_test import ParkBoard
 	from full_home_test import FullHomeBoard
 	from contact_test import ContactBoard
-	from two_pass_test import TwoPassBoard
+	from two_pass_test import PrehomeBoard, TwoPassBoard
 	models = {3: Native, 4: Controller, 5: Timed, 6: Development, 7: Descent, 8: Sensing, 9: ReferenceBoard,
-		10: ParkBoard, 11: FullHomeBoard, 12: ContactBoard, 13: TwoPassBoard}
-	model, previous_model = models[revision], models[revision-1]
+		10: ParkBoard, 11: FullHomeBoard, 12: ContactBoard, 13: TwoPassBoard, 14: PrehomeBoard}
+	model, previous_model = models[revision], models[previous(revision)]
 	# Start from the Q5 installation recorded for each upgrade.
 	active, other, seq = {4: ("A", "B", 5), 5: ("B", "A", 6), 6: ("A", "B", 7), 7: ("B", "A", 8), 8: ("A", "B", 9),
-		9: ("B", "A", 10), 10: ("A", "B", 11), 11: ("B", "A", 12), 12: ("A", "B", 13), 13: ("B", "A", 14)}[revision]
-	release, earlier = f"dev-{revision:02}", f"dev-{revision-1:02}"
+		9: ("B", "A", 10), 10: ("A", "B", 11), 11: ("B", "A", 12), 12: ("A", "B", 13), 13: ("B", "A", 14), 14: ("B", "A", 14)}[revision]
+	release, earlier = f"dev-{revision:02}", f"dev-{previous(revision):02}"
 	ab = installed(raw, old, backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
+	if revision == 14:
+		check(prior == client.Image("B", 14, 60744, 0xcf8fbc28))
+		check(target(backup, other, seq-1) == client.Image("A", 13, 60636, 0xf20bf120))
+		check(destination == client.Image("A", 15, 61864, 0x557be844))
+		print("PASS initial DEV-11 A13 and DEV-12 B14, target DEV-14 A15", flush=True)
 
 	def preserved(board):
 		offset = usb.SLOTS[active]-ORIGIN
@@ -135,17 +145,30 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	b.expect("SIM CANCEL", "ok")
 	b.idle()
 	print(f"PASS {earlier} {active} to {release} {other}, trial restrictions, confirmation retry and cold restart", flush=True)
-	previous = b.flash_snapshot(other)
+	if revision == 14:
+		cable = Cable(b)
+		before = b.cold_image()
+		reason = rejected(client.update, cable.client(), slots, install=True, release=release)
+		check("requires confirmed DEV-12" in reason and cable.records == [b"Q5?\n"])
+		check(not b.erase and not b.program and b.cold_image() == before)
+		preserved(b)
+		print("PASS repeated DEV-14 install stopped before monitor entry, both slots unchanged", flush=True)
+		# Exercise the other destination independently. Do not overwrite
+		# the recovery slot of the installation just checked.
+		b = model(installed(raw, old, backup, other, seq+1), names, 0x8552)
+		b.protected = usb.SLOTS[other]
+		check(b.transact() and b.auto() and client.info(b) == ("APP", target(old, other, seq+1), "OK"))
+	selected = b.flash_snapshot(other)
 	cable = Cable(b)
 	cable.lose_confirmation = True
 	check(client.update(cable.client(), slots, install=True, release=release) == target(slots, active, seq+2))
-	check(previous == b.flash_snapshot(other) and not cable.lose_confirmation)
+	check(selected == b.flash_snapshot(other) and not cable.lose_confirmation)
 	b = model(b.cold_image(), names, 0x9341).boot(active)
 	b.expect("M105", ROOM)
 	check(client.update(Cable(b).client(), old, install=True, release=earlier) == target(old, other, seq+3))
 	b = previous_model(b.cold_image(), names, 0x8552).boot(other)
 	client.healthy(b, target(old, other, seq+3))
-	print(f"PASS {release} {other} to {active}, missing confirmation reply and return to {earlier}", flush=True)
+	print(f"PASS {release} in {active}, missing confirmation reply and return to {earlier}", flush=True)
 	for lcd, broken in ((0xffff, False), (0x8552, True)):
 		b = boot(lcd)
 		if broken:
@@ -171,15 +194,22 @@ def package(with_previous=False, *, revision=FIRST):
 	from park_test import verify as park_tests
 	from full_home_test import verify as full_home_tests
 	from contact_test import verify as contact_tests
-	from two_pass_test import verify as two_pass_tests
+	from two_pass_test import verify as two_pass_tests, verify_prehome
 	tests = {4: verify, 5: timing_tests, 6: development_tests, 7: descent_tests, 8: sensing_tests,
-		9: reference_tests, 10: park_tests, 11: full_home_tests, 12: contact_tests, 13: two_pass_tests}
+		9: reference_tests, 10: park_tests, 11: full_home_tests, 12: contact_tests, 13: two_pass_tests, 14: verify_prehome}
 	check(revision in tests)
-	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, revision-1, revision-2))
-	_, old, _ = images(True, revision=revision-1)
+	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, previous(revision), previous(revision)-1))
+	_, old, _ = images(True, revision=previous(revision))
 	for name, payload in old.items():
 		client.validate(name, payload, earlier)
-	backup = client.load_bundle(release=backup_id) if with_previous else old
+	if with_previous:
+		backup = client.load_bundle(release=backup_id)
+	elif revision == 14:
+		_, backup, _ = images(True, revision=11)
+		for name, payload in backup.items():
+			client.validate(name, payload, backup_id)
+	else:
+		backup = old
 	raw, slots, names = images(True, revision=revision)
 	for name, payload in slots.items():
 		client.validate(name, payload, release)
@@ -194,6 +224,9 @@ def package(with_previous=False, *, revision=FIRST):
 		single_pair(source, symbols)
 	tests[revision](raw, slots, names)
 	upgrades(raw, slots, names, old, backup, revision=revision)
+	if revision == 14:
+		from usb_confirmation_test import interrupted
+		interrupted("greeting", raw, old, slots, names, "B", backup=backup)
 	check(images(revision=revision) == (raw, slots, names), "ELF changed during tests")
 	payload = archive({name+".slot": data for name, data in slots.items()})
 	check(client.load_bundle(BytesIO(payload), release=release) == slots)

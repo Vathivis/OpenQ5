@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Check the output-locked examples on DEV-04 through DEV-13. No file or print command."""
+"""Check the output-locked examples on DEV-04 through DEV-14. No file or print command."""
 from argparse import ArgumentParser
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +30,7 @@ class Result:
 
 
 # Match only controller releases that have an explicit USB identity.
-CONTROLLERS = {f"dev-{n:02}": n for n in range(4, 14)}
+CONTROLLERS = {f"dev-{n:02}": n for n in range(4, 15)}
 
 
 def numbers(pattern, text):
@@ -122,7 +122,7 @@ def run(link, action, *, grid=None, rim=0, report=print, clock=time.monotonic, p
 	mode, image, state = usb.info(link)
 	release = usb.identify(image)
 	require(mode == "APP" and state == "OK" and release in CONTROLLERS,
-		"Expected confirmed DEV-04 through DEV-13")
+		"Expected confirmed DEV-04 through DEV-14")
 	require(release != "dev-04" or (grid is None and action not in ("path", "fast", "arc")),
 		"Select DEV-05 or later for this check")
 	require(action != "arc" or CONTROLLERS[release] >= 6, "Select DEV-06 or later for this check")

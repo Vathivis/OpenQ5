@@ -12,7 +12,8 @@ from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
-	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 14)}}
+	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)}}
+TWO_PASS = ("dev-13", "dev-14")
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
@@ -48,7 +49,7 @@ def reference_limit(settings):
 
 def reference_phases(release):
 	phases = ("SEEK", "BACK", "REPEAT", "ALIGN")
-	return phases+("TRAVEL",) if release == "dev-13" else phases
+	return phases+("TRAVEL",) if release in TWO_PASS else phases
 
 
 def check_reference(rows, result, trims, release="dev-09", *, limit=None):
@@ -78,7 +79,7 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None):
 			windows = int(m[1])
 		check_scan(rows[4], windows)
 		return
-	if release == "dev-13":
+	if release in TWO_PASS:
 		require(type(limit) is int and 960 <= limit <= 232*80, "Missing saved travel limit")
 		require(1 <= min(seek) and max(seek) <= limit, "First contact outside saved limit")
 		require(counts[4] == (640,)*3, "Unexpected travel after alignment")
@@ -91,7 +92,7 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None):
 	require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
 	# Three no-step samples in each of CHECK, SEEK, BACK, REPEAT and ALIGN.
 	windows = groups+15
-	if release == "dev-13":
+	if release in TWO_PASS:
 		# Each approach allows up to five extra samples to settle.
 		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
 		require(m and windows <= int(m[1]) <= windows+10, "Invalid repeat settling interval")
@@ -125,7 +126,7 @@ class Session:
 			require(len(line) <= 156, "Reply too long")
 			if line.endswith(b"\n"):
 				row = line.decode("ascii").removesuffix("\n").removesuffix("\r")
-				if self.release != "dev-13":
+				if self.release not in TWO_PASS:
 					row = row.strip()
 				require(row and not row.startswith(("ERR", "Error:")), row or "Empty reply")
 				return row
@@ -164,7 +165,7 @@ class Session:
 		require(m is not None, "Missing endstop trims")
 		trims = tuple(map(int, m.groups()))
 		require(min(trims) == 0 and max(trims) <= 40, "Invalid endstop trims")
-		if self.release == "dev-13":
+		if self.release in TWO_PASS:
 			self.seek_limit = reference_limit(settings)
 			self.report("Maximum first approach", self.seek_limit, "steps per tower")
 		self.report(settings[-1])
@@ -198,7 +199,7 @@ class Session:
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
-		reference_time = 122 if self.release in ("dev-11", "dev-12", "dev-13") else 16
+		reference_time = 122 if self.release in ("dev-11", "dev-12", *TWO_PASS) else 16
 		end = self.clock()+(reference_time if test == "reference" else 3)
 		row = self.read_line(end, True)
 		if test == "reference":

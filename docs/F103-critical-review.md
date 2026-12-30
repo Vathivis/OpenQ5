@@ -1,8 +1,8 @@
 # OpenQ5 F103 critical paths
 
-**Last physical result** — [DEV-12 on the Q5](F103-full-home.md#dev-12-hardware-result). The carriages reached their three switches and moved down together. The owner confirmed the motion. DEV-13 and DEV-14 results here come from software tests. DEV-14 has no approved USB package.
+**Last physical result** — [DEV-12 on the Q5](F103-full-home.md#dev-12-hardware-result). The carriages reached their three switches and moved down together. The owner confirmed the motion. DEV-13 and DEV-14 results here come from software tests. The DEV-14 update tests start from the recorded DEV-12 installation.
 
-This review covers 15 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 16 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
@@ -11,6 +11,7 @@ This review covers 15 checks on the new OpenQ5 application and its PC tools. Eac
 | Clock selection | Both slots of DEV-12 through DEV-14 use an 8 MHz CPU and 1 MHz counters. Stock normally selects a 72 MHz CPU and configures its timers separately. | [Clock comparison](F103-clocks.md) and [monitor handoff](../reconstruction/clock_profile_test.py) |
 | Second homing contact | Two towers can stop on the same input sample while the third continues. The successful test aligned X, Y and Z by 186, 178 and 160 steps, then sent 640 steps to each tower. | [Handoff tests](../reconstruction/reference_boundary_test.py) |
 | Sensor and stop order | A serial stop just after the check can allow one more pulse group. A rail reading or timeout during the last pair of a sample window stopped the run before the next watchdog refresh. No shorter physical stop time is claimed. | [Cold windows](../reconstruction/cold_window_test.py) and [stop order](F103-two-pass.md) |
+| Repeat USB install | A repeat install after confirmation replaced DEV-12 in the emulator. The DEV-14 installer now requires confirmed DEV-12. A retry from DEV-14 stops after one status query, with both slots unchanged. | [Upgrade and recovery](F103-two-pass.md#dev-14-update-and-recovery) and [package test](../reconstruction/controller_package.py) |
 | USB confirmation | After a lost reply the PC checks the running slot, sequence, size, CRC, identity and output locks. It can recover a completed confirmation without repeating the write. A timeout alone cannot confirm a slot. | [Eight interruption cases](../reconstruction/usb_confirmation_test.py) and [USB procedure](F103-usb.md) |
 | Extruder origin | The DEV-14 file model accepts an E-only `G92` before homing. The next XYZ move still needs homing. A coordinate reset cannot enable extrusion. | [Origin tests](../reconstruction/native_extruder_origin_test.py) |
 | Grid on or off | The model rejects a change that would leave the logical position below the bed. The test at X89 rejects Z0.0999 and accepts Z0.1000 with a 0.1000 mm offset. | [Height check](F103-job-preview.md#check-the-height-when-switching-a-grid) |

@@ -100,6 +100,11 @@ RELEASES = {
 			"A": "a4af9807253058897772858fd2251ff0c2a7889c3b1e11c60306d93da559162b",
 			"B": "4badeda973c94d3cb4ae3366ad90b59469c963cd6a1daf9823d43e0396bbf733",
 		}, 61200, {"A": 0x5ce94faa, "B": 0xb7441c32}),
+	"dev-14": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-14",
+		Path("build/openq5-f103/dev14/OpenQ5-F103-DEV-14.zip"), {
+			"A": "f83def5d48197ef975231f010d6b5c1baedf35040673d76aea106a54dfc3fc63",
+			"B": "84878b6a9b17c3e01773f91bba2eebc1d36c41abafe53ea8382f50d2e23db3a8",
+		}, 61864, {"A": 0x557be844, "B": 0x1bd14744}),
 }
 
 
@@ -283,7 +288,11 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 		validate(slot, slots[slot], release)
 	mode, current, state = info(link)
 	require(state == "OK" and current.sequence < 0xffffffff, "Unconfirmed application or exhausted counter")
-	identify(current)
+	source = identify(current)
+	# If the final reply is lost after confirmation, a second install
+	# would erase the retained DEV-12 slot. Check before entering USB1.
+	if install and release == "dev-14":
+		require(source == "dev-12", "DEV-14 install requires confirmed DEV-12. Check status before retrying.")
 	if mode == "APP":
 		healthy(link, current)
 		monitor(link, current)

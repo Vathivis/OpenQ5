@@ -1,8 +1,8 @@
-# DEV-13 two-pass homing and the first planned move
+# DEV-13 and DEV-14 two-pass homing and the first planned move
 
 **Tested in the ARM emulator only.** The last [physical run](F103-full-home.md#dev-12-hardware-result) used DEV-12. Its three carriages stopped at the upper switches and moved down together. That check established the directions and the switch sequence. The controller had no position to give the motion planner after it switched off the motors.
 
-DEV-13 keeps the drives on between the second contact and one planned vertical move. The [board routine](../firmware/f103/reference.c) uses the [same delta geometry](../firmware/f103/delta.c) and [line planner](../firmware/f103/path.c) as the motion simulation. A cold test has five phases. These counts apply to the saved settings from the test Q5.
+DEV-13 and DEV-14 keep the drives on between the second contact and one planned vertical move. The [board routine](../firmware/f103/reference.c) uses the [same delta geometry](../firmware/f103/delta.c) and [line planner](../firmware/f103/path.c) as the motion simulation. A cold test has five phases. These counts apply to the saved settings from the test Q5.
 
 | Report | What the board does | Pulses on X / Y / Z |
 | --- | --- | --- |
@@ -93,6 +93,29 @@ The [ARM test](../reconstruction/card_reset_test.py) runs both `BENCH WATCH` and
 
 ```powershell
 uv run --offline --python 3.15t reconstruction/card_reset_test.py
+```
+
+## DEV-14 update and recovery
+
+The [package test](../reconstruction/controller_package.py) skips DEV-13. It starts with the recorded DEV-11 image in A at sequence 13 and DEV-12 in B at sequence 14. The USB status query identifies only the selected slot. The emulator uses the recorded contents of the other slot.
+
+| Slot | DEV-14 bytes | CRC32 |
+| --- | ---: | --- |
+| A | 61,864 | `557BE844` |
+| B | 61,864 | `1BD14744` |
+
+The [USB client](../reconstruction/usb_client.py) checks both files against their registered SHA-256 values and the selected slot address. Before erasing a page, it checks the transfer in RAM. The trial must return the expected identity, output locks, ADC and display checks. The PC confirms the new slot only after those checks pass. The model also checks the previous slot and monitor byte for byte.
+
+A lost reply after confirmation can make a successful install look incomplete. Repeating the old command in the emulator erased 31 pages in B and replaced DEV-12. For a DEV-14 install, the PC now requires a confirmed DEV-12 source. If DEV-14 is already selected, it stops after one status query. Status and recovery remain available. This check applies to the PC client. The monitor still supports other upgrades.
+
+The [confirmation tests](../reconstruction/usb_confirmation_test.py) use the same flash contents immediately before and after the confirmation word changes. The model selects B14 before the write and A15 after it. A reset during a real power failure remains untested.
+
+Run these checks offline. The first command rebuilds DEV-11 for the backup slot. Add `--with-previous` to check an existing local DEV-11 archive instead. The package stays in the ignored build directory.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 14
+uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
+uv run --offline --python 3.15t reconstruction/native_suite.py --dev14
 ```
 
 ## Remaining checks

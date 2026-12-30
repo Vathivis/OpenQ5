@@ -23,12 +23,21 @@ HEIGHT = 218529*80//1000
 
 
 class TwoPassBoard(ref.ReferenceBoard):
+	identity = IDENTITY
+	output = TWO_PASS
+
 	def boot(self, name="A"):
-		with patch.object(ref, "IDENTITY", IDENTITY), patch.object(ref, "REFERENCE", TWO_PASS):
+		with patch.object(ref, "IDENTITY", self.identity), patch.object(ref, "REFERENCE", self.output):
 			return super().boot(name)
 
 
+class PrehomeBoard(TwoPassBoard):
+	identity = "FIRMWARE_NAME:OpenQ5 F103 DEV-14"
+	output = PREHOME
+
+
 class TwoPass(LateContact):
+	release_id = "dev-13"
 	phases = ref.PHASES+("TRAVEL",)
 	output = TWO_PASS
 	line = None
@@ -67,6 +76,11 @@ class TwoPass(LateContact):
 				self.contacts |= 4
 
 
+class Prehome(TwoPass):
+	release_id = "dev-14"
+	output = PREHOME
+
+
 def finish(b, distance, *, trims=TRIMS, repeat=(160, 160, 160), height=HEIGHT, extra=0):
 	b.distance = distance.copy()
 	rows = ref.checked(b, full=True)
@@ -89,8 +103,7 @@ def finish(b, distance, *, trims=TRIMS, repeat=(160, 160, 160), height=HEIGHT, e
 	n = len(expected)
 	check(len(b.refresh) == n//32 and b.clock-b.refresh[-1] < 960000)
 	check(len(b.sensors.samples)-b.active_start == 32*(n+15+extra))
-	# Both revisions use the DEV-13 five-phase report format.
-	check_reference(rows[6:-1], rows[-1], trims, "dev-13", limit=height+160)
+	check_reference(rows[6:-1], rows[-1], trims, b.release_id, limit=height+160)
 	print("PASS seek", distance, "repeat", repeat, "align", align, "line", b.line[:6],
 		"groups", n, "us", b.clock-b.start_time, flush=True)
 
@@ -106,7 +119,7 @@ def profiles(raw, names):
 		pack_into("<f", e, 0x400, lift)
 		e[104] = 0
 		e[104] = sum(e[:1100]) & 255
-		session = Session(ref.Cable(b).client(), release="dev-13", report=lambda *args: None)
+		session = Session(ref.Cable(b).client(), release=b.release_id, report=lambda *args: None)
 		try:
 			trims = session.reference_profile()
 			check(limit and session.seek_limit == limit and trims == TRIMS)
@@ -133,7 +146,7 @@ def success(raw, slots, names):
 	finish(b, [302, 917, 87])
 	check(b.injected == 2)
 	with patch.object(ref.board, "IDENTITY", ref.IDENTITY):
-		b = TwoPass(ref.slot_b(raw, slots["B"]), names, "LOWER", "noise").boot("B")
+		b = ref.Reference(ref.slot_b(raw, slots["B"]), names, "LOWER", "noise").boot("B")
 	b.put(ref.RCC+0x24, 1 << 29, 4)
 	ref.board.profile(b, b"grid=13\nrim=89\n", jobs=0)
 	b.sensors.inputs.update({10: 3944, 11: 3936})
@@ -176,11 +189,11 @@ def stops(raw, names):
 	print("PASS contact, release, repeat and alignment faults, stop at 639 of 640 path steps", flush=True)
 
 
-def travel(raw, names, missing=False):
+def travel(raw, names, missing=False, *, board=TwoPassBoard, motion=TwoPass):
 	# A 230 mm vertical length gives the longest accepted approach.
 	# Also test a missing switch with a fractional lift. It must stop
 	# at the adjusted pulse limit, before starting the release.
-	with patch.object(ref, "IDENTITY", IDENTITY), patch.object(ref, "Reference", TwoPass):
+	with patch.object(ref, "IDENTITY", board.identity), patch.object(ref, "Reference", motion):
 		b = ref.fixture(raw, names)
 		b.observe("A")
 		e = b.bus.bytes
@@ -213,11 +226,10 @@ def verify(raw, slots, names):
 		motion_cases(raw, slots, names)
 
 
-def verify_candidate(raw, slots, names):
-	# Boot the candidate under its own identity in the emulator.
-	# DEV-14 is not a registered USB release.
-	with (patch.object(ref, "IDENTITY", "FIRMWARE_NAME:OpenQ5 F103 DEV-14"),
-			patch.object(ref, "Reference", TwoPass), patch.object(TwoPass, "output", PREHOME)):
+def verify_prehome(raw, slots, names):
+	with patch.object(ref, "IDENTITY", PrehomeBoard.identity), patch.object(ref, "Reference", Prehome):
+		ref.host_checks(raw, names, Prehome.release_id)
+		profiles(raw, names)
 		motion_cases(raw, slots, names)
 
 

@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise the confirmation boundary using the USB1 monitor, DEV-12 and DEV-13 ARM code."""
+"""Exercise the confirmation boundary using the USB1 monitor, DEV-12 and both two-pass ARM builds."""
 from dataclasses import replace
 
 from controller_package import installed
@@ -64,17 +64,17 @@ class Interrupted(Cable):
 		return n
 
 
-def interrupted(cause, raw, old, slots, names, active):
+def interrupted(cause, raw, old, slots, names, active, *, backup=None):
 	other = "B" if active == "A" else "A"
 	seq = 14
-	base = installed(raw, old, old, active, seq)
+	base = installed(raw, old, old if backup is None else backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
 	b = MarkerBoard(base, names, 0x8552)
 	b.protected = SLOTS[active]
 	check(b.transact() and b.auto() and client.info(b) == ("APP", prior, "OK"))
 	wire = Interrupted(b, names, cause)
 	link = wire.client()
-	check(client.update(link, slots, install=True, release="dev-13") == destination)
+	check(client.update(link, slots, install=True, release=client.identify(destination)) == destination)
 	check(client.info(wire.board) == ("APP", destination, "OK"))
 	check(sum(line.startswith(b"!K") for line in wire.records) == 1)
 	check(wire.records[-4:] == [b"Q5RUN\n", b"Q5?\n", b"M115\n", b"STATUS\n"])
@@ -94,7 +94,7 @@ def interrupted(cause, raw, old, slots, names, active):
 		check(cold.auto() and client.info(cold) == ("APP", selected, "OK"))
 		client.healthy(cold, selected)
 		check(not cold.program and not cold.erase)
-	print("PASS", cause, active, seq, "then", other, seq+1, "one confirmation and both cold defaults", flush=True)
+	print("PASS", client.identify(destination), cause, active, seq, "then", other, seq+1, "one confirmation and both cold defaults", flush=True)
 
 
 def rejected_replies(slots):
@@ -162,7 +162,36 @@ def missing_start(slots):
 	print("PASS missing greeting rejects monitor, wrong slot, wrong identity and either missing lock", flush=True)
 
 
+def refused_sources(slots):
+	# A lost final reply can leave either APP or BOOT reporting the new
+	# confirmed slot. A repeat install must not erase the recovery image.
+	class Link:
+		def request(self, line):
+			self.lines.append(line)
+			check(line == "Q5?")
+			return self.reply
+
+	link = Link()
+	count = 0
+	for release, build in client.RELEASES.items():
+		for slot in ("A", "B"):
+			for mode in ("APP", "BOOT"):
+				for state in ("OK", "TRIAL"):
+					if release == "dev-12" and state == "OK":
+						continue
+					link.lines = []
+					link.reply = (f"OQ5/1 {mode} {slot} 0000000F "
+						f"{build.length:08X} {build.crcs[slot]:08X} {state}")
+					reason = rejected(client.update, link, slots, install=True, release="dev-14")
+					expected = "requires confirmed DEV-12" if state == "OK" else "Unconfirmed application"
+					check(expected in reason and link.lines == ["Q5?"])
+					count += 1
+	print("PASS", count, "DEV-14 upgrade refusals after one status query", flush=True)
+
+
 def verify(raw, old, slots, names):
+	if client.identify(target(slots)) == "dev-14":
+		refused_sources(slots)
 	rejected_replies(slots)
 	missing_start(slots)
 	for active in ("B", "A"):
@@ -171,5 +200,7 @@ def verify(raw, old, slots, names):
 
 
 if __name__ == "__main__":
-	raw, slots, names = images(True, revision=13)
-	verify(raw, images(True, revision=12)[1], slots, names)
+	old = images(True, revision=12)[1]
+	for revision in (13, 14):
+		raw, slots, names = images(True, revision=revision)
+		verify(raw, old, slots, names)
