@@ -2,6 +2,9 @@
 #define OPENQ5_NATIVE_LEVEL_H
 
 #include "path.h"
+#if OPENQ5_REVISION >= 16
+#include "grid_route.h"
+#endif
 
 // Native G33 survey. The consumer must already have referenced the
 // towers and checked the detachable probe. This code never reads pins.
@@ -27,10 +30,24 @@ typedef struct {
 	Q5Path path;
 	Q5DDA dda;
 	unsigned pending;
+#if OPENQ5_REVISION >= 16
+	const Q5GridRoute *route;
+	unsigned hold;
+#endif
 } Q5Level;
 
 int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
 	const Q5Point *known, unsigned grid, unsigned rim);
+#if OPENQ5_REVISION >= 16
+// The board supplies a validated, immutable XY route and a measured
+// start at clearance. Use a private survey until the board parks.
+int q5_level_begin_prepared(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
+		const Q5Point *known, const Q5GridRoute *route);
+int q5_level_poll(Q5Level *l, unsigned inputs);
+// For a nonzero proposed mask, supply a fresh pin reading before the
+// pulse. A suppressed group returns success with l->step cleared.
+int q5_level_recheck(Q5Level *l, unsigned prior_phase, unsigned inputs);
+#endif
 // Supply X/Y/Z inputs in bits 0..2, probe in bit 3. Other bits cancel.
 // A successful tick supplies one mask and the wait until the next sample.
 int q5_level_tick(Q5Level *l, unsigned inputs, unsigned elapsed_us);

@@ -33,6 +33,13 @@ static int schedule(Q5Level *l) {
 			return -1;
 	}
 	l->delay_us = q5_dda_next(&l->dda, &l->pending);
+#if OPENQ5_REVISION >= 16
+	if (l->route) {
+		if (!l->pending || l->delay_us < Q5_MIN_TICK_US || l->delay_us > Q5_GRID_PERIOD)
+			return -1;
+		l->delay_us = Q5_GRID_PERIOD;
+	}
+#endif
 	return l->delay_us >= Q5_MIN_TICK_US ? 1 : -1;
 }
 
@@ -40,6 +47,15 @@ static int go(Q5Level *l, enum Q5LevelPhase phase, int x, int y) {
 	Q5Line line = {l->position, {x, y, l->nominal+CLEARANCE}, 2400, 300};
 	l->phase = phase;
 	l->dda.left = 0;
+#if OPENQ5_REVISION >= 16
+	if (l->route) {
+		unsigned order = l->count+(phase == Q5_LEVEL_RETURN);
+		if (!q5_grid_load(l->route, order, &line, &l->path) || l->path.geometry != l->geometry ||
+				schedule(l) != 1)
+			return fail(l, Q5_LEVEL_PATH);
+		return 1;
+	}
+#endif
 	if (!q5_path_begin(&l->path, l->geometry, 0, &line) || schedule(l) != 1)
 		return fail(l, Q5_LEVEL_PATH);
 	return 1;
@@ -50,16 +66,32 @@ static int next_point(Q5Level *l) {
 		return fail(l, Q5_LEVEL_RECORD);
 	int32_t tower[3];
 	Q5Point low = {l->node.x, l->node.y, l->nominal-Q5_HEIGHT_LIMIT};
+#if OPENQ5_REVISION >= 16
+	if (l->route)
+		low.z = Q5_GRID_LOW;
+#endif
 	if (!q5_delta_at(l->geometry, &low, tower))
 		return fail(l, Q5_LEVEL_PATH);
 	return go(l, Q5_LEVEL_TRAVEL, l->node.x, l->node.y);
 }
 
+#if OPENQ5_REVISION >= 16
+static int begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
+		const Q5Point *known, unsigned grid, unsigned rim, const Q5GridRoute *route) {
+	l->route = route;
+	l->hold = 0;
+#else
 int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
 		const Q5Point *known, unsigned grid, unsigned rim) {
+#endif
 	l->phase = Q5_LEVEL_IDLE;
 	l->fault = l->count = l->step = l->positive = l->pending = 0;
 	l->survey = 0;
+#if OPENQ5_REVISION >= 16
+	if (route && (known->z != Q5_GRID_CLEAR || m->probe[2] != 18500 ||
+			route->leg[0].geometry != d || !route->groups))
+		return fail(l, Q5_LEVEL_SETTINGS);
+#endif
 	if (survey->active > 1 || m->probe_high || m->probe[0] || m->probe[1] ||
 			m->probe[2] < 5000 || m->probe[2] > 30000 || known->x || known->y ||
 			d->radius < Q5_OUTER || !q5_survey_begin(survey, grid, rim))
@@ -71,6 +103,74 @@ int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machi
 	if (known->z < l->nominal+CLEARANCE || known->z > d->height)
 		return fail(l, Q5_LEVEL_SETTINGS);
 	return known->z == l->nominal+CLEARANCE ? next_point(l) : go(l, Q5_LEVEL_CENTER, 0, 0);
+}
+
+#if OPENQ5_REVISION >= 16
+int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
+		const Q5Point *known, unsigned grid, unsigned rim) {
+	return begin(l, survey, d, m, known, grid, rim, 0);
+}
+
+int q5_level_begin_prepared(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
+		const Q5Point *known, const Q5GridRoute *route) {
+	if (!route)
+		return begin(l, survey, d, m, known, 0, 0, 0);
+	return begin(l, survey, d, m, known, route->grid, route->rim, route);
+}
+
+int q5_level_poll(Q5Level *l, unsigned inputs) {
+	if (!l->route || l->phase == Q5_LEVEL_ERROR || l->phase == Q5_LEVEL_COMPLETE)
+		return 0;
+	if (inputs & ~15u)
+		return fail(l, Q5_LEVEL_STOP);
+	if (inputs & 7)
+		return fail(l, Q5_LEVEL_INPUTS);
+	if (!(inputs & PROBE))
+		return 1;
+	if (l->phase == Q5_LEVEL_DOWN) {
+		if (l->position.z > Q5_GRID_HIGH)
+			return fail(l, Q5_LEVEL_EARLY);
+		l->hold = 1;
+		return 1;
+	}
+	if (l->phase != Q5_LEVEL_UP)
+		return fail(l, Q5_LEVEL_INPUTS);
+	if (l->same >= STABLE || l->age >= RELEASE)
+		return fail(l, Q5_LEVEL_STUCK);
+	return 1;
+}
+
+int q5_level_recheck(Q5Level *l, unsigned prior, unsigned inputs) {
+	if (!l->route || !l->step || l->phase == Q5_LEVEL_ERROR || l->phase == Q5_LEVEL_COMPLETE)
+		return 0;
+	// The last XY group has already selected the next phase. It is
+	// still a lateral move and must never be treated as a Z contact.
+	if (prior == Q5_LEVEL_TRAVEL || prior == Q5_LEVEL_RETURN)
+		return inputs ? fail(l, Q5_LEVEL_INPUTS) : 1;
+	if (prior == Q5_LEVEL_DOWN && ((inputs & PROBE) || l->hold)) {
+		// Undo only the reservation. No edge has reached the pins yet.
+		++l->position.z;
+		l->step = 0;
+	}
+	if (prior == Q5_LEVEL_UP && l->phase == Q5_LEVEL_UP && inputs == PROBE) {
+		// age includes the pending pulse. Check release at the actual
+		// position now and at the new position immediately afterwards.
+		if (l->same >= STABLE || l->age > RELEASE)
+			return fail(l, Q5_LEVEL_STUCK);
+		return 1;
+	}
+	return q5_level_poll(l, inputs);
+}
+#endif
+
+static unsigned vertical(const Q5Level *l) {
+#if OPENQ5_REVISION >= 16
+	if (l->route)
+		return Q5_GRID_PERIOD;
+#else
+	(void)l;
+#endif
+	return VERTICAL_US;
 }
 
 static int travel(Q5Level *l, unsigned inputs) {
@@ -89,19 +189,26 @@ static int travel(Q5Level *l, unsigned inputs) {
 	if (l->phase == Q5_LEVEL_RETURN) {
 		l->phase = Q5_LEVEL_SETTLE;
 		l->same = 0;
-		l->delay_us = VERTICAL_US;
+		l->delay_us = vertical(l);
 		return 1;
 	}
 	l->phase = Q5_LEVEL_DOWN;
+#if OPENQ5_REVISION >= 16
+	l->hold = 0;
+#endif
 	l->age = l->same = 0;
-	l->delay_us = VERTICAL_US;
+	l->delay_us = vertical(l);
 	return 1;
 }
 
 // Stop at the first contact. The following samples confirm it at rest.
 static int down(Q5Level *l, unsigned probe) {
 	int height = l->position.z-l->nominal;
+#if OPENQ5_REVISION >= 16
+	if (probe || l->age || l->hold) {
+#else
 	if (probe || l->age) {
+#endif
 		if (height > Q5_HEIGHT_LIMIT)
 			return fail(l, Q5_LEVEL_EARLY);
 		if (++l->age > SAMPLE_LIMIT)
@@ -114,6 +221,10 @@ static int down(Q5Level *l, unsigned probe) {
 		}
 		return 1;
 	}
+#if OPENQ5_REVISION >= 16
+	if (l->route && l->position.z <= Q5_GRID_LOW)
+		return fail(l, Q5_LEVEL_MISS);
+#endif
 	if (height <= -Q5_HEIGHT_LIMIT)
 		return fail(l, Q5_LEVEL_MISS);
 	l->step = 7;
@@ -150,7 +261,12 @@ int q5_level_tick(Q5Level *l, unsigned inputs, unsigned elapsed_us) {
 		return fail(l, Q5_LEVEL_STOP);
 	if (inputs & 7)
 		return fail(l, Q5_LEVEL_INPUTS);
+#if OPENQ5_REVISION >= 16
+	unsigned slack = l->route ? 1000 : Q5_MIN_TICK_US;
+	if (!l->delay_us || elapsed_us < l->delay_us || elapsed_us-l->delay_us > slack)
+#else
 	if (!l->delay_us || elapsed_us < l->delay_us || elapsed_us-l->delay_us > Q5_MIN_TICK_US)
+#endif
 		return fail(l, Q5_LEVEL_DEADLINE);
 	switch (l->phase) {
 	case Q5_LEVEL_CENTER: case Q5_LEVEL_TRAVEL: case Q5_LEVEL_RETURN:

@@ -1,0 +1,87 @@
+// Validate the full XY survey before enabling the motors. A 95 mm line
+// can take more than one 5 ms interval just to check the tower targets.
+#include "grid_route.h"
+
+static int same_point(const Q5Point *a, const Q5Point *b) {
+	return a->x == b->x && a->y == b->y && a->z == b->z;
+}
+
+static int check_leg(Q5Path *path, unsigned *groups) {
+	Q5Segment segment;
+	Q5DDA dda;
+	int next;
+	while ((next = q5_path_next(path, &segment)) > 0) {
+		// At least one tower must step on every group. The fixed board
+		// cadence may slow a segment but must never speed one up.
+		if (!(segment.change[0] || segment.change[1] || segment.change[2]) ||
+				!q5_dda_begin(&dda, &segment) ||
+				dda.interval+(dda.extra != 0) > Q5_GRID_PERIOD)
+			return 0;
+		*groups += dda.count;
+	}
+	if (next || path->index != path->count)
+		return 0;
+	// Restore the cursor so that each caller gets the first segment.
+	path->index = 0;
+	return q5_delta_at(path->geometry, &path->line.from, path->last);
+}
+
+int q5_grid_prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned rim) {
+	r->grid = r->rim = r->groups = 0;
+	if (grid < 5 || grid > Q5_GRID_MAX || (rim && rim != 89) || d->radius < Q5_OUTER)
+		return 0;
+	Q5Point center = {0, 0, Q5_GRID_CLEAR};
+	Q5Line line = {center, center, 2400, 300};
+	unsigned groups = 0;
+	for (unsigned i = 0; i <= grid*grid; ++i) {
+		if (i < grid*grid) {
+			Q5Node node;
+			if (!q5_grid_point(grid, rim, i, &node))
+				return 0;
+			line.to.x = node.x;
+			line.to.y = node.y;
+			Q5Point low = {node.x, node.y, Q5_GRID_LOW};
+			int32_t tower[3];
+			if (!q5_delta_at(d, &low, tower))
+				return 0;
+		} else {
+			line.to = center;
+		}
+		if (!q5_path_begin(&r->leg[i], d, 0, &line) || !check_leg(&r->leg[i], &groups))
+			return 0;
+		line.from = line.to;
+	}
+	r->grid = grid;
+	r->rim = rim;
+	r->groups = groups;
+	return 1;
+}
+
+int q5_grid_load(const Q5GridRoute *r, unsigned order, const Q5Line *expected, Q5Path *path) {
+	if (r->grid < 5 || r->grid > Q5_GRID_MAX || order > r->grid*r->grid || !r->groups)
+		return 0;
+	const Q5Path *p = &r->leg[order];
+	if (!same_point(&p->line.from, &expected->from) || !same_point(&p->line.to, &expected->to) ||
+			p->line.feed != expected->feed || p->line.acceleration != expected->acceleration ||
+			!p->count || p->index || p->survey)
+		return 0;
+	// Only straight, uncompensated legs are prepared. Leave the immutable
+	// plan in place while the DDA advances a separate working cursor.
+	path->geometry = p->geometry;
+	path->survey = 0;
+	path->line.from = p->line.from;
+	path->line.to = p->line.to;
+	path->line.feed = p->line.feed;
+	path->line.acceleration = p->line.acceleration;
+	for (unsigned i = 0; i < 3; ++i)
+		path->last[i] = p->last[i];
+	path->length = p->length;
+	path->speed = p->speed;
+	path->acceleration = p->acceleration;
+	path->count = p->count;
+	path->index = 0;
+#ifdef OPENQ5_ARCS
+	path->arc.sweep = 0;
+#endif
+	return 1;
+}
