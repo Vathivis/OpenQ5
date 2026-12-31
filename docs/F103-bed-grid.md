@@ -2,7 +2,7 @@
 
 The DEV-17 through DEV-21 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-20 is confirmed in slot B](#dev-20-on-the-q5). [DEV-19](#dev-19-on-the-q5) remains in A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-21 is confirmed in slot A](#dev-21-on-the-q5). [DEV-20](#dev-20-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## Two contacts per point
 
@@ -230,6 +230,30 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-21 on the Q5
+
+**The Q5 completed a two-pass home from the rear of the bed.** The operator saw the fast upward move and a descent of about 10 mm. The controller recorded the slow second approach. The operator was unsure about that short move. The final carriage positions after motor release were not reported.
+
+The monitor checked 70,928 bytes in RAM, then wrote the image to A. The confirmation request and reply took 3.345 seconds on the PC. The PC received `OK K`, read the selected slot, restarted through the monitor and verified A, sequence 21, CRC `BDD311CE`. DEV-20 remained in B. The serial port reported no errors or dropped bytes. The two locked checks took at most 2,778 µs and 398 µs per window over 160 windows each. The watchdog restarted the controller with all four inputs open.
+
+### Fast home from the rear edge
+
+The PC sent one `BENCH REFERENCE` request. The operator approved it on the panel. The controller recorded the following pulses on each tower. Each millimetre of commanded carriage travel takes 80 pulses.
+
+| Phase | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| Fast approach | 22,625 | 19,011 | 13,897 |
+| Back off 2 mm | 160 | 160 | 160 |
+| Slow approach | 154 | 153 | 154 |
+| Move down 2 mm plus the saved trims | 186 | 178 | 160 |
+| Move down 8 mm together | 640 | 640 | 640 |
+
+Z reached its switch first. The additional [travel after an interrupted grid](#travel-after-an-interrupted-grid) let Y and X continue past the old 17,642-step limit. Each stopped on its own switch. The second approach covered 1.9250, 1.9125 and 1.9250 mm at 15 ms per step. The longest second approach took about 2.31 seconds. The second contacts set the reference. The downward commands totaled 826, 818 and 800 steps with the saved offsets.
+
+The 20 mm/s target corresponds to 625 µs per step. The controller measured 22,570 consecutive full-rate intervals in 15,388,394 µs. Their mean was **681.81 µs**, equivalent to **18.334 mm/s** on a moving tower. The longest interval was 688 µs. The [driver](../firmware/f103/bench.c) waits for the scheduled interval before it calculates and checks the next pulse. The measured intervals include this work. The timing report excludes acceleration, backoff and the second approach. It cannot measure belt movement or the position of the head.
+
+The controller completed 23,765 pulse groups and 23,780 sensor windows. The longest scan took 401 µs. The maximum step delay was 62 µs. Neither reached the warning threshold. The PC sent 414 heartbeats with a maximum gap of 64.03 ms. After restart the four switches were open, both heater targets were zero and the controller reported the position as unknown. The test did not probe the bed or save a map.
 
 ## DEV-20 on the Q5
 

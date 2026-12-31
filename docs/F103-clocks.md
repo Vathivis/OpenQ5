@@ -44,6 +44,8 @@ On the Q5, [DEV-18 in slot B](F103-bed-grid.md#dev-18-on-the-q5) completed both 
 
 [DEV-20](F103-bed-grid.md#dev-20-on-the-q5) repeated these checks with 160 windows at each clock. The longest windows took 2,778 µs and 398 µs respectively.
 
+[DEV-21](F103-bed-grid.md#fast-home-from-the-rear-edge) matched those two maximum times with the motors off. During the first approach the 22,570 full-rate intervals averaged 681.81 µs. At 80 pulses/mm that gives a nominal 18.334 mm/s on a moving tower. The maximum delay before a step was 62 µs. The controller reported no slow scans or late steps above the warning thresholds.
+
 ## Why the idle settings stay separate
 
 The original idle clock settings would give a 9 MHz SysTick source and a 9 MHz TIM2 counter at 72 MHz. The stock application uses other divisors. The native TIM2 simulation still requires the 8 MHz idle configuration.

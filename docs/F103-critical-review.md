@@ -1,6 +1,6 @@
 # OpenQ5 F103 critical paths
 
-**[DEV-20 passed the locked checks on the Q5](F103-bed-grid.md#dev-20-on-the-q5).** The longest fast sensor check took 398 µs. The [two contacts in one DEV-17 center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
+**[DEV-21 completed a fast home on the Q5](F103-bed-grid.md#dev-21-on-the-q5).** The longest sensor check took 398 µs with outputs locked and 401 µs during the test. The [two contacts in one DEV-17 center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
 
 This review covers 30 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
