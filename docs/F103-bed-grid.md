@@ -2,7 +2,7 @@
 
 The DEV-17 through DEV-21 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-21 is confirmed in slot A](#dev-21-on-the-q5). [DEV-20](#dev-20-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) and is confirmed in slot A. [DEV-20](#dev-20-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## Two contacts per point
 
@@ -254,6 +254,33 @@ Z reached its switch first. The additional [travel after an interrupted grid](#t
 The 20 mm/s target corresponds to 625 µs per step. The controller measured 22,570 consecutive full-rate intervals in 15,388,394 µs. Their mean was **681.81 µs**, equivalent to **18.334 mm/s** on a moving tower. The longest interval was 688 µs. The [driver](../firmware/f103/bench.c) waits for the scheduled interval before it calculates and checks the next pulse. The measured intervals include this work. The timing report excludes acceleration, backoff and the second approach. It cannot measure belt movement or the position of the head.
 
 The controller completed 23,765 pulse groups and 23,780 sensor windows. The longest scan took 401 µs. The maximum step delay was 62 µs. Neither reached the warning threshold. The PC sent 414 heartbeats with a maximum gap of 64.03 ms. After restart the four switches were open, both heater targets were zero and the controller reported the position as unknown. The test did not probe the bed or save a map.
+
+### Fast center check
+
+The Q5 completed the cold two-stage center test before the full survey. The first contact was 1,542 steps, or 19.2750 mm. The probe backed off 160 steps and descended 154 steps to the slow contact at 1,548 steps, or **19.3500 mm**. The second contact was 0.0750 mm above the first and one step above the [DEV-17 slow reading](#two-stage-center-result).
+
+The controller counted 15,294 steps in each direction during the probe cycle. Across the fast leveling movements it recorded 30,161 full-rate intervals in 19,943,544 µs, equivalent to 18.904 mm/s on a moving tower. It completed 32,562 pulse groups with no timing warnings. All four switches were open on restart. The 0.8500 mm difference from the saved 18.5000 mm probe setting does not establish a nozzle gap. No setting changed.
+
+### Full grid on the Q5
+
+**DEV-21 completed all 100 points and returned to the starting height by step count.** The Q5 made a fast contact and a slow contact at each point. Only the slow contact supplied the height. The PC measured 439.26 seconds from the request through the restart, including panel approval. It verified the complete report and saved the CSV locally. The Q5 left its saved map and probe offset unchanged.
+
+| Measurement | Result |
+| --- | ---: |
+| Lowest contact | 18.5500 mm |
+| Highest contact | 19.3625 mm |
+| Range | 0.8125 mm |
+| Mean of the four innermost points | 19.334375 mm |
+| Mean of the 36 outer points | 18.978125 mm |
+| Outer mean minus inner mean | −0.356250 mm |
+
+The inner mean was 0.015625 mm below the separate center reading. The lowest contact was visit 7 at X30.0375 Y−90.1125 mm. Visit 94, where the [previous attempt stopped](#stop-at-point-94), measured 18.8875 mm. The heights include the effects of the bed, probe, motion and delta geometry. A single cold survey cannot separate those effects.
+
+The controller counted 2,350 homing groups, 14,802 groups to reach the survey height, 149,898 XY groups, 51,076 downward and 51,076 upward probe groups, then 14,802 groups on the return. The total was **284,004 groups**. The PC checked both probe travel totals against all 100 heights. A separate check read back the CSV and verified the coordinates, visit order, step counts and differences. The [viewer](../tools/q5-survey.html) read the same 100 values.
+
+The Q5 completed 284,839 sensor windows. The first pair was outside the 12–32 °C range in 120 windows. The highest difference between the 16-pair averages was 3.6 °C. The longest scan took 401 µs. The maximum step delay was 98 µs. The controller recorded no timing warnings. The PC sent 7,867 heartbeats with a maximum gap of 64.35 ms. The Q5 reported all four switches open and no serial errors or dropped bytes after restart.
+
+Only the measurement and return ran on the printer. Physical compensation and nozzle clearance remain unverified.
 
 ## DEV-20 on the Q5
 
