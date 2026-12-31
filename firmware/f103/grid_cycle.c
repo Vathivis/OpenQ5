@@ -11,12 +11,23 @@ void q5_grid_reset(Q5GridCycle *g) {
 
 static const int grid_angles[] = {210000, 330000, 90000};
 
+#if OPENQ5_REVISION >= 20
+static inline int grid_profile(const Q5Delta *d, const Q5Machine *m, const int angle[3], int relaxed) {
+#else
 static inline int grid_profile(const Q5Delta *d, const Q5Machine *m, const int angle[3]) {
+#endif
 	// The separate center check qualifies Z, the input polarity and
 	// the saved trims. Lateral moves also require the measured frame.
 	if (m->rod != 214100 || m->radius != 106900 || m->printable != 105000 ||
 			m->length[0] != 105000 || m->length[1] != 105000 || m->length[2] != 218529 ||
-			m->lift || d->height != 17482 || d->trim[0] != 26 || d->trim[1] != 18 || d->trim[2])
+			m->lift || d->height != 17482)
+		return 0;
+#if OPENQ5_REVISION >= 20
+	int original = d->trim[0] == 26 && d->trim[1] == 18 && !d->trim[2];
+	if (relaxed ? !q5_home_measurement_trims(d, m) : !original)
+#else
+	if (d->trim[0] != 26 || d->trim[1] != 18 || d->trim[2])
+#endif
 		return 0;
 	for (unsigned i = 0; i < 3; ++i)
 		if (m->angle[i] != angle[i] || m->tower_radius[i] || m->rod_adjust[i] ||
@@ -31,11 +42,24 @@ static inline int grid_profile(const Q5Delta *d, const Q5Machine *m, const int a
 // coordinates from before a reset. All three towers have the same rod
 // length and untrimmed switch height on this calibrated Q5.
 int q5_grid_home(Q5Home *h, const Q5Delta *d, const Q5Machine *m) {
+#if OPENQ5_REVISION >= 20
+	for (unsigned i = 0; i < 3; ++i)
+		h->absolute[i] = h->spread[i] = 0;
+	if (h->phase != Q5_HOME_CHECK || !grid_profile(d, m, grid_angles, 1) ||
+			h->first_limit != (unsigned)d->height+2*Q5_UNITS)
+		return 0;
+	unsigned absolute[3], spread[3];
+#else
 	if (h->phase != Q5_HOME_CHECK || !grid_profile(d, m, grid_angles) ||
 			h->first_limit != (unsigned)d->height+2*Q5_UNITS)
 		return 0;
+#endif
 	unsigned rod = q5_isqrt(d->rod_squared[0]);
 	for (unsigned i = 0; i < 3; ++i) {
+#if OPENQ5_REVISION >= 20
+		if (h->trim[i] != (unsigned)d->trim[i])
+			return 0;
+#endif
 		unsigned radius = q5_isqrt(d->x[i]*d->x[i]+d->y[i]*d->y[i]);
 		unsigned reach = radius+1+Q5_OUTER;
 		if (d->ceiling[i] != d->ceiling[0] || d->rod_squared[i] != d->rod_squared[0] ||
@@ -45,16 +69,31 @@ int q5_grid_home(Q5Home *h, const Q5Delta *d, const Q5Machine *m) {
 		// Allow the same 2 mm margin as the original first-pass limit.
 		unsigned low = q5_isqrt(d->rod_squared[i]-reach*reach);
 		unsigned allowance = d->trim[i]+2*Q5_UNITS;
+#if OPENQ5_REVISION >= 20
+		absolute[i] = d->ceiling[i]-Q5_GRID_LOW-low+allowance;
+		spread[i] = rod-low+allowance;
+#else
 		h->absolute[i] = d->ceiling[i]-Q5_GRID_LOW-low+allowance;
 		h->spread[i] = rod-low+allowance;
+#endif
 	}
+#if OPENQ5_REVISION >= 20
+	for (unsigned i = 0; i < 3; ++i) {
+		h->absolute[i] = absolute[i];
+		h->spread[i] = spread[i];
+	}
+#endif
 	return 1;
 }
 #endif
 
 int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
 	q5_grid_reset(g);
+#if OPENQ5_REVISION >= 20
+	if (!grid_profile(d, m, grid_angles, 0))
+#else
 	if (!grid_profile(d, m, grid_angles))
+#endif
 		return 0;
 	if (!q5_grid_prepare(&g->route, d, Q5_GRID_SIZE, 0) || g->route.groups != Q5_GRID_XY)
 		return 0;

@@ -1,8 +1,8 @@
 # Cold bed survey
 
-The DEV-17 through DEV-19 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+The DEV-17 through DEV-20 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-18 is installed](#dev-18-on-the-q5) in slot B. [DEV-17](#dev-17-on-the-q5) remains in A. It completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid on the Q5. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-19 is confirmed in slot A](#dev-19-on-the-q5). [DEV-18](#dev-18-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## Two contacts per point
 
@@ -17,6 +17,23 @@ First check the [center contact and return](F103-center.md) on this printer. A h
 The test uses the saved Q5 geometry, an original removable probe at the nozzle and a clear bed. The probe lead must stay clear of all three arms throughout the trip to the edge of the bed. The controller checks the saved profile and inputs. It cannot verify the probe mount or cable routing. Follow the [center test conditions](F103-center.md#conditions-for-a-run) for installation, the cold watchdog check and a fresh manual press and release. A reset clears the contact counts.
 
 The operator must stay at the printer. The local screen reads `PROBE 10 X 10` on these builds. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+
+## DEV-20 timing and homing
+
+DEV-20 keeps the [20 mm/s first pass](#dev-18-speeds), the slow second pass and the 10 mm descent from the switch datum. The controller checks each switch separately. It stops sending steps to a tower at the first contact.
+
+| Check | DEV-20 behavior |
+| --- | --- |
+| Temperature | The 64-pair check before motion still requires both sensors to read 12–32 °C. With both heaters locked off, a single temperature or a 16-pair average outside the old limits no longer stops motion. The ADC still stops on a conversion timeout or an electrical limit below 4 or above 4,091. |
+| Saved settings | Homing accepts trims from 0 to 40 steps. At least one must be zero. A matching frame permits the [additional first-pass travel](#dev-19-cold-checks-and-homing) with the actual trims. Other valid frames use the normal saved height limit. The center test accepts different valid trims. The 10 × 10 grid still requires the measured profile. |
+| Upper switches | Three consecutive closed observations must occur within 16 checks on each approach. A confirmed switch that opens during the approach still stops the test. The probe keeps its separate eight-check limit. |
+| Fast scan | Above 525 µs the controller records a warning. Above 1,250 µs it stops. The idle clock has its separate 4,000 µs limit. |
+| Step timing | A delay over 1,000 µs or one scheduled interval, whichever is shorter, gives a warning. A delay over 2,500 µs stops the test. The next interval starts at the last actual step edge. |
+| USB | The PC requests a heartbeat every 40 ms. The controller stops at 500 ms without one. A stop byte, receive error or panel cancellation still acts immediately. After a clock change, the drivers stay off until a fresh heartbeat arrives. |
+
+The [firmware](../firmware/f103/bench.c) reports the number of slow fast scans in `SLOW`, late ticks in `LATE` and maximum delay in microseconds in `LAGUS`. It sends the report after locking the outputs. The [PC client](../reconstruction/bench_client.py) displays warnings and checks the measurements. The [complete-map rule](#when-a-result-is-valid) and the installer rule remain in force. Only a confirmed DEV-19 can start a DEV-20 installation.
+
+The [linked ARM test](../reconstruction/relaxed_board_test.py) changed X trim from 26 to 27 and completed the two-pass home with switch bounce, a 1,250 µs scan, and delays during acceleration and slow approach. The first implementation shortened a 15 ms interval to 12.825 ms after a late pulse. Measuring from the previous rising edge gave 15.150 ms in the same model. Separate tests stopped before pulse group 65 on a stop byte, an invalid clock, a 1,251 µs scan or excessive planning time. These tests use simulated inputs.
 
 ## DEV-19 cold checks and homing
 
@@ -53,6 +70,20 @@ The table shows requested rates. A tower needs 80 step pulses per millimetre. At
 The [fast clock check](F103-clocks.md#dev-18-fast-clock) runs with the outputs off. It measures the two thermistors and reads the touch panel 160 times. Each window must finish within 525 µs. During motion the controller still checks 16 fresh sample pairs before each step group. DEV-18 still applies the 5.0 °C difference limit. DEV-19 removes it.
 
 After locking the outputs, DEV-18 reports `FAST US SEEK`, `LEVEL` and `MAX`. Each pair gives a count of consecutive full-rate intervals and their total duration in microseconds. The two counts cover the first home pass and the leveling routine separately. The 8 mm transfer after homing is excluded. `MAX` gives the longest such interval in either phase. The PC checks the totals and group counts before it displays the timing result. These are pulse intervals. They cannot establish actual carriage travel.
+
+### Speeds from the original settings
+
+On this Q5 the read-only `SPEEDS?` command returned `SAVED MM/S HOME XY PROBE 30.000 15.000 2.000`. The [settings reader](../firmware/f103/eeprom.c) reads the saved Z homing rate and the two probe rates. These are the values in this printer, which can differ from factory defaults.
+
+| Movement | Q5 2.5 with these settings | DEV-19 cold test |
+| --- | ---: | ---: |
+| First homing pass | 30 mm/s | 20 mm/s |
+| Second homing pass | 10 mm/s | 0.833 mm/s |
+| Travel between probe points | 15 mm/s | Up to 20 mm/s |
+| Probe descent to first contact | 2 mm/s | 20 mm/s |
+| Probe descent for the second contact | No second contact in this survey | 1.042 mm/s |
+
+The [original homing routine](../src/f103/sd_home_delta.c) divides the first feed by three for the backoff and second pass. The [original delta survey](../src/f103/survey.c) skips four corners of a 5 × 5 grid. It calls the [probe routine](../src/f103/probe.c) with a sample count of one. This gives **21 contacts**. The requested 10 × 10 two-stage routine makes **200 contacts**. The comparison uses requested rates. A short move can end before a motor reaches that rate.
 
 ### Same grid at both rates
 
@@ -101,6 +132,19 @@ The table shows the **visit number** at each row and column. Row 0 has negative 
 | 1 | 20 | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 |
 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 
+## What can stop a DEV-19 test
+
+| Stage | What the controller checks |
+| --- | --- |
+| Before the panel prompt | The application is confirmed, the watchdog test has passed, inputs are open, the saved profile matches and the SD card has no pending update. A center or grid test also needs a probe press and release since the last reset. A home alone does not. |
+| Panel | The operator has 30 seconds to hold the marked area and release it. An input change, a short hold, another touch or a stale USB link cancels the request. |
+| During a move | The controller checks the clock, the pin states, the touch panel and the sensors. The fast scan must finish within 525 µs. A missing heartbeat for 150 ms, a serial error or a byte other than the heartbeat stops the move. |
+| At a switch | A contact stops the corresponding tower. The switch must stay closed for confirmation, then open during the 2 mm backoff. The second approach must return to the same contact within 0.25 mm. |
+| At the bed | The probe must close between Z18.0 and Z20.5 mm. It must open during the lift. The two contacts must agree within 0.25 mm. |
+| At the end | The PC checks the step counts, completed rows, restart, sensor values and released switches. A failed check prevents it from exporting the result. |
+
+The [bench controller](../firmware/f103/bench.c) locks the outputs on a stop. A motor can move under its own weight after release. A temperature difference by itself is no longer a stop condition on DEV-19.
+
 ## When a result is valid
 
 The [probe code](../firmware/f103/center.c) latches the first observed closure on each descent. Even a short closure inhibits another downward pulse. Three consecutive closed samples must occur within eight scheduled checks. The switch must open by the 160th step of each lift. An input that closes again after three open samples stops the test. If the switch opens at the end of the backoff, the controller waits at rest for the remaining open samples.
@@ -121,7 +165,14 @@ Open [the survey viewer](../tools/q5-survey.html) locally and select **Open surv
 
 ## Fast checks
 
-Use the first command for the DEV-19 geometry, ARM planner, contact limits and PC checks. The second command rebuilds both slots and tests the linked application with simulated peripherals and USB updates. It produces a local development archive. Neither command accesses hardware.
+Use these commands for the DEV-20 ARM planner, switch timing, PC reports and linked application tests. The second command also tests USB updates and recovery. It produces a local development archive. Neither command accesses hardware.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev20
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 20
+```
+
+### Earlier DEV-19 checks
 
 ```powershell
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev19
@@ -164,6 +215,10 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-19 on the Q5
+
+The monitor received 70,656 bytes in RAM and wrote the same image to slot A. The trial passed its checks. The PC could not decode the status after confirmation. Two later status queries and the boot selector confirmed A, sequence 19, CRC `B0C7CEF7`. The serial error count went from one to zero after the restart. All four inputs were open and heater and motion outputs were locked. The printer did not move on DEV-19.
 
 ## DEV-18 on the Q5
 

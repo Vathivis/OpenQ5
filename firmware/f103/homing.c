@@ -4,8 +4,21 @@
 
 enum {
 	ALL = 7, RELEASE_STEPS = 2*Q5_UNITS, REPEAT_ERROR = Q5_UNITS/4,
-	STABLE = 3, MAX_SAMPLES = 8
+	STABLE = 3
 };
+
+#if OPENQ5_REVISION >= 20
+int q5_home_measurement_trims(const Q5Delta *d, const Q5Machine *m) {
+	unsigned reference = 0;
+	for (unsigned i = 0; i < 3; ++i) {
+		int trim = d->trim[i];
+		if (trim < 0 || trim > Q5_UNITS/2 || trim != m->offset[i])
+			return 0;
+		reference |= !trim;
+	}
+	return reference;
+}
+#endif
 
 #if OPENQ5_REVISION >= 18
 static unsigned fast_rate(unsigned at, unsigned length) {
@@ -126,7 +139,7 @@ static enum Q5HomePhase seek(Q5Home *h, unsigned switches) {
 			}
 			h->contact_us[i] = 0;
 #endif
-			if (++h->age[i] > MAX_SAMPLES)
+			if (++h->age[i] > Q5_HOME_SAMPLES)
 				return fail(h, Q5_HOME_UNSTABLE);
 			h->same[i] = switches & bit ? h->same[i]+1 : 0;
 			if (h->same[i] == STABLE) {
@@ -181,7 +194,11 @@ enum Q5HomePhase q5_home_tick(Q5Home *h, unsigned inputs, unsigned elapsed_us) {
 		return fail(h, Q5_HOME_STOP);
 	if (h->phase == Q5_HOME_DONE)
 		return inputs ? fail(h, Q5_HOME_BLOCKED) : Q5_HOME_DONE;
+#if OPENQ5_REVISION >= 20
+	if (!h->delay_us || elapsed_us < h->delay_us || elapsed_us-h->delay_us > Q5_STEP_SLACK_US)
+#else
 	if (!h->delay_us || elapsed_us < h->delay_us || elapsed_us > 2*h->delay_us)
+#endif
 		return fail(h, Q5_HOME_TIME);
 	switch (h->phase) {
 	case Q5_HOME_CHECK:

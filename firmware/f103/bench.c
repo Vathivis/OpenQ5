@@ -165,9 +165,14 @@ static unsigned since(unsigned start) {
 	return (start-micros()) & 0xffffff;
 }
 
-// Allow 150 ms between received heartbeats. Keep a further 50 ms
-// inside the 200 ms test bound for an ADC acquisition and shutdown.
+#if OPENQ5_REVISION >= 20
+// Only absence of a heartbeat gets the longer grace period. A bad
+// byte, a receive error or a panel stop still cancels immediately.
+enum { LINK_US = 500000, RELEASE_LINK_US = LINK_US };
+#else
 enum { LINK_US = 150000 };
+enum { RELEASE_LINK_US = 100000 };
+#endif
 
 static int connected(unsigned *last) {
 	if (since(*last) >= LINK_US)
@@ -251,7 +256,7 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 				unsigned end = micros();
 				if (elapsed+((prior-end) & 0xffffff) >= 30000000)
 					return cancelled("PANEL TIMEOUT");
-				if (((*heartbeat-end) & 0xffffff) >= 100000)
+				if (((*heartbeat-end) & 0xffffff) >= RELEASE_LINK_US)
 					return cancelled("PANEL LINK");
 				return 1;
 #elif OPENQ5_REVISION >= 11
@@ -336,6 +341,9 @@ static const char *reason;
 
 static void reset_scan(void) {
 	scan.windows = scan.single = scan.longest = scan.difference = 0;
+#if OPENQ5_REVISION >= 20
+	scan.slow = scan.late = scan.lag_us = 0;
+#endif
 	reason = "OK";
 }
 
@@ -360,7 +368,13 @@ static int measure(Q5State *app) {
 	unsigned span = since(start);
 	if (span > scan.longest)
 		scan.longest = span;
-#if OPENQ5_REVISION >= 18
+#if OPENQ5_REVISION >= 20
+	if (fast && span > Q5_FAST_SCAN_US) {
+		++scan.slow;
+		if (span > Q5_SCAN_STOP_US)
+			return refuse("FAST SAMPLE TIME");
+	}
+#elif OPENQ5_REVISION >= 18
 	if (fast && span > Q5_FAST_SCAN_US)
 		return refuse("FAST SAMPLE TIME");
 #endif
@@ -370,11 +384,20 @@ static int measure(Q5State *app) {
 }
 
 static void scan_result(void) {
+#if OPENQ5_REVISION >= 20
+	char text[156];
+#else
 	char text[116];
+#endif
 	char *p = number(append(text, "WINDOWS "), scan.windows);
 	p = number(append(p, " SINGLE "), scan.single);
 	p = number(append(p, " MAXUS "), scan.longest);
 	p = number(append(p, " D10 "), scan.difference);
+#if OPENQ5_REVISION >= 20
+	p = number(append(p, " SLOW "), scan.slow);
+	p = number(append(p, " LATE "), scan.late);
+	p = number(append(p, " LAGUS "), scan.lag_us);
+#endif
 	append(append(p, " GUARD "), reason);
 	q5_line(text);
 }
@@ -438,6 +461,11 @@ static int fast_locked_scan(Q5State *app, unsigned *heartbeat) {
 	if (heartbeat)
 		*heartbeat = start;
 	for (unsigned i = 1; i <= 160; ++i) {
+#if OPENQ5_REVISION >= 20
+		// Time each acquisition from its own start. Do not accumulate
+		// overruns or shorten a later check to catch up.
+		unsigned sample_start = micros();
+#endif
 		if (!measure(app))
 			return 0;
 		do {
@@ -451,10 +479,27 @@ static int fast_locked_scan(Q5State *app, unsigned *heartbeat) {
 			} else if (q5_rx_take() != -1) {
 				return refuse("SERIAL");
 			}
+#if OPENQ5_REVISION >= 20
+		} while (since(sample_start) < Q5_FAST_STEP_US);
+		if (since(sample_start) > Q5_FAST_STEP_US+Q5_STEP_SLACK_US)
+#else
 		} while (since(start) < i*Q5_FAST_STEP_US);
 		if (since(start) > i*Q5_FAST_STEP_US+1000)
+#endif
 			return refuse("DEADLINE");
 	}
+#if OPENQ5_REVISION >= 20
+	// A clock change invalidates the previous receive timestamp. Keep
+	// the drivers off until the first fresh heartbeat, up to LINK_US.
+	while (heartbeat && q5_rx_count() == received) {
+		if (!connected(heartbeat))
+			return refuse("LINK");
+		if (!q5_open_inputs() || !usb_safe() || !levels(0, 0, 0))
+			return refuse("FAST CHECK");
+		if (!clear_panel(app))
+			return refuse("PANEL");
+	}
+#endif
 	if (heartbeat && (q5_rx_count() == received || !connected(heartbeat)))
 		return refuse("LINK");
 	if (!q5_bench_clock_ready() || !q5_open_inputs() || !usb_safe() || !levels(0, 0, 0))
@@ -470,6 +515,17 @@ int q5_bench_pin(unsigned port, unsigned pin, unsigned high) {
 int q5_bench_pins(int moving) {
 	return levels(moving, 0, 0);
 }
+
+#if OPENQ5_REVISION >= 20
+static void record_lag(unsigned interval, unsigned lag) {
+	// Count a tick only once, including any planning before the edge.
+	// The old homing limit was the smaller of one period and 1 ms.
+	if (lag > 1000 || lag > interval)
+		++scan.late;
+	if (lag > scan.lag_us)
+		scan.lag_us = lag;
+}
+#endif
 
 // A complete tower reference is longer than the watchdog timeout.
 // Refresh only after 32 groups of verified pulses. A stalled controller,
@@ -550,19 +606,35 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			elapsed = (prior-now) & 0xffffff;
 #endif
 		} while (elapsed < interval);
+#if OPENQ5_REVISION >= 20
+		unsigned before = *done;
+		reference.lag_us = elapsed-interval;
+		if (reference.lag_us > Q5_STEP_SLACK_US) {
+			record_lag(interval, reference.lag_us);
+			return refuse("DEADLINE");
+		}
+#else
 		if (elapsed > interval+1000)
 			return refuse("DEADLINE");
+#endif
 		if (!connected(heartbeat))
 			return refuse("LINK");
 #if OPENQ5_REVISION >= 16
 		reference.interval_start = prior;
 #endif
 		error = q5_reference_tick(&reference, elapsed, done);
+#if OPENQ5_REVISION >= 20
+		record_lag(interval, reference.lag_us);
+#endif
 		if (error)
 			return refuse(error);
-#if OPENQ5_REVISION >= 18
-		// Include calculation and pin checks in the next interval. Never
-		// recover lost time by compressing a subsequent pulse interval.
+#if OPENQ5_REVISION >= 20
+		// The planner may have taken time after the tick was due. Start
+		// the next period at the real edge, even on a ramp or slow seek.
+		// A stationary observation has no new edge.
+		prior = *done == before ? now : q5_bench_last_edge();
+		if (since(prior) > interval+Q5_STEP_SLACK_US)
+#elif OPENQ5_REVISION >= 18
 		prior = now;
 		if (since(now) > interval)
 #else

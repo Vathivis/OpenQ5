@@ -167,6 +167,7 @@ const char *q5_cold_window(Q5ColdScan *stats) {
 		}
 		if (t < 4 || t >= 4092 || b < 4 || b >= 4092)
 			return "ADC RAIL";
+#if OPENQ5_REVISION < 20
 		// 3847 through 4012 are exactly the type 1 table counts
 		// between 32.0 C and 0 C. Check every individual conversion
 		// before averaging. A single hot reading always stops the test.
@@ -174,6 +175,9 @@ const char *q5_cold_window(Q5ColdScan *stats) {
 			return "ADC HOT";
 		if (t > 4012 || b > 4012)
 			return "ADC COLD";
+#endif
+		// In DEV-20 the short scan provides telemetry. The separate
+		// 64-pair check still qualifies the printer before motion.
 		if (!i && !permitted(estimate(t), estimate(b)))
 			++stats->single;
 		tool += (unsigned)t >> 2;
@@ -183,11 +187,13 @@ const char *q5_cold_window(Q5ColdScan *stats) {
 	unsigned difference = t >= b ? t-b : b-t;
 	if (difference > stats->difference)
 		stats->difference = difference;
+#if OPENQ5_REVISION < 20
 	if (!permitted(t, b))
 #if OPENQ5_REVISION >= 19
 		return "ADC WINDOW";
 #else
 		return difference > 50 ? "ADC DIFFERENCE" : "ADC WINDOW";
+#endif
 #endif
 	++stats->windows;
 	return 0;

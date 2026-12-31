@@ -95,7 +95,7 @@ class Fast(Prehome):
 			self.prev_samples += new
 			advance = 350
 			if self.fault == "overrun" or self.fault == "late active" and len(self.groups) >= 64:
-				advance = 526
+				advance = 1251 if self.release_id == "dev-20" else 526
 		self.clock += advance
 		self.fast += advance*8
 		self.put(COUNTER, (self.started_with-self.fast) & MASK, 4)
@@ -184,7 +184,8 @@ def locked(image, slot="A"):
 	b.expect("SPEEDS?", "SAVED MM/S HOME XY PROBE 30.000 30.000 2.000", "ok")
 	rows = b.send()
 	check(rows[0] == "CHECKING LOCKED" and rows[-1] == "DONE TIMER 0 LOCKED RESET", rows)
-	check(rows[1] == "WINDOWS 160 SINGLE 0 MAXUS 350 D10 11 GUARD OK", rows)
+	stats = " SLOW 0 LATE 0 LAGUS 0" if b.release_id == "dev-20" else ""
+	check(rows[1] == "WINDOWS 160 SINGLE 0 MAXUS 350 D10 11"+stats+" GUARD OK", rows)
 	check(len(b.sensors.samples)-b.calibrated_at == 160*32)
 	check(not b.enabled and not b.edges and not b.heat and not b.erase and not b.program)
 	check(bytes(b.bus.bytes) == before and not b.refresh and b.reset_pending)
@@ -215,7 +216,7 @@ def refusals(image):
 		check(rows[-1] == "ABORT "+("GROUPS" if motion else "TIMER")+" 0 LOCKED RESET", rows)
 		check(rows[-2].endswith(" GUARD "+reason), rows)
 		if fault == "overrun":
-			check(" MAXUS 526 " in rows[-2])
+			check((" MAXUS 1251 " if b.release_id == "dev-20" else " MAXUS 526 ") in rows[-2])
 		if motion:
 			check(rows[-3] == "FAST US SEEK:0/0 LEVEL:0/0 MAX:0" and b.authorized, rows)
 		check(not b.groups and not b.enabled and not b.directions)
@@ -279,7 +280,7 @@ def active_stops(image):
 		if fault == "difference":
 			check(" D10 51 " in rows[-2])
 		if fault == "late active":
-			check(" MAXUS 526 " in rows[-2])
+			check((" MAXUS 1251 " if b.release_id == "dev-20" else " MAXUS 526 ") in rows[-2])
 	print("PASS stops before edge 65:", ", ".join(reason for _, reason in faults), flush=True)
 
 

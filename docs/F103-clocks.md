@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**OpenQ5 starts at 8 MHz. DEV-18 and DEV-19 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-18 through DEV-20 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 
@@ -34,9 +34,11 @@ The [bench clock](../firmware/f103/bench_clock.c) changes only during a locked w
 
 The [clock tree](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=93) gives these nominal rates. The firmware checks the configuration registers. It counts eight timer ticks per microsecond and keeps the fractional remainder between polls. The 24-bit counter wraps every 2.097152 seconds. The tests exercise that wrap while the watchdog runs.
 
-The controller recalibrates ADC1 and selects 55.5 sample cycles on each thermistor. Each reading needs 12.5 more cycles for conversion. At 10.67 MHz the 16 fresh pairs need about 204 µs for conversion alone. See the [STM32F103 ADC specifications](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=106). The controller times the full scan, including the panel check. The limit is 525 µs. A bench request first checks 160 windows with the outputs off. Motion also requires a fresh USB heartbeat after the clock change.
+The controller recalibrates ADC1 and selects 55.5 sample cycles on each thermistor. Each reading needs 12.5 more cycles for conversion. At 10.67 MHz the 16 fresh pairs need about 204 µs for conversion alone. See the [STM32F103 ADC specifications](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=106). The controller times the full scan, including the panel check. DEV-18 and DEV-19 stop above 525 µs. [DEV-20](F103-bed-grid.md#dev-20-timing-and-homing) records a warning above 525 µs and stops above 1,250 µs. A bench request first checks 160 windows with the outputs off. Motion also requires a fresh USB heartbeat after the clock change.
 
-The [reference driver](../firmware/f103/reference.c) limits the rate to one rising step group per 625 µs at 80 steps/mm. The controller records time after both step ports rise and checks that interval before the next group. A late event cannot make it send two groups together. The [homing planner](../firmware/f103/homing.c) stops if a tick takes more than twice the scheduled interval. At full speed that gives 1,250 µs. The separate [pulse deadline](../firmware/f103/reference.c) allows up to 1,000 µs beyond the scheduled interval for a step to reach the pins. After the test the controller locks the outputs. The watchdog resets it before the normal command loop can run again.
+The [reference driver](../firmware/f103/reference.c) limits the rate to one rising step group per 625 µs at 80 steps/mm. DEV-18 and DEV-19 also limit the homing delay to one scheduled interval or 1,000 µs, whichever is shorter. DEV-20 measures the next interval from the step output timestamp and allows up to 2,500 µs of delay. A late step cannot shorten the next ramp or slow approach interval.
+
+The independent watchdog still uses a divider of 16 and 3,600 counts. Its 30–60 kHz clock gives a nominal timeout range of 0.96–1.92 s. See the [STM32F103xE datasheet, table 26](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf#page=63). Only verified progress can refresh the watchdog during motion. The controller locks the outputs at the end of the test. The watchdog resets it before the normal command loop can run again.
 
 On the Q5, [DEV-18 in slot B](F103-bed-grid.md#dev-18-on-the-q5) completed both locked scans. The longest window took 2,822 µs at the idle clock and 404 µs at the fast clock. Each scan used 160 windows. The controller reported a watchdog reset, open inputs and no errors or dropped bytes on USART3. The clock rates come from the register settings. These tests did not measure the oscillator or motor speed.
 

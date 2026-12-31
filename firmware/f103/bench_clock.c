@@ -94,6 +94,12 @@ int q5_bench_can_step(void) {
 	return !stepped || q5_bench_elapsed(last_edge) >= Q5_FAST_STEP_US;
 }
 
+#if OPENQ5_REVISION >= 20
+unsigned q5_bench_last_edge(void) {
+	return last_edge;
+}
+#endif
+
 // Sample after both rising writes. A delayed tick cannot cause a burst
 // of back-to-back step pulses as the planner advances to its next slot.
 void q5_bench_did_step(enum Q5FastGroup group) {

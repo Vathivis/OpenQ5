@@ -14,9 +14,13 @@ void q5_center_setup(Q5Center *c, const Q5Delta *d, const Q5Machine *m) {
 #if OPENQ5_REVISION >= 17
 	c->origin = c->first = c->repeat = 0;
 #endif
-	// Only the saved profile of the measured Q5 is qualified for this check.
+	// Retain the measured Z and probe profile for this check.
 	c->valid = d->height == HEIGHT && m->length[2] == 218529 && !m->lift &&
+#if OPENQ5_REVISION >= 20
+		q5_home_measurement_trims(d, m) &&
+#else
 		d->trim[0] == 26 && d->trim[1] == 18 && !d->trim[2] &&
+#endif
 		!m->probe_high && !m->probe[0] && !m->probe[1] && m->probe[2] == 18500;
 }
 

@@ -43,6 +43,9 @@ typedef struct {
 	Q5GridCycle grid;
 	unsigned direction_mask, interval_start;
 #endif
+#if OPENQ5_REVISION >= 20
+	unsigned lag_us;
+#endif
 } Q5Reference;
 
 // Keep d unchanged until the last planned step or a stop.

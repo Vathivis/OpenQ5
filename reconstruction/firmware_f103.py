@@ -31,6 +31,7 @@ GRID_BOARD = OUT/"dev16"
 GRID_TEN = OUT/"dev17"
 FAST_PROBE = OUT/"dev18"
 EDGE_HOME = OUT/"dev19"
+RELAXED = OUT/"dev20"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -75,6 +76,7 @@ TARGETS = {
 		NATIVE/"center.c", NATIVE/"grid_route.c", NATIVE/"grid_cycle.c", NATIVE/"bench_clock.c")),
 }
 TARGETS[19] = (EDGE_HOME, TARGETS[18][1])
+TARGETS[20] = (RELAXED, TARGETS[19][1])
 
 
 def application(revision):
@@ -149,6 +151,10 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check(("q5_grid_tick" in syms) == (revision >= 16))
 					check(("q5_grid_home" in syms) == (revision >= 19), "Unexpected grid homing limits")
 					check((b"ADC DIFFERENCE\0" in data) == (8 <= revision < 19), "Unexpected difference stop")
+					check((b"ADC WINDOW\0" in data) == (8 <= revision < 20), "Unexpected short temperature stop")
+					if revision >= 20:
+						check(b"ADC RAIL\0" in data and b"ADC TIMEOUT\0" in data
+							and b" LAGUS \0" in data, "Missing DEV-20 fault or timing report")
 					for symbol in ("q5_bench_fast_clock", "q5_bench_elapsed", "q5_bench_can_step", "q5_bench_did_step",
 							"q5_bench_report_time", "q5_fast_step_period", "q5_report_speeds"):
 						check((symbol in syms) == (revision >= 18), "Unexpected fast motion entry", symbol)

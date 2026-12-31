@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-18 runs on the Q5](docs/F103-bed-grid.md#dev-18-on-the-q5) in slot B.** DEV-17 remains in slot A. The Q5 confirmed the update, booted from B and completed the [fast sensor check](docs/F103-clocks.md#dev-18-fast-clock) with the outputs locked. The [20 mm/s first approach and fast leveling moves](docs/F103-bed-grid.md#dev-18-speeds) have run in the emulator. The [28 critical path reviews](docs/F103-critical-review.md) cover clocks, homing, sensors, USB recovery, timer events and file handling.
+**[DEV-19 is confirmed on the Q5](docs/F103-bed-grid.md#dev-19-on-the-q5) in slot A.** DEV-18 remains in slot B. [DEV-20](docs/F103-bed-grid.md#dev-20-timing-and-homing) keeps the 20 mm/s first approach, gives switches more time to settle and records short timing delays. The [29 critical path reviews](docs/F103-critical-review.md) cover clocks, homing, sensors, USB recovery, timer events and file handling.
 
 **[The two-stage center test passed](docs/F103-bed-grid.md#two-stage-center-result).** The probe touched at 19.3250 mm, lifted 2 mm and touched again at 19.3375 mm. The Q5 used the slower second contact. The two values match the [earlier single-contact runs](docs/F103-center.md#physical-center-results) in reverse order. The saved probe setting is still 18.5000 mm. These readings do not establish the nozzle gap.
 

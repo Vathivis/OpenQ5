@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Check DEV-18 Cartesian and carriage rates, grid handoffs and switch guards offline."""
+"""Check fast Cartesian and carriage rates, grid handoffs and switch guards offline."""
 from itertools import batched, pairwise, repeat
 from math import isqrt
 from pathlib import Path
@@ -73,7 +73,7 @@ def touch(distance, slow=False, late=False):
 	yield from repeat(event(MEASURE, DOWN, SLOW if slow else CONFIRM, samples=CLOSED), 2)
 
 
-def check_cycle(arm, geometry, points):
+def check_cycle(arm, geometry, points, *, slack=1000):
 	arm.set(ORIGIN, pack("<3i", *TOP))
 	arm.set(TOWERS, pack("<3i", *project(geometry, TOP)))
 	require(arm.call("grid_arm", CYCLE, DELTA, MACHINE, limit=50000000) == 1)
@@ -96,7 +96,7 @@ def check_cycle(arm, geometry, points):
 
 	transfer = [ramp(sent, STROKE) for sent in range(STROKE)]
 	require((transfer[0], min(transfer), transfer[-1]) == (9133, FAST, 9133))
-	for delta in (-1, 1001):
+	for delta in (-1, slack+1):
 		error = arm.call("grid_tick", CYCLE, 0, transfer[0] + delta)
 		require(error and arm.m.string(error) == b"GRID TIME", delta)
 	play(event(APPROACH, TRAVEL, delay, 7) for delay in transfer)
@@ -107,7 +107,7 @@ def check_cycle(arm, geometry, points):
 	# planner selected descent and the fast period for the next event.
 	size = arm.call("fixture_fast_cycle_size")
 	snapshot = arm.memory(CYCLE, size)
-	require(not arm.call("grid_tick", CYCLE, 0, (first_leg[-1] >> 16) + 1000))
+	require(not arm.call("grid_tick", CYCLE, 0, (first_leg[-1] >> 16) + slack))
 	error = arm.call("grid_recheck", CYCLE, 8)
 	require(error and arm.m.string(error) == b"GRID INPUT")
 	arm.set(CYCLE, snapshot)
@@ -168,7 +168,7 @@ def check_cycle(arm, geometry, points):
 
 
 def run(revision=18):
-	require(revision in (18, 19))
+	require(revision in (18, 19, 20))
 	fixture = Path(__file__).with_name("fast_route_fixture.c")
 	replay = fixture.with_name("native_repeat_grid_fixture.c")
 	arm = Algorithms(f"fast-route-check-{revision}", "grid_cycle", "grid_route", "level", "center", "homing", "path", "survey", "delta",
@@ -189,7 +189,7 @@ def run(revision=18):
 	require(actual == (149898, 625, 3041, 123148464, 1163, 67243), actual)
 	print(f"PASS 101 DEV-{revision} legs, {actual[0]} groups at {actual[1]}–{actual[2]} us, {actual[3]} us total. "
 		f"Carriage speed cap affected {actual[4]} segments and {actual[5]} groups.")
-	check_cycle(arm, geometry, points)
+	check_cycle(arm, geometry, points, slack=2500 if revision >= 20 else 1000)
 
 
 if __name__ == "__main__":

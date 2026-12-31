@@ -6,11 +6,22 @@
 // The low three bits are raw positive switches X, Y, Z. The probe,
 // cancellation and any other nonzero input above them forbid all steps.
 enum { Q5_HOME_PROBE = 8, Q5_HOME_CANCEL = 16 };
+#if OPENQ5_REVISION >= 20
+enum { Q5_HOME_SAMPLES = 16 };
+int q5_home_measurement_trims(const Q5Delta *d, const Q5Machine *m);
+#else
+enum { Q5_HOME_SAMPLES = 8 };
+#endif
 #if OPENQ5_REVISION >= 18
 enum {
 	Q5_FAST_MM_S = 20, Q5_FAST_FEED = 60*Q5_FAST_MM_S,
 	Q5_FAST_PERIOD_US = 1000000/(Q5_FAST_MM_S*Q5_UNITS),
-	Q5_FAST_ACCEL = 300, Q5_HOME_SLOW_US = 15000, Q5_STEP_SLACK_US = 1000
+	Q5_FAST_ACCEL = 300, Q5_HOME_SLOW_US = 15000,
+#if OPENQ5_REVISION >= 20
+	Q5_STEP_SLACK_US = 2500
+#else
+	Q5_STEP_SLACK_US = 1000
+#endif
 };
 
 // Select the interval before the next edge. A zero length is a seek

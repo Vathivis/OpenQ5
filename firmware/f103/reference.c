@@ -46,7 +46,12 @@ int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 	q5_grid_reset(&r->grid);
 	r->direction_mask = r->interval_start = 0;
 #endif
-#if OPENQ5_REVISION >= 19
+#if OPENQ5_REVISION >= 20
+	// A normal home uses the saved height and trims. The extra travel
+	// near the survey rim is available only on a matching frame.
+	if (r->center.valid)
+		q5_grid_home(&r->home, d, m);
+#elif OPENQ5_REVISION >= 19
 	if (!r->center.valid || !q5_grid_home(&r->home, d, m))
 		return 0;
 #endif
@@ -207,8 +212,13 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 		const char *error = q5_reference_poll(r);
 		if (error)
 			return error;
-		if (q5_bench_elapsed(r->interval_start) > interval+Q5_STEP_SLACK_US)
+		unsigned waiting = q5_bench_elapsed(r->interval_start);
+		if (waiting > interval+Q5_STEP_SLACK_US) {
+#if OPENQ5_REVISION >= 20
+			r->lag_us = waiting-interval;
+#endif
 			return "STEP TIME";
+		}
 	}
 #endif
 #if OPENQ5_REVISION >= 12
@@ -276,6 +286,10 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	// The planning and direction work is part of the deadline too.
 #if OPENQ5_REVISION >= 18
 	unsigned elapsed = q5_bench_elapsed(r->interval_start);
+#if OPENQ5_REVISION >= 20
+	if (elapsed >= interval)
+		r->lag_us = elapsed-interval;
+#endif
 	if (!interval || elapsed < interval || elapsed-interval > Q5_STEP_SLACK_US) {
 		if (r->grid.stage)
 			return "GRID DEADLINE";
@@ -399,7 +413,11 @@ static const char *begin_center(Q5Reference *r) {
 static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us, unsigned *pulses) {
 #if OPENQ5_REVISION >= 17
 	unsigned period = q5_probe_period(&r->center);
+#if OPENQ5_REVISION >= 20
+	if (period != r->travel_us || elapsed_us < period || elapsed_us-period > Q5_STEP_SLACK_US)
+#else
 	if (period != r->travel_us || elapsed_us < period || elapsed_us > period+1000)
+#endif
 #else
 	if (elapsed_us < PERIOD || elapsed_us > PERIOD+1000)
 #endif
@@ -568,7 +586,11 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 	if (prior == Q5_HOME_DONE) {
 		if (raw)
 			return "RECONTACT";
+#if OPENQ5_REVISION >= 20
+		if (!r->travel_us || r->up || elapsed_us < r->travel_us || elapsed_us-r->travel_us > Q5_STEP_SLACK_US)
+#else
 		if (!r->travel_us || r->up || elapsed_us < r->travel_us || elapsed_us > r->travel_us+1000)
+#endif
 			return "PATH TIME";
 		const char *error = pulse(r, 7, pulses);
 		return error ? error : next_travel(r);
@@ -586,8 +608,7 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 #if OPENQ5_REVISION >= 12
 	if (r->up && (r->contact & ~raw)) {
 		// If a switch bounces between ticks, keep that tower stopped.
-		// The existing seek state requires three consecutive closed
-		// samples within eight checks. A short pulse alone cannot pass.
+		// Only three consecutive closed samples can qualify a contact.
 		for (unsigned i = 0; i < 3; ++i)
 			if ((r->contact & ~raw & (1u << i)) && !h->age[i])
 				h->age[i] = 1;
@@ -616,11 +637,11 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 	if (q5_home_tick(h, raw, elapsed_us) == Q5_HOME_FAILED) {
 #if OPENQ5_REVISION >= 15
 		if (h->fault == Q5_HOME_UNSTABLE) {
-			if (h->age[0] > 8)
+			if (h->age[0] > Q5_HOME_SAMPLES)
 				return "UNSTABLE X";
-			if (h->age[1] > 8)
+			if (h->age[1] > Q5_HOME_SAMPLES)
 				return "UNSTABLE Y";
-			if (h->age[2] > 8)
+			if (h->age[2] > Q5_HOME_SAMPLES)
 				return "UNSTABLE Z";
 		}
 #endif

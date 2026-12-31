@@ -2,17 +2,17 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise active ADC boundaries using linked DEV-13 and DEV-19 ARM code."""
+"""Exercise active ADC boundaries in the linked ARM applications."""
 from struct import unpack
 
 from diagnostic_devices import ADC
-from firmware_f103 import EDGE_HOME, TWO_PASS, images
+from firmware_f103 import EDGE_HOME, RELAXED, TWO_PASS, images
 from machine import Machine, SRAM, require
 from usb_f103 import PREFIX, SLOTS, unpack_slot
 
 
 def check_slot(name, slot, revision=13):
-	directory = {13: TWO_PASS, 19: EDGE_HOME}[revision]
+	directory = {13: TWO_PASS, 19: EDGE_HOME, 20: RELAXED}[revision]
 	_, syms = unpack_slot((directory/(name+".elf")).read_bytes(), name)
 	m = Machine({SLOTS[name]: bytes(PREFIX)+slot}, {})
 	stats = SRAM+0xd000
@@ -27,14 +27,16 @@ def check_slot(name, slot, revision=13):
 		require(channels == ([11, 10]*16)[:len(values)+int(timeout)], channels)
 		return (m.string(answer).decode() if answer else "", *unpack("<4I", m.cpu.mem_read(stats, 16)))
 
-	# A single out-of-range conversion on either channel must stop
-	# the check after the pair, before averaging any later values.
+	# DEV-20 keeps electrical faults. The short temperature limits
+	# were diagnostic policy on the older cold-only applications.
 	for channel in range(2):
 		for v in range(4096):
 			first = [3940, 3940]
 			first[channel] = v
 			if v < 4 or v >= 4092:
 				reason = "ADC RAIL"
+			elif revision == 20:
+				reason = ""
 			elif v < 3847:
 				reason = "ADC HOT"
 			elif v > 4012:
@@ -47,12 +49,12 @@ def check_slot(name, slot, revision=13):
 		# A uniform stream is rounded down to a multiple of four.
 		# The unfiltered 12.0..32.0 band ends at 3973, whereas the
 		# reduced temperature passes from 3848 through 3975.
-		valid = 3848 <= v <= 3975
+		valid = revision == 20 or 3848 <= v <= 3975
 		answer = window([v, v]*16)
 		require(answer == ("" if valid else "ADC WINDOW", int(valid), int(v > 3973), 0, 0), v, answer)
 	require(window([3912, 3948]*16) == ("", 1, 0, 0, 50))
 	require(window([3948, 3912]*16) == ("", 1, 0, 0, 50))
-	if revision == 19:
+	if revision >= 19:
 		# A valid pair cannot stop the scan because of the difference.
 		# Include the 5.1 C case and both orders of the widest valid pair.
 		for a, b, delta in ((3920, 3952, 51), (3908, 3948, 55), (3848, 3972, None)):
@@ -61,9 +63,12 @@ def check_slot(name, slot, revision=13):
 				require(result[:4] == ("", 1, 0, 0) and result[4] > 50, pair, result)
 				if delta is not None:
 					require(result[-1] == delta, pair, result)
-		for a in (3847, 3976):
+		for a in (3847, 3976, 3700, 4050):
 			for pair in ([a, 3940], [3940, a]):
-				require(window(pair*16)[:2] == ("ADC WINDOW", 0), pair)
+				if revision == 20:
+					require(window(pair*16)[:3] == ("", 1, int(a != 3847)), pair)
+				elif 3847 <= a <= 4012:
+					require(window(pair*16)[:2] == ("ADC WINDOW", 0), pair)
 	else:
 		require(window([3908, 3948]*16) == ("ADC DIFFERENCE", 0, 1, 0, 55))
 		require(window([3948, 3908]*16) == ("ADC DIFFERENCE", 0, 1, 0, 55))
