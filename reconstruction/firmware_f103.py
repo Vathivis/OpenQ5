@@ -27,6 +27,7 @@ CONTACT = OUT/"dev12"
 TWO_PASS = OUT/"dev13"
 PREHOME = OUT/"dev14"
 CENTER = OUT/"dev15"
+GRID_BOARD = OUT/"dev16"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -63,6 +64,8 @@ TARGETS = {
 	13: (TWO_PASS, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	14: (PREHOME, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	15: (CENTER, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c", NATIVE/"center.c")),
+	16: (GRID_BOARD, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c",
+		NATIVE/"center.c", NATIVE/"grid_route.c", NATIVE/"grid_cycle.c")),
 }
 
 
@@ -134,6 +137,8 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check((b"BENCH DESCEND\0" in data) == (revision in (7, 8)))
 					check((b"BENCH CENTER\0" in data) == (revision >= 15))
 					check(("q5_center_tick" in syms) == (revision >= 15))
+					check((b"BENCH GRID\0" in data) == (revision >= 16))
+					check(("q5_grid_tick" in syms) == (revision >= 16))
 					check((b"BENCH REFERENCE\0" in data) == (revision >= 9))
 					check((b"MAX UP MM   X 8   Y 16   Z 4\0" in data) == (revision == 10))
 					check((b"EACH TOWER STOPS AT ITS OWN SWITCH\0" in data) == (11 <= revision <= 12))

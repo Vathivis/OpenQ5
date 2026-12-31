@@ -36,6 +36,10 @@ int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 #if OPENQ5_REVISION >= 15
 	q5_center_setup(&r->center, d, m);
 #endif
+#if OPENQ5_REVISION >= 16
+	q5_grid_reset(&r->grid);
+	r->direction_mask = r->interval_start = 0;
+#endif
 	r->home.fast_us = PERIOD;
 	r->home.delay_us = 3*PERIOD;
 	return 1;
@@ -64,6 +68,30 @@ static int set_direction(Q5Reference *r, unsigned up, int first) {
 	return direction(up);
 }
 
+#if OPENQ5_REVISION >= 16
+// A horizontal delta move can raise one tower and lower another.
+// Change only directions required for this group, with all steps low.
+static int grid_direction(unsigned mask) {
+	return q5_bench_pin(GPIOE, 2, !!(mask & 1)) && q5_bench_pin(GPIOB, 9, !!(mask & 2)) &&
+		q5_bench_pin(GPIOB, 4, !!(mask & 4));
+}
+
+static int grid_set_direction(Q5Reference *r) {
+	const Q5GridCycle *g = &r->grid;
+	unsigned old = r->direction_mask;
+	unsigned next = (old & ~g->mask) | (g->positive & g->mask);
+	if (next == old)
+		return 1;
+	if (!q5_bench_pins(1) || !grid_direction(old))
+		return 0;
+	BSRR(GPIOE) = BIT(2) << (next & 1 ? 0 : 16);
+	BSRR(GPIOB) = (BIT(9) << (next & 2 ? 0 : 16)) | (BIT(4) << (next & 4 ? 0 : 16));
+	diag_delay_us(10);
+	r->direction_mask = next;
+	return grid_direction(next);
+}
+#endif
+
 static int input_modes(void) {
 	unsigned a = REG32(GPIOA+4), c = REG32(GPIOC);
 	// PA15, PA12, PA11 and PC4 must still be floating inputs.
@@ -86,13 +114,23 @@ const char *q5_reference_start(Q5Reference *r) {
 // Latch first contact even between scheduled ticks. During an upward
 // approach a tower cannot step again while that contact is debounced.
 const char *q5_reference_poll(Q5Reference *r) {
-	if (!direction(r->up))
-		return "DIRECTION";
+#if OPENQ5_REVISION >= 16
+	if (r->grid.stage) {
+		if (!grid_direction(r->direction_mask))
+			return "GRID DIRECTION";
+	} else
+#endif
+		if (!direction(r->up))
+			return "DIRECTION";
 	if (!q5_bench_pins(1))
 		return "ACTIVE PINS";
 	if (!input_modes())
 		return "INPUT MODE";
 	unsigned now = inputs();
+#if OPENQ5_REVISION >= 16
+	if (r->grid.stage)
+		return r->grid.mask ? q5_grid_recheck(&r->grid, now) : q5_grid_poll(&r->grid, now);
+#endif
 #if OPENQ5_REVISION >= 15
 	if (r->center.phase != Q5_CENTER_IDLE)
 		return q5_center_poll(&r->center, now);
@@ -149,6 +187,15 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 		const char *error = q5_reference_poll(r);
 		if (error)
 			return error;
+#if OPENQ5_REVISION >= 16
+		if (r->grid.stage) {
+			if (!r->grid.mask)
+				return 0;
+			if (mask != r->grid.mask)
+				return "GRID MASK";
+			break;
+		}
+#endif
 #if OPENQ5_REVISION >= 15
 		if (r->center.phase != Q5_CENTER_IDLE) {
 			// A contact can arrive after the tick chose to step. Keep
@@ -193,6 +240,11 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 #endif
 	// Keep the port order and spacing independent of the selected axes.
 	// Zero bits in BSRR leave the corresponding latch unchanged.
+#if OPENQ5_REVISION >= 16
+	// The planning and direction work is part of the deadline too.
+	if (r->grid.stage && ((r->interval_start-REG32(0xe000e018)) & 0xffffff) > Q5_GRID_PERIOD+1000)
+		return "GRID DEADLINE";
+#endif
 	BSRR(GPIOE) = e;
 	BSRR(GPIOB) = b;
 	diag_delay_us(5);
@@ -202,6 +254,14 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	BSRR(GPIOB) = b << 16;
 	diag_delay_us(5);
 	++*pulses;
+#if OPENQ5_REVISION >= 16
+	if (r->grid.stage) {
+		if (!high || !q5_bench_pins(1))
+			return "GRID STEP";
+		const char *error = q5_grid_sent(&r->grid);
+		return error ? error : q5_reference_poll(r);
+	}
+#endif
 #if OPENQ5_REVISION >= 15
 	if (r->center.phase == Q5_CENTER_DOWN)
 		++r->center.down;
@@ -262,6 +322,10 @@ static const char *begin_center(Q5Reference *r) {
 			return "CENTER STEPS";
 	}
 	r->travel_us = PERIOD;
+#if OPENQ5_REVISION >= 16
+	if (r->grid.requested)
+		return q5_grid_start(&r->grid, &r->path.line.to, r->path.last);
+#endif
 	return q5_center_start(&r->center, &r->path.line.to);
 }
 
@@ -298,7 +362,11 @@ static const char *next_travel(Q5Reference *r) {
 		if (!next) {
 			r->travel_us = 0;
 #if OPENQ5_REVISION >= 15
-			if (r->center.requested)
+			if (r->center.requested
+#if OPENQ5_REVISION >= 16
+					|| r->grid.requested
+#endif
+				)
 				return begin_center(r);
 #endif
 			return sent == Q5_TRAVEL ? 0 : "SHORT PATH";
@@ -341,6 +409,25 @@ static const char *begin_travel(Q5Reference *r) {
 const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pulses) {
 	Q5Home *h = &r->home;
 	unsigned prior = h->phase, raw = inputs();
+#if OPENQ5_REVISION >= 16
+	if (r->grid.stage) {
+		Q5GridCycle *g = &r->grid;
+		const char *error = q5_grid_tick(g, raw, elapsed_us);
+		if (error)
+			return error;
+		if (!g->mask)
+			return q5_reference_poll(r);
+		if (!grid_set_direction(r))
+			return "GRID DIRECTION";
+		error = pulse(r, g->mask, pulses);
+		if (!error && g->stage == Q5_GRID_PARKED) {
+			if (!q5_grid_complete(g))
+				return "GRID COUNTS";
+			r->travel_us = 0;
+		}
+		return error;
+	}
+#endif
 #if OPENQ5_REVISION >= 15
 	if (r->center.phase != Q5_CENTER_IDLE)
 		return center_tick(r, raw, elapsed_us, pulses);

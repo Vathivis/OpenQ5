@@ -1,0 +1,178 @@
+// Count real step groups separately from the numerical survey. Reaching
+// the last node alone does not establish a successful release or return.
+#include "grid_cycle.h"
+
+void q5_grid_reset(Q5GridCycle *g) {
+	g->requested = g->stage = g->prior = g->mask = g->positive = 0;
+	g->approach = g->xy = g->down = g->up = g->lift = 0;
+	g->draft.active = g->draft.next = 0;
+	g->draft.map[0].grid = g->draft.map[1].grid = 0;
+}
+
+int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
+	q5_grid_reset(g);
+	// The separate center check qualifies Z, the input polarity and
+	// the saved trims. Lateral moves also require the measured frame.
+	if (m->rod != 214100 || m->radius != 106900 || m->printable != 105000 ||
+			m->length[0] != 105000 || m->length[1] != 105000 || m->length[2] != 218529 ||
+			m->lift || d->height != 17482 || d->trim[0] != 26 || d->trim[1] != 18 || d->trim[2])
+		return 0;
+	static const int angle[] = {210000, 330000, 90000};
+	for (unsigned i = 0; i < 3; ++i)
+		if (m->angle[i] != angle[i] || m->tower_radius[i] || m->rod_adjust[i] ||
+				m->steps[i] != 80000 || m->home[i] != 30000)
+			return 0;
+	if (!q5_grid_prepare(&g->route, d, Q5_GRID_SIZE, 0) || g->route.groups != 84623)
+		return 0;
+	// Plan from the future handoff, never from an arbitrary USB position.
+	// First reach and verify this position in q5_grid_sent().
+	const Q5Point clearance = {0, 0, Q5_GRID_CLEAR};
+	g->requested = q5_level_begin_prepared(&g->level, &g->draft, d, m, &clearance, &g->route);
+	return g->requested;
+}
+
+static int matches(const Q5GridCycle *g, const Q5Point *p) {
+	int32_t expected[3];
+	if (!q5_delta_at(g->level.geometry, p, expected))
+		return 0;
+	for (unsigned i = 0; i < 3; ++i)
+		if (g->tower[i] != expected[i])
+			return 0;
+	return 1;
+}
+
+const char *q5_grid_start(Q5GridCycle *g, const Q5Point *from, const int32_t tower[3]) {
+	if (!g->requested || g->stage || g->level.phase != Q5_LEVEL_TRAVEL ||
+			from->x || from->y || from->z != Q5_GRID_TOP)
+		return "GRID ORIGIN";
+	for (unsigned i = 0; i < 3; ++i)
+		g->tower[i] = tower[i];
+	if (!matches(g, from))
+		return "GRID TOWERS";
+	g->stage = Q5_GRID_APPROACH;
+	return 0;
+}
+
+static const char *level_error(const Q5Level *l) {
+	switch (l->fault) {
+	case Q5_LEVEL_PATH: return "GRID PATH";
+	case Q5_LEVEL_EARLY: return "GRID EARLY";
+	case Q5_LEVEL_MISS: return "GRID MISS";
+	case Q5_LEVEL_BOUNCE: return "GRID BOUNCE";
+	case Q5_LEVEL_STUCK: return "GRID STUCK";
+	case Q5_LEVEL_INPUTS: return "GRID INPUT";
+	case Q5_LEVEL_DEADLINE: return "GRID TIME";
+	case Q5_LEVEL_RECORD: return "GRID RECORD";
+	default: return "GRID STOP";
+	}
+}
+
+const char *q5_grid_poll(Q5GridCycle *g, unsigned inputs) {
+	if (g->stage == Q5_GRID_MEASURE)
+		return q5_level_poll(&g->level, inputs) ? 0 : level_error(&g->level);
+	return inputs ? "GRID INPUT" : 0;
+}
+
+const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us) {
+	if (g->mask)
+		return "GRID PENDING";
+	if (elapsed_us < Q5_GRID_PERIOD || elapsed_us > Q5_GRID_PERIOD+1000)
+		return "GRID TIME";
+	if (g->stage == Q5_GRID_APPROACH || g->stage == Q5_GRID_LIFT) {
+		if (inputs)
+			return "GRID INPUT";
+		g->mask = 7;
+		g->positive = g->stage == Q5_GRID_LIFT ? 7 : 0;
+		return 0;
+	}
+	if (g->stage != Q5_GRID_MEASURE)
+		return "GRID STATE";
+	Q5Level *l = &g->level;
+	g->prior = l->phase;
+	if (!q5_level_tick(l, inputs, elapsed_us))
+		return level_error(l);
+	if (l->phase == Q5_LEVEL_COMPLETE) {
+		if (l->step || l->count != Q5_GRID_SIZE*Q5_GRID_SIZE || g->xy != g->route.groups ||
+				g->up != g->down || l->position.x || l->position.y || l->position.z != Q5_GRID_CLEAR ||
+				!matches(g, &l->position))
+			return "GRID RETURN";
+		g->stage = Q5_GRID_LIFT;
+		return 0;
+	}
+	if (l->delay_us != Q5_GRID_PERIOD || ((l->step | l->positive) & ~7u))
+		return "GRID PLAN";
+	g->mask = l->step;
+	g->positive = l->positive;
+	return 0;
+}
+
+const char *q5_grid_recheck(Q5GridCycle *g, unsigned inputs) {
+	if (!g->mask)
+		return "GRID NO STEP";
+	if (g->stage == Q5_GRID_MEASURE) {
+		if (!q5_level_recheck(&g->level, g->prior, inputs))
+			return level_error(&g->level);
+		g->mask = g->level.step;
+		return 0;
+	}
+	if (g->stage != Q5_GRID_APPROACH && g->stage != Q5_GRID_LIFT)
+		return "GRID STATE";
+	return inputs ? "GRID INPUT" : 0;
+}
+
+const char *q5_grid_sent(Q5GridCycle *g) {
+	if (!g->mask)
+		return "GRID NO STEP";
+	for (unsigned i = 0; i < 3; ++i)
+		if (g->mask & (1u << i))
+			g->tower[i] += (g->positive & (1u << i)) ? 1 : -1;
+	g->mask = 0;
+	if (g->stage == Q5_GRID_APPROACH) {
+		if (++g->approach == Q5_GRID_STROKE) {
+			if (!matches(g, &g->level.position))
+				return "GRID ENTRY";
+			g->stage = Q5_GRID_MEASURE;
+		}
+	} else if (g->stage == Q5_GRID_LIFT) {
+		if (++g->lift == Q5_GRID_STROKE) {
+			const Q5Point top = {0, 0, Q5_GRID_TOP};
+			if (!matches(g, &top))
+				return "GRID PARK";
+			g->stage = Q5_GRID_PARKED;
+		}
+	} else if (g->stage == Q5_GRID_MEASURE) {
+		if (g->prior == Q5_LEVEL_DOWN)
+			++g->down;
+		else if (g->prior == Q5_LEVEL_UP)
+			++g->up;
+		else if (g->prior == Q5_LEVEL_TRAVEL || g->prior == Q5_LEVEL_RETURN)
+			++g->xy;
+		else
+			return "GRID PHASE";
+		// Check the end of each leg and each fully retracted stroke.
+		if ((g->prior != g->level.phase || (g->prior == Q5_LEVEL_UP &&
+				g->level.position.z == Q5_GRID_CLEAR)) && !matches(g, &g->level.position))
+			return "GRID POSITION";
+	} else {
+		return "GRID STATE";
+	}
+	return 0;
+}
+
+int q5_grid_complete(const Q5GridCycle *g) {
+	if (g->stage != Q5_GRID_PARKED || g->approach != Q5_GRID_STROKE ||
+			g->lift != g->approach || g->xy != g->route.groups || g->up != g->down ||
+			!q5_survey_ready(&g->draft))
+		return 0;
+	const Q5Map *map = &g->draft.map[g->draft.active];
+	if (map->grid != Q5_GRID_SIZE || map->rim)
+		return 0;
+	unsigned steps = 0;
+	for (unsigned i = 0; i < Q5_GRID_SIZE*Q5_GRID_SIZE; ++i) {
+		int z = g->level.nominal+map->height[i];
+		if (z < Q5_GRID_LOW || z > Q5_GRID_HIGH)
+			return 0;
+		steps += Q5_GRID_CLEAR-z;
+	}
+	return steps == g->down;
+}

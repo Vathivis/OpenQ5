@@ -214,6 +214,15 @@ void q5_request(Q5State *app, const char *line) {
 		q5_bench_sense(app);
 		return;
 #endif
+#if OPENQ5_REVISION >= 16
+	} else if (q5_equal(line, "BENCH GRID")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_bench_request(app, GRID);
+		return;
+#endif
 #if OPENQ5_REVISION >= 15
 	} else if (q5_equal(line, "BENCH CENTER")) {
 		if (app->trial) {

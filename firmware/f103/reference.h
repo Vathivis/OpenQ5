@@ -5,6 +5,9 @@
 #if OPENQ5_REVISION >= 15
 #include "center.h"
 #endif
+#if OPENQ5_REVISION >= 16
+#include "grid_cycle.h"
+#endif
 
 #if OPENQ5_REVISION == 10
 // One supervised setup. First-pass limits are independent because the
@@ -35,6 +38,10 @@ typedef struct {
 #endif
 #if OPENQ5_REVISION >= 15
 	Q5Center center;
+#endif
+#if OPENQ5_REVISION >= 16
+	Q5GridCycle grid;
+	unsigned direction_mask, interval_start;
 #endif
 } Q5Reference;
 

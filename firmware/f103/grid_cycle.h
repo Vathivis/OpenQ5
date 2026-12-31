@@ -1,0 +1,34 @@
+#ifndef OPENQ5_NATIVE_GRID_CYCLE_H
+#define OPENQ5_NATIVE_GRID_CYCLE_H
+
+#include "level.h"
+
+// A private, cold measurement. The draft never supplies compensation
+// and is not visible to the simulator, settings or file commands.
+enum Q5GridStage {
+	Q5_GRID_IDLE, Q5_GRID_APPROACH, Q5_GRID_MEASURE, Q5_GRID_LIFT, Q5_GRID_PARKED
+};
+
+enum { Q5_GRID_SIZE = 5, Q5_GRID_TOP = 16682, Q5_GRID_STROKE = Q5_GRID_TOP-Q5_GRID_CLEAR };
+
+typedef struct {
+	Q5GridRoute route;
+	Q5Survey draft;
+	Q5Level level;
+	unsigned requested, stage, prior;
+	unsigned mask, positive, approach, xy, down, up, lift;
+	int32_t tower[3];
+} Q5GridCycle;
+
+void q5_grid_reset(Q5GridCycle *g);
+int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m);
+const char *q5_grid_start(Q5GridCycle *g, const Q5Point *from, const int32_t tower[3]);
+const char *q5_grid_poll(Q5GridCycle *g, unsigned inputs);
+const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us);
+// Recheck at the pins and account for a group only after both ports
+// returned low. Any error ends the entire run without publishing a map.
+const char *q5_grid_recheck(Q5GridCycle *g, unsigned inputs);
+const char *q5_grid_sent(Q5GridCycle *g);
+int q5_grid_complete(const Q5GridCycle *g);
+
+#endif

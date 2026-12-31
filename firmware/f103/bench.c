@@ -110,6 +110,13 @@ static const char *check(Q5State *app, int route) {
 	if (!q5_reference_begin(&reference, &d, &m))
 		return "REFERENCE PROFILE";
 #endif
+#if OPENQ5_REVISION >= 16
+	if (route == 2) {
+		if (!reference.center.valid || !q5_grid_arm(&reference.grid, &d, &m))
+			return "GRID PROFILE";
+		route = 0;
+	}
+#endif
 	if (route && !preview(&d, &m, app))
 		return "PATH";
 	q5_sense(app);
@@ -441,7 +448,16 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			// 80 steps/mm even 232 mm up and 10 mm down fit in 120 s.
 			total += (previous-now) & 0xffffff;
 			previous = now;
-#if OPENQ5_REVISION >= 15
+#if OPENQ5_REVISION >= 16
+			// A 5 by 5 grid needs 84,623 XY groups, two vertical
+			// transfers of 14,802 each, and at most 22,000 probe
+			// groups. Bound the total independently from homing.
+			if (!measuring && (reference.center.phase == Q5_CENTER_DOWN || reference.grid.stage)) {
+				measuring = reference.grid.stage ? 2 : 1;
+				total = 0;
+			}
+			if (total >= (measuring == 2 ? 960000000u : measuring ? 200000000u : 120000000u))
+#elif OPENQ5_REVISION >= 15
 			// The separate center stroke can take 30,484 groups at
 			// 5 ms each. Start its timer only at the verified handoff.
 			if (!measuring && reference.center.phase == Q5_CENTER_DOWN) {
@@ -462,6 +478,9 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			return refuse("DEADLINE");
 		if (!connected(heartbeat))
 			return refuse("LINK");
+#if OPENQ5_REVISION >= 16
+		reference.interval_start = prior;
+#endif
 		error = q5_reference_tick(&reference, elapsed, done);
 		if (error)
 			return refuse(error);
@@ -616,18 +635,50 @@ static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
 }
 #endif
 
+#if OPENQ5_REVISION >= 16
+static void grid_report(const Q5GridCycle *g, int ok) {
+	char text[104];
+	char *p = number(append(text, "GRID IN:"), g->approach);
+	p = number(append(p, " XY:"), g->xy);
+	p = number(append(p, " DOWN:"), g->down);
+	p = number(append(p, " UP:"), g->up);
+	p = number(append(p, " OUT:"), g->lift);
+	number(append(p, " COUNT:"), ok ? g->level.count : 0);
+	q5_line(text);
+	if (!ok)
+		return;
+	const Q5Map *map = &g->draft.map[g->draft.active];
+	for (unsigned row = 0; row < Q5_GRID_SIZE; ++row) {
+		p = number(append(text, "ROW "), row);
+		for (unsigned col = 0; col < Q5_GRID_SIZE; ++col) {
+			int z = g->level.nominal+map->height[row*Q5_GRID_SIZE+col];
+			p = number(append(p, col ? " " : " Z:"), z);
+		}
+		q5_line(text);
+	}
+}
+#endif
+
 static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
 	q5_stop(app);
 	diag_delay_us(10);
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
 #ifdef OPENQ5_REFERENCE
-#if OPENQ5_REVISION >= 15
+#if OPENQ5_REVISION >= 16
+	if (which == GRID && ok && (!q5_grid_complete(&reference.grid) || !q5_open_inputs()))
+		ok = refuse("GRID FINAL");
+	if (which == REFERENCE || which == CENTER || which == GRID) {
+#elif OPENQ5_REVISION >= 15
 	if (which == REFERENCE || which == CENTER) {
 #else
 	if (which == REFERENCE) {
 #endif
 		q5_reference_report(&reference);
+#if OPENQ5_REVISION >= 16
+		if (which == GRID)
+			grid_report(&reference.grid, ok);
+#endif
 		scan_result();
 	}
 	const char *label = which == TIMER ? "TIMER " : "GROUPS ";
@@ -658,7 +709,11 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
+#if OPENQ5_REVISION >= 16
+	const char *error = check(app, which == GRID ? 2 : 0);
+#else
 	const char *error = check(app, 0);
+#endif
 	if (error || !levels(0, 0, 0) || (REG32(0xe0042004) & BIT(8)) || !clear_panel(app)) {
 		block(error ? error : "PIN OR PANEL");
 		return;
@@ -677,7 +732,11 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 		return;
 	}
 #if OPENQ5_REVISION >= 15
+#if OPENQ5_REVISION >= 16
+	if (which == CENTER || which == GRID) {
+#else
 	if (which == CENTER) {
+#endif
 		// An unplugged active-low probe reads open. Check a manual
 		// press and release since boot before asking for local approval.
 		const Q5Switches *sw = &app->switches;
@@ -689,7 +748,11 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 			block("CENTER PROFILE");
 			return;
 		}
+#if OPENQ5_REVISION >= 16
+		reference.center.requested = which == CENTER;
+#else
 		reference.center.requested = 1;
+#endif
 	} else if (which != REFERENCE) {
 #elif defined(OPENQ5_REFERENCE)
 	if (which != REFERENCE) {

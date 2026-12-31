@@ -685,6 +685,12 @@ void q5_bench_screen(enum Q5Check which) {
 #ifdef OPENQ5_REFERENCE
 	(void)which;
 #if OPENQ5_REVISION >= 15
+#if OPENQ5_REVISION >= 16
+	if (which == GRID) {
+		label(12, 50, 2, "PROBE 5 X 5", AMBER, BACKGROUND);
+		label(12, 71, 1, "PROBE REQUIRED. HOME, 25 POINTS, RETURN.", WHITE, BACKGROUND);
+	} else
+#endif
 	if (which == CENTER) {
 		label(12, 50, 2, "CENTER PROBE", AMBER, BACKGROUND);
 		label(12, 71, 1, "FIT PROBE. HOME, TOUCH BED AND RETURN.", WHITE, BACKGROUND);
