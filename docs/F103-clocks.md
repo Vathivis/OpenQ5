@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**The native OpenQ5 controller uses an 8 MHz CPU clock.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-18 selects 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 
@@ -20,13 +20,33 @@ The [native timer](../firmware/f103/timing.c) divides 8 MHz by eight. The [stock
 
 The 8 MHz CPU has 8,000 clock cycles per millisecond. A 72 MHz CPU has 72,000. The difference matters for computation, display work and interrupts. It does not scale a programmed feed rate by nine. The [homing test](../firmware/f103/bench.c) uses SysTick for its intervals. TIM2 runs a separate simulation with the physical outputs disabled.
 
-## What a speed change would affect
+## DEV-18 fast clock
 
-Raising the CPU clock alone would break timekeeping. For example, on the 72 MHz clock tree the current SysTick source and TIM2 divider would each give 9 MHz. Those are hypothetical rates. The stock program sets different divisors. Both the bench and timed tests currently reject a different clock configuration.
+The [bench clock](../firmware/f103/bench_clock.c) changes only during a locked watchdog test or an approved motion test. The idle application, USB updater, SD check and touch prompt still use 8 MHz. The controller starts the independent watchdog with outputs locked. It waits for the last serial byte to finish. It then disables SDIO and ADC1, sets two flash wait states and enables prefetch. It keeps the display controller clock enabled. The [RCC registers](https://www.st.com/resource/en/reference_manual/cd00171190.pdf#page=111) select HSI divided by two and multiplied by 16.
 
-A future change must account for flash wait states, oscillator failures, elapsed time and wraparound, sensor sample intervals, watchdog deadlines, pulse widths, display and EEPROM delays, touch SPI and SD startup. The SD clock divider of 38 gives 200 kHz from 8 MHz. The same divider would give 1.8 MHz from 72 MHz, above the card identification limit. See [ST's SDIO clock register](https://www.st.com/resource/en/reference_manual/rm0008-stm32f103xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=608).
+| Clock | Idle | Fast test |
+| --- | ---: | ---: |
+| CPU and AHB | 8 MHz | 64 MHz |
+| APB1 for USART3 and SPI2 | 8 MHz | 8 MHz |
+| APB2 | 8 MHz | 64 MHz |
+| ADC1 | 4 MHz | 10.67 MHz |
+| SysTick counter | 1 MHz | 8 MHz |
 
-USART3 connects to the USB serial adapter. The application uses divisor 69 for the 115,200 baud setting at 8 MHz. Changing APB1 requires a new divisor. A future application must also return to the existing monitor and preserve its own clock and serial settings on the next boot.
+The [clock tree](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#page=93) gives these nominal rates. The firmware checks the configuration registers. It counts eight timer ticks per microsecond and keeps the fractional remainder between polls. The 24-bit counter wraps every 2.097152 seconds. The tests exercise that wrap while the watchdog runs.
+
+The controller recalibrates ADC1 and selects 55.5 sample cycles on each thermistor. Each reading needs 12.5 more cycles for conversion. At 10.67 MHz the 16 fresh pairs need about 204 µs for conversion alone. See the [STM32F103 ADC specifications](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=106). The controller times the full scan, including the panel check. The limit is 525 µs. A bench request first checks 160 windows with the outputs off. Motion also requires a fresh USB heartbeat after the clock change.
+
+The [reference driver](../firmware/f103/reference.c) limits the rate to one rising step group per 625 µs at 80 steps/mm. The controller records time after both step ports rise and checks that interval before the next group. A late event cannot make it send two groups together. If planning or sampling takes too long, the [bench](../firmware/f103/bench.c) stops. After the test the controller locks the outputs. The watchdog resets it before the normal command loop can run again.
+
+On the Q5, [DEV-18 in slot B](F103-bed-grid.md#dev-18-on-the-q5) completed both locked scans. The longest window took 2,822 µs at the idle clock and 404 µs at the fast clock. Each scan used 160 windows. The controller reported a watchdog reset, open inputs and no errors or dropped bytes on USART3. The clock rates come from the register settings. These tests did not measure the oscillator or motor speed.
+
+## Why the idle settings stay separate
+
+The original idle clock settings would give a 9 MHz SysTick source and a 9 MHz TIM2 counter at 72 MHz. The stock application uses other divisors. The native TIM2 simulation still requires the 8 MHz idle configuration.
+
+The SD clock divider of 38 gives 200 kHz from 8 MHz. The same divider would give 1.8 MHz from 72 MHz, above the card identification limit. DEV-18 completes the SD check before changing clocks. See [ST's SDIO clock register](https://www.st.com/resource/en/reference_manual/rm0008-stm32f103xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=608).
+
+USART3 connects to the USB serial adapter. The application uses divisor 69 for the 115,200 baud setting at 8 MHz. DEV-18 keeps that divisor. The PC must receive a complete report and verify the restart.
 
 ## Evidence
 

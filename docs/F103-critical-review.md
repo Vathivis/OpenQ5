@@ -1,13 +1,15 @@
 # OpenQ5 F103 critical paths
 
-**[DEV-17 runs on the Q5](F103-bed-grid.md#dev-17-on-the-q5).** The USB transfer, trial, cold sensor scan and watchdog reset passed. The [two contacts in one center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
+**[DEV-18 passed the locked checks on the Q5](F103-bed-grid.md#dev-18-on-the-q5).** The longest fast sensor check took 404 µs. The [two contacts in one DEV-17 center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
 
-This review covers 25 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 27 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
+| DEV-18 clock and transfers | The first draft cleared the display clock instead of SDIO. The independent ARM check reproduced the error. The code now clears SDIO bit 10 and keeps FSMC bit 8. The 8 mm transfer keeps its planned acceleration. The predicted pulse error at a phase change did not occur. | [Clock setup](../firmware/f103/bench_clock.c) and [linked tests](../reconstruction/fast_board_test.py) |
+| DEV-18 switch timing and offsets | A 6 ms interruption of the first contact stopped the draft. The revised code checks each stopped tower at 5 ms intervals while the others continue. All three slow to a stop after 160 common steps. The extra 26 and 18 steps use 15 ms intervals. The linked test checked the individual step masks and the fast interval report. | [Contact handling](../firmware/f103/homing.c), [driver](../firmware/f103/reference.c) and [PC checks](../reconstruction/fast_client_test.py) |
 | Two-stage probing | DEV-17 uses only the slow height. The 100 backoffs add 16,000 steps in each direction. The 4,000-step figure in the first review would cover only 25 backoffs. Separate ARM tests checked late closure, release and contact differences of 20 and 21 steps. | [Shared stroke](../firmware/f103/center.c) and [ARM grid](../reconstruction/native_repeat_grid_test.py) |
 | DEV-17 results on the PC | The PC checked both center heights and accepted only the ten ordered rows after a complete return and restart. The model rejected 16 damaged center replies and 36 damaged grid replies. The ceiling for the grid report is 2,042 seconds from START. Actual duration depends on movement and controller timing. | [Receiver](../reconstruction/bench_client.py), [report tests](../reconstruction/repeat_client_test.py) and [limits](F103-bed-grid.md#when-a-result-is-valid) |
 | Grid contact and next step | The planner checks 18 size and rim combinations. A closure before a downward edge stops that edge. Three consecutive scheduled samples must confirm it. A closure on the last lateral group still blocks that group. | [Planner](../firmware/f103/level.c) and [ARM survey tests](../reconstruction/native_prepared_level_test.py) |
@@ -46,6 +48,10 @@ uv run --offline --python 3.15t reconstruction/grid_editor_test.py
 uv run --offline --python 3.15t reconstruction/clock_profile_test.py
 uv run --offline --python 3.15t reconstruction/probe_client_test.py
 uv run --offline --python 3.15t reconstruction/repeat_contact_test.py
+uv run --offline --python 3.15t reconstruction/fast_route_test.py
+uv run --offline --python 3.15t reconstruction/fast_client_test.py
+uv run --offline --python 3.15t reconstruction/fast_upgrade_test.py
+uv run --offline --python 3.15t reconstruction/fast_board_test.py
 ```
 
 The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses DEV-14 behavior by default. Select `--revision 13` for the earlier file checks.

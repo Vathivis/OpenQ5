@@ -1,12 +1,12 @@
 # Cold bed survey
 
-The DEV-17 survey measures 100 switch positions on the FLSUN Q5. It returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+The DEV-17 and DEV-18 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-17 is installed](#dev-17-on-the-q5) in slot A. It completed a [two-stage center test](#two-stage-center-result) on the Q5. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results) and remains in slot B. DEV-16 stayed offline.
+[DEV-18 is installed](#dev-18-on-the-q5) in slot B. [DEV-17](#dev-17-on-the-q5) remains in A. It completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid on the Q5. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## Two contacts per point
 
-DEV-17 uses the default **10 × 10** pattern with a 95 mm outer radius. The center test and the grid use the same contact sequence. At each point, the fast approach stops at the first contact. The probe goes up 2 mm. The controller checks that the switch opened. It then moves down again at one third of the approach step rate. Only the second contact supplies the height.
+Both versions use the default **10 × 10** pattern with a 95 mm outer radius. The center test and the grid use the same contact sequence. At each point, the fast approach stops at the first contact. The probe goes up 2 mm. The controller checks that the switch opened. It then moves down again at 1.042 mm/s. Only the second contact supplies the height.
 
 The operator must first observe this sequence at the center. A real 10 × 10 scan requires a separate local confirmation. It makes 200 contacts and returns 100 heights. It has no point exactly at the center. The average of the four innermost heights is a reference for the CSV file only.
 
@@ -16,7 +16,40 @@ First check the [center contact and return](F103-center.md) on this printer. A h
 
 The test uses the saved Q5 geometry, an original removable probe at the nozzle and a clear bed. The probe lead must stay clear of all three arms throughout the trip to the edge of the bed. The controller checks the saved profile and inputs. It cannot verify the probe mount or cable routing. Follow the [center test conditions](F103-center.md#conditions-for-a-run) for installation, the cold watchdog check and a fresh manual press and release. A reset clears the contact counts.
 
-The operator must stay at the printer. The local screen reads `PROBE 10 X 10` in DEV-17. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+The operator must stay at the printer. The local screen reads `PROBE 10 X 10` in DEV-17 and DEV-18. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+
+## DEV-18 speeds
+
+DEV-18 sets the first homing pass and the fast leveling movements to **20 mm/s**. The slow second contact still supplies the measurement. The speed settings in the [homing header](../firmware/f103/homing.h) and [probe header](../firmware/f103/center.h) apply to this test. They do not change the stored Q5 profile.
+
+| Movement | DEV-17 | DEV-18 |
+| --- | ---: | ---: |
+| First pass to the upper switches | 2.5 mm/s | 20 mm/s |
+| Second pass to the upper switches | 0.833 mm/s | 0.833 mm/s |
+| Vertical travel, fast probe contact and lift | 3.125 mm/s | 20 mm/s |
+| Second probe contact | 1.042 mm/s | 1.042 mm/s |
+| Travel between points | 5 ms per tower step group | 20 mm/s XY target and 20 mm/s limit per tower |
+
+The table shows requested rates. A tower needs 80 step pulses per millimetre. At full speed the shortest interval is 625 µs. The [planner](../firmware/f103/grid_route.c) can slow the XY path if a tower needs more travel. It limits the rate on 1,163 segments in this grid. The [driver](../firmware/f103/reference.c) uses 300 mm/s² acceleration for the fast moves. Each tower stops at its first switch signal. The other towers continue. The controller checks that signal at 5 ms intervals. It slows all three towers to a stop before it applies the individual trims at 15 ms per step.
+
+The [fast clock check](F103-clocks.md#dev-18-fast-clock) runs with the outputs off. It measures the two thermistors and reads the touch panel 160 times. Each window must finish within 525 µs. During motion the controller still checks 16 fresh sample pairs before each step group. The 5.0 °C limit for the difference between the two temperatures stays in effect.
+
+After locking the outputs, DEV-18 reports `FAST US SEEK`, `LEVEL` and `MAX`. Each pair gives a count of consecutive full-rate intervals and their total duration in microseconds. The two counts cover the first home pass and the leveling routine separately. The 8 mm transfer after homing is excluded. `MAX` gives the longest such interval in either phase. The PC checks the totals and group counts before it displays the timing result. These are pulse intervals. They cannot establish actual carriage travel.
+
+### Same grid at both rates
+
+Both ARM planners ran the same 100 pairs of simulated contacts, including a delayed release and two late closures. Each run used 279,406 commanded groups and 280,213 scheduled events. The table excludes homing, application overhead and reset time.
+
+| Scheduled time | DEV-17 | DEV-18 |
+| --- | ---: | ---: |
+| Horizontal moves | 749.490 s | 123.148 s |
+| Initial descent and final lift | 118.416 s | 18.636 s |
+| Fast contact, backoff and retract | 337.660 s | 70.821 s |
+| Slow contact | 195.516 s | 195.516 s |
+| Final checks | 0.015 s | 0.015 s |
+| **Total** | **1,401.097 s** | **408.136 s** |
+
+The calculated speed increase is **3.43 times**. The two runs use the heights from the [fast route test](../reconstruction/fast_route_test.py). This case uses a second contact at 1,520 steps for the first point. The separate DEV-17 regression below uses 1,560 steps there. Its different group count is expected.
 
 ## DEV-17 movements
 
@@ -60,7 +93,7 @@ The [PC receiver](../reconstruction/bench_client.py) checks five homing phases, 
 
 For a center reading in steps, total descent and ascent must each equal 16,682 + 160 − Z. For a grid, each point contributes 1,880 + 160 − Z to the count in each direction. The 100 backoffs contribute 16,000 steps. The first contact cancels out of this sum. The aggregate check cannot detect two opposite height errors that cancel. Commanded steps do not detect a slipping belt or a missed motor step.
 
-At the saved contact height of 1,480 steps, each point uses 400 steps down, 160 up, 160 down and 400 up. With 291,502 motion groups after homing, the scheduled pulse intervals alone total 1,443.906 seconds. Allow additional time for stationary checks, calculations, homing and restart. The firmware limits homing to 120 seconds and the remaining grid cycle to 1,920 seconds. The center test has its own 200-second limit after homing.
+For DEV-17 at the saved contact height of 1,480 steps, each point uses 400 steps down, 160 up, 160 down and 400 up. With 291,502 motion groups after homing, the scheduled pulse intervals alone total 1,443.906 seconds. Allow additional time for stationary checks, calculations, homing and restart. The firmware limits homing to 120 seconds and the remaining grid cycle to 1,920 seconds. The center test has its own 200-second limit after homing.
 
 ## Save readings on the PC
 
@@ -69,6 +102,20 @@ The optional `--save-grid` argument selects a new CSV file on the PC. The [expor
 Open [the survey viewer](../tools/q5-survey.html) locally and select **Open survey CSV**. It checks all coordinates, step counts, heights and differences before drawing the dots. Use the slider or select a dot to inspect a point in travel order. **View example** shows simulated data and labels it as such. The viewer has no USB connection.
 
 ## Fast checks
+
+Use this command for DEV-18. It runs the full 100-point ARM route. It also checks PC reports and the order of the package checks with simulated inputs. It does not access a printer.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev18
+```
+
+The [DEV-18 package test](../reconstruction/controller_package.py) also checks the real linked controller code with simulated inputs. This includes a two-pass home, switch chatter, the 8 mm transfer, a timer wrap, a 5.1 °C difference, lost communication and a delayed sensor scan. The full grid runs as an ARM planner test. The peripheral tests use synthetic clock advances and cover selected paths. The package stays local.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 18
+```
+
+### Earlier DEV-17 checks
 
 Run the following command from the repository root with the pinned packages cached. It compiles the probe and grid algorithms for ARM, checks every point and step without waiting for physical timers and tests the PC receiver. It does not emulate board peripherals or test an update. One run took 6.5 seconds after dependency setup.
 
@@ -90,6 +137,16 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-18 on the Q5
+
+The USB monitor received the 70,404-byte DEV-18 image in RAM and wrote it to slot B. The trial passed its checks. The PC could not decode the first status after confirmation. We queried the status again without another write. The application and boot monitor both identified B, sequence 18, CRC `8CF6E07E` as the confirmed default. A fresh boot returned to B with no serial errors. A still held DEV-17.
+
+With the motor and heater outputs locked, the longest of 160 slow windows took 2,822 µs. The longest of 160 fast windows took 404 µs. The watchdog restarted the application. The three top switches and the probe were open. The UART reported 149 received bytes, no errors and no dropped bytes. These measurements establish time for sensor checks only. The Q5 did not move on DEV-18.
+
+### Travel after an interrupted grid
+
+The operator confirmed the probe was near the rear edge after the stop. The last group counts put it near X30.0375 Y90.1125 Z20.6750 mm before the motors released. The commanded coordinates cannot give the current position. In the [delta model](../firmware/f103/delta.c) the estimated distances to the upper switches from that point are 22,617 steps on X, 19,006 on Y and 13,763 on Z. The previous 17,642-step limit applies to each carriage. It would stop the upward move before X and Y reached their switches.
 
 ## DEV-17 on the Q5
 
