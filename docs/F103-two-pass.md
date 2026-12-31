@@ -1,6 +1,6 @@
 # DEV-13 and DEV-14 two-pass homing and the first planned move
 
-**[DEV-14 passed the USB and locked startup checks on the Q5](#dev-14-hardware-result).** The last [physical homing run](F103-full-home.md#dev-12-hardware-result) used DEV-12. Its three carriages stopped at the upper switches and moved down together. That check established the directions and the switch sequence. The controller had no position to give the motion planner after it switched off the motors.
+**[DEV-14 completed two-pass homing on the Q5](#two-pass-homing-on-the-q5).** Both contacts, the saved offsets and the planned descent ran on the same board. An earlier attempt stopped on an unstable contact. The [DEV-12 run](F103-full-home.md#dev-12-hardware-result) had established the direction and first contact on each tower.
 
 DEV-13 and DEV-14 keep the drives on between the second contact and one planned vertical move. The [board routine](../firmware/f103/reference.c) uses the [same delta geometry](../firmware/f103/delta.c) and [line planner](../firmware/f103/path.c) as the motion simulation. A cold test has five phases. These counts apply to the saved settings from the test Q5.
 
@@ -126,6 +126,39 @@ The idle Q5 reported a Z length of 218.529 mm, zero lift and offsets of 26, 18 a
 
 The locked sensor test passed 160 windows. The longest took 2,859 µs. The independent watchdog restarted the application in A. All four inputs were open. The nozzle read 21.0 °C and the bed read 20.7 °C with both targets and power readings at zero. The serial report had no errors or dropped bytes. These checks requested no motor steps or heating.
 
+## Two-pass homing on the Q5
+
+The owner supervised two movements on 31 December 2026. Both used the same A15 application, the same saved profile and the same contact checks. Each column gives X / Y / Z pulses reported by the Q5.
+
+| Run | First contact | Backoff | Second approach | Alignment | Planned line |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stopped | 2,912 / 2,912 / 2,463 | 160 / 160 / 160 | 159 / 159 / 160 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Completed | 3,585 / 3,842 / 3,841 | 160 / 160 / 160 | 159 / 160 / 159 | 186 / 178 / 160 | 640 / 640 / 640 |
+
+The first run stopped at `UNSTABLE` after 3,232 pulse groups and 3,248 sensor windows. The owner saw both approaches. When the motors released, Y slid down the most. The restart cleared the position. All switches were open on the next read.
+
+On the second run, Z and X each needed one pulse less on the repeat approach than the backoff count. The planner used the position after alignment and kept the drives enabled for the full 8 mm line. The final downward commands from the second contacts were 826 / 818 / 800 pulses. The owner saw all three carriages descend and stay in place after the restart. This observation does not measure distance, nozzle height or motor slip.
+
+The Q5 reported `GUARD OK` and `DONE GROUPS 4988 LOCKED RESET`. The longest of 5,003 sensor windows took 2,873 µs. The PC completed 685 heartbeat writes with at most 64.84 ms between them. After the watchdog restart, all four switches were open. The nozzle read 21.0 °C and the bed 20.7 °C. Both power readings and targets were zero. There were no serial errors or dropped bytes. The controller reported `Position unknown. Not homed.` after it released the motors.
+
+### Why the first run stopped
+
+A pulse group can step up to three towers. A sensor window also runs on a tick with no pulse. On the first run there were 16 windows without a pulse. Three belonged to the initial check, three to settling on the first approach and three to the backoff. That leaves seven after the last group of the second approach.
+
+The [input latch](../firmware/f103/reference.c) saw X, Y or both close after pulse 159. At least one of those inputs was open at the next scheduled read. That tower stayed still. The latch and this read consumed two observations while Z took pulse 160. The [homing routine](../firmware/f103/homing.c) needs three consecutive closed samples within eight observations. The seventh remaining tick reached observation nine and stopped the run. Even a third closed sample at that point would be too late.
+
+The raw switch samples were not logged. The totals cannot identify the affected tower, the cause of the signal or the stability of Z. The drop after power release does not identify a faulty switch.
+
+The [ARM replay](../reconstruction/repeat_contact_test.py) uses the two sets of hardware counts with synthetic input changes. An isolated X signal and intermittent Y signals both reproduced the 3,248-window stop. Three closed samples ending on observation nine also stopped there. A contact held through the first scheduled read followed by a loss needed 3,249 windows. The successful replay checked all 4,988 masks, the call to the line planner and the output shutdown.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/repeat_contact_test.py
+```
+
+### Two other requests ended before motion
+
+One request returned `PANEL CANCEL` while the owner was moving the carriages by hand. This code means the panel reported a contact outside the hold area. The owner did not select Cancel. The evidence cannot establish why the reading occurred. A separate request returned `PANEL TIMEOUT` after the owner missed the 30-second window. Neither request produced a start report. Each time, the PC verified the stopped output locks and restarted the same confirmed application through USB1 without writing flash.
+
 ## Remaining checks
 
-Measure the repeat contacts, the actual vertical move and the released position on the Q5. Check sustained timing and position retention separately. The physical probe, workspace limits, live thermal control and printing still need independent verification. The native tests do not change the 942 verified stock functions or the 20 partial functions.
+Measure the repeatability of the reference and the actual nozzle travel. Check lateral movement, sustained timing and position retention separately. The [manual probe input](F103-probe-input.md#q5-hardware-result) works on this Q5. The installed probe height, automatic contact during travel, live thermal control and printing still need independent verification. The native tests do not change the 942 verified stock functions or the 20 partial functions.
