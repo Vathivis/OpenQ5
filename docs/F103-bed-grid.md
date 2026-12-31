@@ -118,6 +118,24 @@ The result was 0.8375 mm above the saved probe setting. This difference does not
 
 The first grid attempt stopped at the PC. The probe history did not show a complete press and release. The PC sent no motion request. After the break, the locked sensor scan and watchdog reset passed again. The PC read 18.1 °C at the nozzle and 18.4 °C at the bed. All switches were open.
 
+### Stop at point 94
+
+On the second attempt the switch history showed two probe presses and two releases. The PC sent one grid request. The controller completed homing and the initial descent. It then stopped at **point 94 of 100**. The first 93 points had completed both contacts. No map or height row reached the PC.
+
+| Counter | Recorded value |
+| --- | ---: |
+| Groups to reach the survey height | 14,802 |
+| XY groups through point 94 | 134,821 |
+| Probe down / up groups | 47,883 / 47,657 |
+| Groups in the return to the top | 0 |
+| All motion groups, including homing | 247,540 |
+| Completed sensor windows | 248,311 |
+| Longest sensor window | 2,876 µs |
+
+The [route calculation](../reconstruction/grid_route_test.py) places group 134,821 at X30.0375 Y90.1125 mm. The probe counts differ by 226 steps, or 2.825 mm below the travel plane. These numbers describe the commanded path. The motor release clears the position. The counters cannot establish the final physical gap or the contact height at point 94.
+
+The controller reported `ADC DIFFERENCE`. One set of 16 sample pairs gave a temperature difference of 5.1 °C. The limit was 5.0 °C. No raw values from that set are available. The PC supplied 26,209 heartbeats. The longest gap was 67.94 ms. The controller locked the outputs, skipped the return and restarted. All four inputs were open. The first readings after restart were 20.8 °C at the nozzle and 19.7 °C at the bed. The next 50 idle reports showed differences from 0.6 to 2.4 °C. The cause of the higher reading during motion is unknown. The PC saved no CSV file.
+
 ## Earlier DEV-16 model
 
 The earlier DEV-16 model uses **5 × 5 with a 95 mm outer radius** and one contact per point. It does not change the default 10 × 10 card profile. The [grid editor](F103-grid-editor.md) controls the simulation. Its custom size and rim do not change this physical test.
