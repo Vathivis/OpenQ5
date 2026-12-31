@@ -164,6 +164,7 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		from firmware_f103 import images
 		from grid_publication_test import verify as publication
 		from panel_window_test import verify as panel
+		from repeat_contact_test import verify as repeat_contacts
 		from timing_trace_test import verify as timing
 		from timing_client_test import verify as client_tests
 		from two_pass_test import Prehome, PrehomeBoard, travel, verify_prehome
@@ -177,6 +178,7 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		cards(prior, candidate)
 		panel(prior, candidate)
 		verify_prehome(*candidate)
+		repeat_contacts(*candidate)
 		for missing in (False, True):
 			travel(candidate[0], candidate[2], missing, board=PrehomeBoard, motion=Prehome)
 		client_tests(candidate[0], candidate[2], revision=14)
