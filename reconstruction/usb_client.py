@@ -184,7 +184,10 @@ def identify(image):
 def healthy(link, image=None, *, trial=False):
 	release = identify(image) if image is not None else "usb1"
 	require(link.request("M115") == RELEASES[release].identity, "Unexpected application identity")
-	require(link.request("STATUS") == LOCKS, "Diagnostic lock report missing")
+	status = link.request("STATUS")
+	if status == "STOPPED HEAT:LOCKED MOTION:LOCKED WRITES:OFF":
+		raise UpdateError("Controller stopped with heat and motion locked. Reset required.")
+	require(status == LOCKS, "Diagnostic lock report missing")
 	if trial and release != "usb1":
 		require(link.request("CHECK?") == "READY LOCKED ADC:OK PANEL:OK", "Trial did not pass board checks")
 

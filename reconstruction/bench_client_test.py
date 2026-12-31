@@ -230,7 +230,34 @@ class Transport:
 		session.run(action)
 
 
+def stopped_status():
+	# After a panel cancellation the Q5 reports a complete lock record
+	# with a latched stop. No stopped or damaged reply permits a request.
+	class Stopped(Transport):
+		def request(self, cmd):
+			self.seen.append(cmd)
+			return self.status if cmd == "STATUS" else super().request(cmd)
+
+	for status, expected in (
+		("STOPPED HEAT:LOCKED MOTION:LOCKED WRITES:OFF", "Controller stopped with heat and motion locked. Reset required."),
+		("STOPPED", "Diagnostic lock report missing"),
+		("STOPPED HEAT:LOCKED MOTION:ON WRITES:OFF", "Diagnostic lock report missing"),
+	):
+		wire = Stopped(release="dev-14")
+		wire.status, wire.seen = status, []
+		try:
+			wire.run("reference")
+		except UpdateError as error:
+			require(str(error) == expected, str(error))
+			require(wire.seen == ["Q5?", "M115", "STATUS"], wire.seen)
+			require(not wire.actions and not wire.pulses and not wire.resets, status)
+		else:
+			raise AssertionError(status)
+	print("PASS stopped and incomplete status reports refused before any action")
+
+
 def run():
+	stopped_status()
 	for action in ("check", "preview", "timer", "lower", "nozzle", "bed"):
 		wire = Transport()
 		wire.run(action)
