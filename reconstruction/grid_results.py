@@ -6,7 +6,8 @@ import re
 from usb_client import require
 
 # Release, fixed grid width, XY pulse groups and survey time budget.
-GRIDS = {"dev-16": (5, 84623, 960), "dev-17": (10, 149898, 1920)}
+PAIRED_PROBE_RELEASES = ("dev-17", "dev-18")
+GRIDS = {"dev-16": (5, 84623, 960), **dict.fromkeys(PAIRED_PROBE_RELEASES, (10, 149898, 1920))}
 
 
 def check_grid(rows, release="dev-16"):
@@ -20,9 +21,9 @@ def check_grid(rows, release="dev-16"):
 		require(re.fullmatch(rf"ROW {row} Z:[0-9]{{4}}(?: [0-9]{{4}}){{{size-1}}}", report), "Missing or out-of-order grid row")
 		heights.extend(map(int, report.partition(" Z:")[2].split(" ")))
 	require(1440 <= min(heights) and max(heights) <= 1640, "Grid contact outside limits")
-	# In DEV-17 each point includes a 160-step backoff followed by
+	# Each paired point includes a 160-step backoff followed by
 	# a slow second approach. Only the second height goes in the map.
-	origin = 1880+(160 if release == "dev-17" else 0)
+	origin = 1880+(160 if release in PAIRED_PROBE_RELEASES else 0)
 	down = sum(origin-z for z in heights)
 	require(int(m[1]) == down == int(m[2]), "Grid probe travel does not match the heights")
 	return tuple(heights), 2*14802+xy+2*down

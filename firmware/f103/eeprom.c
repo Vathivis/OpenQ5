@@ -5,6 +5,9 @@
 #include "controller.h"
 #endif
 #include "machine_profile.h"
+#if OPENQ5_REVISION >= 18
+#include "profile_number.h"
+#endif
 #include "../../src/f103/settings.h"
 
 enum { CLOCK = BIT(6), DATA = BIT(7), BUS = CLOCK | DATA };
@@ -158,3 +161,19 @@ const char *q5_inspect_settings(Q5Machine *machine) {
 	pin_mode(GPIOB, 6, 4);
 	return error ? error : q5_decode_settings(image, machine);
 }
+
+#if OPENQ5_REVISION >= 18
+// Read the original saved feed rates for comparison only. The bench
+// planner does not load any of these values as a speed override.
+const char *q5_inspect_speeds(int32_t rates[3]) {
+	Q5Machine machine;
+	const char *error = q5_inspect_settings(&machine);
+	if (error)
+		return error;
+	rates[0] = machine.home[2];
+	if (!milli(image+0x348, &rates[1]) || !milli(image+0x32c, &rates[2]) ||
+			rates[0] <= 0 || rates[1] <= 0 || rates[2] <= 0)
+		return "EEPROM SPEEDS";
+	return 0;
+}
+#endif

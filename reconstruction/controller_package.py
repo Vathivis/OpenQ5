@@ -16,12 +16,12 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 17
+LATEST = 18
 
-# Active slot and confirmed sequence before the recorded installation.
+# Active slot and confirmed sequence before the recorded or proposed installation.
 INSTALL_START = {4: ("A", 5), 5: ("B", 6), 6: ("A", 7), 7: ("B", 8), 8: ("A", 9),
 	9: ("B", 10), 10: ("A", 11), 11: ("B", 12), 12: ("A", 13), 13: ("B", 14),
-	14: ("B", 14), 15: ("A", 15), 16: ("B", 16), 17: ("B", 16)}
+	14: ("B", 14), 15: ("A", 15), 16: ("B", 16), 17: ("B", 16), 18: ("A", 17)}
 
 
 def previous(revision):
@@ -56,6 +56,8 @@ class Trial(Cable):
 				b.expect(command, "Error:Trial active")
 			for mode in ("LOWER", "NOZZLE", "BED", "TIMER"):
 				b.expect("BENCH "+mode, "Error:Command disabled")
+			if self.revision >= 18:
+				b.expect("SPEEDS?", "Error:Trial active")
 			if self.revision >= 8:
 				b.expect("BENCH SENSE", "Error:Trial active")
 			if self.revision >= 7:
@@ -108,12 +110,12 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 			output = CENTER
 
 		models[15] = CenterBoard
-	if revision >= 16:
+	for grid_revision in range(16, revision+1):
 		class GridBoard(PrehomeBoard):
-			identity = client.RELEASES[f"dev-{revision:02}"].identity
-			output = TARGETS[revision][0]
+			identity = client.RELEASES[f"dev-{grid_revision:02}"].identity
+			output = TARGETS[grid_revision][0]
 
-		models[revision] = GridBoard
+		models[grid_revision] = GridBoard
 	model, previous_model = models[revision], models[previous(revision)]
 	active, seq = INSTALL_START[revision]
 	other = "B" if active == "A" else "A"
@@ -130,11 +132,16 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		check(target(backup, other, seq-1) == client.Image("B", 14, 60744, 0xcf8fbc28))
 		check(client.identify(destination) == release)
 		print("PASS initial DEV-14 A15 and DEV-12 B14, target DEV-15 B16", flush=True)
-	if revision >= 16:
+	if revision in (16, 17):
 		check(prior == client.Image("B", 16, 63268, 0x7186b944))
 		check(target(backup, other, seq-1) == client.Image("A", 15, 61864, 0x557be844))
 		check(client.identify(destination) == release)
 		print(f"PASS initial DEV-15 B16 and DEV-14 A15, target {release.upper()} A17", flush=True)
+	if revision == 18:
+		check(prior == client.Image("A", 17, 68104, 0xa12c1cbd), "Expected DEV-17 A17 source")
+		check(target(backup, other, seq-1) == client.Image("B", 16, 63268, 0x7186b944), "Expected DEV-15 B16 backup")
+		check((destination.slot, destination.sequence, client.identify(destination)) == ("B", 18, release), "Expected DEV-18 B18 target")
+		print("PASS initial DEV-17 A17 and DEV-15 B16, target DEV-18 B18", flush=True)
 
 	def preserved(board):
 		offset = usb.SLOTS[active]-ORIGIN
@@ -249,6 +256,8 @@ def verify_upgrade(raw, slots, names, old, backup, *, revision):
 
 
 def package(with_previous=False, *, revision=FIRST):
+	if revision == 18:
+		check("dev-18" in client.RELEASES, "DEV-18 reviewed slot pins are missing")
 	from timing_test import verify as timing_tests
 	from development_test import verify as development_tests
 	from descent_test import verify as descent_tests
@@ -272,8 +281,11 @@ def package(with_previous=False, *, revision=FIRST):
 		from repeat_center_board_test import verify as repeat_center_tests
 		from repeat_client_test import replay_center
 		tests[17] = grid_ten_tests
+	if revision == 18:
+		from fast_board_test import verify as fast_tests
+		tests[18] = lambda raw, slots, names: fast_tests((raw, slots, names))
 	check(revision in tests)
-	backup_revision = {14: 11, 15: 12, 16: 14}.get(revision, previous(revision)-1)
+	backup_revision = {14: 11, 15: 12, 16: 14, 18: 15}.get(revision, previous(revision)-1)
 	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, previous(revision), backup_revision))
 	_, old, _ = images(True, revision=previous(revision))
 	for name, payload in old.items():

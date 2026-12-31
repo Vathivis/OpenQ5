@@ -7,6 +7,27 @@ enum {
 	STABLE = 3, MAX_SAMPLES = 8
 };
 
+#if OPENQ5_REVISION >= 18
+static unsigned fast_rate(unsigned at, unsigned length) {
+	if (length && at > length-at)
+		at = length-at;
+	const unsigned speed = Q5_FAST_MM_S*Q5_UNITS;
+	const unsigned slope = 2*Q5_FAST_ACCEL*Q5_UNITS;
+	if (at >= (speed*speed+slope-1)/slope)
+		return speed;
+	return q5_isqrt(slope*at);
+}
+
+unsigned q5_fast_step_period(unsigned sent, unsigned length) {
+	if (length && sent >= length)
+		return 0;
+	unsigned sum = fast_rate(sent, length)+fast_rate(sent+1, length);
+	if (!sum)
+		sum = q5_isqrt(Q5_FAST_ACCEL*Q5_UNITS);
+	return (2000000+sum-1)/sum;
+}
+#endif
+
 static enum Q5HomePhase fail(Q5Home *h, enum Q5HomeFault cause) {
 	h->phase = Q5_HOME_FAILED;
 	h->fault = cause;
@@ -20,7 +41,16 @@ static enum Q5HomePhase enter(Q5Home *h, enum Q5HomePhase phase) {
 	for (unsigned i = 0; i < 3; ++i)
 		h->moved[i] = h->age[i] = h->same[i] = 0;
 	h->positive = phase == Q5_HOME_SEEK || phase == Q5_HOME_REPEAT;
+#if OPENQ5_REVISION >= 18
+	for (unsigned i = 0; i < 3; ++i)
+		h->contact_us[i] = 0;
+	if (phase == Q5_HOME_BACK || phase == Q5_HOME_ALIGN)
+		h->delay_us = h->back_us;
+	else
+		h->delay_us = phase == Q5_HOME_DONE ? 0 : phase == Q5_HOME_SEEK ? h->fast_us : h->slow_us;
+#else
 	h->delay_us = phase == Q5_HOME_DONE ? 0 : phase == Q5_HOME_SEEK ? h->fast_us : 3*h->fast_us;
+#endif
 	return phase;
 }
 
@@ -45,6 +75,9 @@ int q5_home_begin(Q5Home *h, const Q5Delta *d, const Q5Machine *m, unsigned firs
 	h->first_limit = first_limit;
 	unsigned rate = Q5_UNITS*m->home[2];
 	h->fast_us = (1000000000u+rate-1)/rate;
+#if OPENQ5_REVISION >= 18
+	h->back_us = h->slow_us = 3*h->fast_us;
+#endif
 	h->fault = Q5_HOME_OK;
 	enter(h, Q5_HOME_CHECK);
 	return 1;
@@ -64,6 +97,16 @@ static enum Q5HomePhase seek(Q5Home *h, unsigned switches) {
 		} else if (h->age[i] || (switches & bit)) {
 			if (!h->moved[i])
 				return fail(h, Q5_HOME_BLOCKED);
+#if OPENQ5_REVISION >= 18
+			// A raw contact inhibits this tower immediately. Preserve the
+			// 5 ms confirmation spacing while the other towers keep moving.
+			if (!repeat && h->age[i] && h->contact_us[i] < 5000) {
+				if (!(switches & bit))
+					h->same[i] = 0;
+				continue;
+			}
+			h->contact_us[i] = 0;
+#endif
 			if (++h->age[i] > MAX_SAMPLES)
 				return fail(h, Q5_HOME_UNSTABLE);
 			h->same[i] = switches & bit ? h->same[i]+1 : 0;
@@ -125,6 +168,11 @@ enum Q5HomePhase q5_home_tick(Q5Home *h, unsigned inputs, unsigned elapsed_us) {
 			return enter(h, Q5_HOME_SEEK);
 		break;
 	case Q5_HOME_SEEK: case Q5_HOME_REPEAT:
+#if OPENQ5_REVISION >= 18
+		for (unsigned i = 0; i < 3; ++i)
+			if (h->age[i] && !(h->stable & (1u << i)))
+				h->contact_us[i] += elapsed_us;
+#endif
 		seek(h, inputs);
 		break;
 	case Q5_HOME_BACK: case Q5_HOME_ALIGN:

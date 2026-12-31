@@ -11,6 +11,14 @@ enum Q5Check { TIMER, LOWER, NOZZLE, BED, REFERENCE, CENTER, GRID };
 #ifdef OPENQ5_REFERENCE
 int q5_bench_pin(unsigned port, unsigned pin, unsigned high);
 int q5_bench_pins(int moving);
+#if OPENQ5_REVISION >= 18
+unsigned q5_bench_elapsed(unsigned start);
+void q5_bench_delay_us(unsigned us);
+int q5_bench_can_step(void);
+enum Q5FastGroup { Q5_OTHER, Q5_FIRST_HOME, Q5_LEVELING };
+void q5_bench_did_step(enum Q5FastGroup group);
+void q5_bench_report_time(void);
+#endif
 #endif
 int q5_open_inputs(void);
 int q5_cold(const Q5State *app);

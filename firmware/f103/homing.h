@@ -6,6 +6,17 @@
 // The low three bits are raw positive switches X, Y, Z. The probe,
 // cancellation and any other nonzero input above them forbid all steps.
 enum { Q5_HOME_PROBE = 8, Q5_HOME_CANCEL = 16 };
+#if OPENQ5_REVISION >= 18
+enum {
+	Q5_FAST_MM_S = 20, Q5_FAST_FEED = 60*Q5_FAST_MM_S,
+	Q5_FAST_PERIOD_US = 1000000/(Q5_FAST_MM_S*Q5_UNITS),
+	Q5_FAST_ACCEL = 300, Q5_HOME_SLOW_US = 15000, Q5_STEP_SLACK_US = 1000
+};
+
+// Select the interval before the next edge. A zero length is a seek
+// with no known endpoint. For a fixed stroke, completed travel returns 0.
+unsigned q5_fast_step_period(unsigned sent, unsigned length);
+#endif
 
 enum Q5HomePhase {
 	Q5_HOME_IDLE, Q5_HOME_CHECK, Q5_HOME_SEEK, Q5_HOME_BACK,
@@ -21,6 +32,9 @@ typedef struct {
 	unsigned phase, fault;
 	unsigned step, positive, delay_us;
 	unsigned first_limit, fast_us, moved[3], trim[3];
+#if OPENQ5_REVISION >= 18
+	unsigned slow_us, back_us, contact_us[3];
+#endif
 	unsigned age[3], same[3], stable, settle;
 	int32_t height;
 } Q5Home;

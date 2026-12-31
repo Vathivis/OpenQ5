@@ -271,6 +271,14 @@ void q5_request(Q5State *app, const char *line) {
 		}
 		q5_line("EEPROM CHECKING");
 		q5_report_settings();
+#if OPENQ5_REVISION >= 18
+	} else if (q5_equal(line, "SPEEDS?")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_report_speeds();
+#endif
 	} else if (q5_equal(line, "ADC?")) {
 		Q5Comparison result;
 		const char *error = q5_adc_compare(&result);

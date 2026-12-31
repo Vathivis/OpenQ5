@@ -3,6 +3,12 @@
 #include "reference.h"
 #include "bench.h"
 
+#if OPENQ5_REVISION >= 18
+#define REFERENCE_DELAY_US q5_bench_delay_us
+#else
+#define REFERENCE_DELAY_US diag_delay_us
+#endif
+
 enum { PERIOD = 5000 };
 #if OPENQ5_REVISION < 10
 enum { SKEW = Q5_UNITS };
@@ -40,8 +46,13 @@ int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 	q5_grid_reset(&r->grid);
 	r->direction_mask = r->interval_start = 0;
 #endif
+#if OPENQ5_REVISION >= 18
+	r->home.back_us = r->home.fast_us = Q5_FAST_PERIOD_US;
+	r->home.delay_us = r->home.slow_us = Q5_HOME_SLOW_US;
+#else
 	r->home.fast_us = PERIOD;
 	r->home.delay_us = 3*PERIOD;
+#endif
 	return 1;
 }
 
@@ -63,7 +74,7 @@ static int set_direction(Q5Reference *r, unsigned up, int first) {
 		pin_mode(GPIOB, 9, 2);
 		pin_mode(GPIOB, 4, 2);
 	}
-	diag_delay_us(10);
+	REFERENCE_DELAY_US(10);
 	r->up = up;
 	return direction(up);
 }
@@ -86,7 +97,7 @@ static int grid_set_direction(Q5Reference *r) {
 		return 0;
 	BSRR(GPIOE) = BIT(2) << (next & 1 ? 0 : 16);
 	BSRR(GPIOB) = (BIT(9) << (next & 2 ? 0 : 16)) | (BIT(4) << (next & 4 ? 0 : 16));
-	diag_delay_us(10);
+	REFERENCE_DELAY_US(10);
 	r->direction_mask = next;
 	return grid_direction(next);
 }
@@ -107,7 +118,7 @@ const char *q5_reference_start(Q5Reference *r) {
 		return "START PINS";
 	BSRR(GPIOE) = BIT(4+16) | BIT(1+16);
 	BSRR(GPIOB) = BIT(8+16);
-	diag_delay_us(10);
+	REFERENCE_DELAY_US(10);
 	return q5_reference_poll(r);
 }
 
@@ -179,6 +190,23 @@ static int skew(const unsigned moved[3]) {
 #endif
 
 static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
+#if OPENQ5_REVISION >= 18
+	unsigned interval = r->travel_us ? r->travel_us : r->home.delay_us;
+	enum Q5FastGroup group = Q5_OTHER;
+	if (interval == Q5_FAST_PERIOD_US) {
+		if (r->home.phase == Q5_HOME_SEEK)
+			group = Q5_FIRST_HOME;
+		else if (r->grid.stage || r->center.phase != Q5_CENTER_IDLE)
+			group = Q5_LEVELING;
+	}
+	while (!q5_bench_can_step()) {
+		const char *error = q5_reference_poll(r);
+		if (error)
+			return error;
+		if (q5_bench_elapsed(r->interval_start) > interval+Q5_STEP_SLACK_US)
+			return "STEP TIME";
+	}
+#endif
 #if OPENQ5_REVISION >= 12
 	// A switch can close while the planner calculates this group.
 	// Undo only the reservations that have not reached the step pins.
@@ -242,7 +270,16 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	// Zero bits in BSRR leave the corresponding latch unchanged.
 #if OPENQ5_REVISION >= 16
 	// The planning and direction work is part of the deadline too.
-#if OPENQ5_REVISION >= 17
+#if OPENQ5_REVISION >= 18
+	unsigned elapsed = q5_bench_elapsed(r->interval_start);
+	if (!interval || elapsed < interval || elapsed-interval > Q5_STEP_SLACK_US) {
+		if (r->grid.stage)
+			return "GRID DEADLINE";
+		if (r->center.phase != Q5_CENTER_IDLE)
+			return "CENTER DEADLINE";
+		return r->travel_us ? "PATH DEADLINE" : "HOME DEADLINE";
+	}
+#elif OPENQ5_REVISION >= 17
 	if ((r->grid.stage || r->center.phase != Q5_CENTER_IDLE) &&
 			((r->interval_start-REG32(0xe000e018)) & 0xffffff) > r->travel_us+1000)
 		return r->grid.stage ? "GRID DEADLINE" : "CENTER DEADLINE";
@@ -253,12 +290,15 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 #endif
 	BSRR(GPIOE) = e;
 	BSRR(GPIOB) = b;
-	diag_delay_us(5);
+#if OPENQ5_REVISION >= 18
+	q5_bench_did_step(group);
+#endif
+	REFERENCE_DELAY_US(5);
 	int high = q5_bench_pin(GPIOE, 3, !!(mask & 1)) && q5_bench_pin(GPIOE, 0, !!(mask & 2)) &&
 		q5_bench_pin(GPIOB, 5, !!(mask & 4));
 	BSRR(GPIOE) = e << 16;
 	BSRR(GPIOB) = b << 16;
-	diag_delay_us(5);
+	REFERENCE_DELAY_US(5);
 	++*pulses;
 #if OPENQ5_REVISION >= 16
 	if (r->grid.stage) {
@@ -327,6 +367,18 @@ static const char *begin_center(Q5Reference *r) {
 		if (sent != Q5_TRAVEL || contact-aligned-sent != r->path.last[i])
 			return "CENTER STEPS";
 	}
+#if OPENQ5_REVISION >= 18
+	if (r->grid.requested) {
+		const char *error = q5_grid_start(&r->grid, &r->path.line.to, r->path.last);
+		if (!error)
+			r->travel_us = q5_grid_period(&r->grid);
+		return error;
+	}
+	const char *error = q5_center_start(&r->center, &r->path.line.to);
+	if (!error)
+		r->travel_us = q5_probe_period(&r->center);
+	return error;
+#else
 #if OPENQ5_REVISION >= 17
 	r->travel_us = Q5_PROBE_FAST_US;
 #else
@@ -337,6 +389,7 @@ static const char *begin_center(Q5Reference *r) {
 		return q5_grid_start(&r->grid, &r->path.line.to, r->path.last);
 #endif
 	return q5_center_start(&r->center, &r->path.line.to);
+#endif
 }
 
 static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us, unsigned *pulses) {
@@ -372,7 +425,14 @@ static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us
 	if (r->up != (r->center.phase == Q5_CENTER_UP))
 		return "DIRECTION";
 #endif
+#if OPENQ5_REVISION >= 18
+	error = step ? pulse(r, step, pulses) : 0;
+	if (!error)
+		r->travel_us = q5_probe_period(&r->center);
+	return error;
+#else
 	return step ? pulse(r, step, pulses) : 0;
+#endif
 }
 #endif
 
@@ -402,7 +462,11 @@ static const char *next_travel(Q5Reference *r) {
 	}
 	unsigned mask;
 	r->travel_us = q5_dda_next(&r->dda, &mask);
+#if OPENQ5_REVISION >= 18
+	if (mask != 7 || r->travel_us < Q5_FAST_PERIOD_US || r->travel_us > 2*PERIOD)
+#else
 	if (mask != 7 || r->travel_us < PERIOD || r->travel_us > 2*PERIOD)
+#endif
 		return "PATH PULSE";
 	return 0;
 }
@@ -423,11 +487,41 @@ static const char *begin_travel(Q5Reference *r) {
 	}
 	line.to = line.from;
 	line.to.z -= Q5_TRAVEL;
+#if OPENQ5_REVISION >= 18
+	line.feed = Q5_FAST_FEED;
+	line.acceleration = Q5_FAST_ACCEL;
+#else
 	line.feed = 150;
 	line.acceleration = 300;
+#endif
 	if (!q5_path_begin(&r->path, r->geometry, 0, &line))
 		return "PATH LIMIT";
 	return next_travel(r);
+}
+#endif
+
+#if OPENQ5_REVISION >= 18
+static void schedule_home(Q5Reference *r) {
+	Q5Home *h = &r->home;
+	unsigned phase = h->phase;
+	if (phase != Q5_HOME_SEEK && phase != Q5_HOME_BACK && phase != Q5_HOME_ALIGN)
+		return;
+	unsigned sent = 0, stopped = h->stable | r->contact;
+	for (unsigned i = 0; i < 3; ++i) {
+		unsigned count = r->counts[phase-Q5_HOME_SEEK][i];
+		if (sent < count)
+			sent = count;
+		if (h->age[i])
+			stopped |= 1u << i;
+	}
+	if (phase == Q5_HOME_SEEK) {
+		h->delay_us = stopped == 7 ? PERIOD : q5_fast_step_period(sent, 0);
+	} else {
+		// Stop all three at the end of the common 2 mm. Apply each
+		// remaining trim at the slow rate, so no tower stops mid-ramp.
+		unsigned interval = q5_fast_step_period(sent, 2*Q5_UNITS);
+		h->delay_us = interval ? interval : Q5_HOME_SLOW_US;
+	}
 }
 #endif
 
@@ -475,6 +569,11 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 		const char *error = pulse(r, 7, pulses);
 		return error ? error : next_travel(r);
 	}
+#endif
+
+#if OPENQ5_REVISION >= 18
+	if (elapsed_us < h->delay_us || elapsed_us-h->delay_us > Q5_STEP_SLACK_US)
+		return "TICK TIME";
 #endif
 	if (r->up && (h->stable & ~raw))
 		return "LOST CONTACT";
@@ -543,17 +642,31 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 			return "PHASE";
 		if (r->up != h->positive && !set_direction(r, h->positive, 0))
 			return "DIRECTION";
+#if OPENQ5_REVISION >= 18
+		schedule_home(r);
+#endif
 		return q5_reference_poll(r);
 	}
-	if (!h->step)
+	if (!h->step) {
+#if OPENQ5_REVISION >= 18
+		schedule_home(r);
+#endif
 		return 0;
+	}
 	if (h->phase < Q5_HOME_SEEK || h->phase > Q5_HOME_ALIGN || h->step > 7 || r->up != h->positive)
 		return "STEP PLAN";
 #if OPENQ5_REVISION < 10
 	if (skew(h->moved))
 		return "TOWER SPREAD";
 #endif
+#if OPENQ5_REVISION >= 18
+	const char *error = pulse(r, h->step, pulses);
+	if (!error)
+		schedule_home(r);
+	return error;
+#else
 	return pulse(r, h->step, pulses);
+#endif
 }
 
 void q5_reference_report(const Q5Reference *r) {

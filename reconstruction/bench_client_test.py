@@ -38,6 +38,12 @@ class Transport:
 
 	def request(self, cmd):
 		require(not self.input, "PC sent a query during startup")
+		if self.release not in usb.RELEASES:
+			# An implemented bench mode can await reviewed slot pins.
+			# Verify that the PC rejects its unknown slot before any action.
+			if cmd != "Q5?":
+				raise AssertionError("Unexpected query to an unreviewed application")
+			return "OQ5/1 APP A 00000005 00000204 00000000 OK"
 		release = usb.RELEASES[self.release]
 		if cmd == "Q5?":
 			state = "TRIAL" if self.fail == "trial" else "OK"

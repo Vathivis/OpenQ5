@@ -29,15 +29,24 @@ static int schedule(Q5Level *l) {
 		int next = q5_path_next(&l->path, &segment);
 		if (next <= 0)
 			return next;
+#if OPENQ5_REVISION >= 18
+		if (l->route ? !q5_grid_dda_begin(&l->dda, &segment) : !q5_dda_begin(&l->dda, &segment))
+#else
 		if (!q5_dda_begin(&l->dda, &segment))
+#endif
 			return -1;
 	}
 	l->delay_us = q5_dda_next(&l->dda, &l->pending);
 #if OPENQ5_REVISION >= 16
 	if (l->route) {
+#if OPENQ5_REVISION >= 18
+		if (!l->pending || l->delay_us < Q5_FAST_PERIOD_US || l->delay_us > Q5_GRID_XY_MAX_US)
+			return -1;
+#else
 		if (!l->pending || l->delay_us < Q5_MIN_TICK_US || l->delay_us > Q5_GRID_PERIOD)
 			return -1;
 		l->delay_us = Q5_GRID_PERIOD;
+#endif
 	}
 #endif
 	return l->delay_us >= Q5_MIN_TICK_US ? 1 : -1;
@@ -49,6 +58,10 @@ static int go(Q5Level *l, enum Q5LevelPhase phase, int x, int y) {
 	l->dda.left = 0;
 #if OPENQ5_REVISION >= 16
 	if (l->route) {
+#if OPENQ5_REVISION >= 18
+		line.feed = Q5_FAST_FEED;
+		line.acceleration = Q5_FAST_ACCEL;
+#endif
 		unsigned order = l->count+(phase == Q5_LEVEL_RETURN);
 		if (!q5_grid_load(l->route, order, &line, &l->path) || l->path.geometry != l->geometry ||
 				schedule(l) != 1)
@@ -146,6 +159,9 @@ int q5_level_probe_sent(Q5Level *l, unsigned phase) {
 	} else {
 		return fail(l, Q5_LEVEL_PATH);
 	}
+#if OPENQ5_REVISION >= 18
+	l->delay_us = q5_probe_period(s);
+#endif
 	return 1;
 }
 #endif
@@ -347,7 +363,11 @@ int q5_level_tick(Q5Level *l, unsigned inputs, unsigned elapsed_us) {
 	if (inputs & 7)
 		return fail(l, Q5_LEVEL_INPUTS);
 #if OPENQ5_REVISION >= 16
+#if OPENQ5_REVISION >= 18
+	unsigned slack = l->route ? Q5_STEP_SLACK_US : Q5_MIN_TICK_US;
+#else
 	unsigned slack = l->route ? 1000 : Q5_MIN_TICK_US;
+#endif
 	if (!l->delay_us || elapsed_us < l->delay_us || elapsed_us-l->delay_us > slack)
 #else
 	if (!l->delay_us || elapsed_us < l->delay_us || elapsed_us-l->delay_us > Q5_MIN_TICK_US)

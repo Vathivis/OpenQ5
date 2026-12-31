@@ -6,17 +6,37 @@ static int same_point(const Q5Point *a, const Q5Point *b) {
 	return a->x == b->x && a->y == b->y && a->z == b->z;
 }
 
+#if OPENQ5_REVISION >= 18
+int q5_grid_dda_begin(Q5DDA *dda, const Q5Segment *segment) {
+	if (!(segment->change[0] || segment->change[1] || segment->change[2]) ||
+			!q5_dda_begin(dda, segment) || dda->interval+(dda->extra != 0) > Q5_GRID_XY_MAX_US)
+		return 0;
+	// Extend the whole segment to count times the minimum period. Its
+	// tower targets, direction and DDA step masks stay the same.
+	if (dda->interval < Q5_FAST_PERIOD_US) {
+		dda->interval = Q5_FAST_PERIOD_US;
+		dda->extra = 0;
+	}
+	return 1;
+}
+#endif
+
 static int check_leg(Q5Path *path, unsigned *groups) {
 	Q5Segment segment;
 	Q5DDA dda;
 	int next;
 	while ((next = q5_path_next(path, &segment)) > 0) {
+#if OPENQ5_REVISION >= 18
+		if (!q5_grid_dda_begin(&dda, &segment))
+			return 0;
+#else
 		// At least one tower must step on every group. The fixed board
 		// cadence may slow a segment but must never speed one up.
 		if (!(segment.change[0] || segment.change[1] || segment.change[2]) ||
 				!q5_dda_begin(&dda, &segment) ||
 				dda.interval+(dda.extra != 0) > Q5_GRID_PERIOD)
 			return 0;
+#endif
 		*groups += dda.count;
 	}
 	if (next || path->index != path->count)
@@ -31,7 +51,11 @@ int q5_grid_prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned ri
 	if (grid < 5 || grid > Q5_GRID_MAX || (rim && rim != 89) || d->radius < Q5_OUTER)
 		return 0;
 	Q5Point center = {0, 0, Q5_GRID_CLEAR};
+#if OPENQ5_REVISION >= 18
+	Q5Line line = {center, center, Q5_FAST_FEED, Q5_FAST_ACCEL};
+#else
 	Q5Line line = {center, center, 2400, 300};
+#endif
 	unsigned groups = 0;
 	for (unsigned i = 0; i <= grid*grid; ++i) {
 		if (i < grid*grid) {

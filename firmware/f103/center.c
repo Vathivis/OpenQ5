@@ -41,7 +41,26 @@ void q5_probe_begin(Q5ProbeStroke *s, unsigned origin) {
 }
 
 unsigned q5_probe_period(const Q5ProbeStroke *s) {
+#if OPENQ5_REVISION >= 18
+	const unsigned confirm = 4000;
+	if (s->phase == Q5_CENTER_DOWN) {
+		if (s->repeat)
+			return Q5_PROBE_SLOW_US;
+		// Only a scheduled sample changes the next period. An input
+		// latched between ticks must leave the current interval intact.
+		return s->age ? confirm : q5_fast_step_period(s->down, 0);
+	}
+	if (s->phase == Q5_CENTER_UP) {
+		unsigned end = s->repeat ? s->down : Q5_PROBE_BACK;
+		unsigned taken = s->repeat ? Q5_PROBE_BACK : 0;
+		if (s->up < taken || end <= s->up)
+			return confirm;
+		return q5_fast_step_period(s->up-taken, end-taken);
+	}
+	return 0;
+#else
 	return s->repeat && s->phase == Q5_CENTER_DOWN ? Q5_PROBE_SLOW_US : Q5_PROBE_FAST_US;
+#endif
 }
 
 static unsigned height(const Q5ProbeStroke *s) {

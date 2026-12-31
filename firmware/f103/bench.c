@@ -2,6 +2,10 @@
 // narrower than the mechanical limits in the planner.
 #include "bench.h"
 #include "serial.h"
+#if OPENQ5_REVISION >= 18
+#include "bench_clock.h"
+static int fast;
+#endif
 #ifdef OPENQ5_REFERENCE
 #include "reference.h"
 static Q5Reference reference;
@@ -150,6 +154,10 @@ static unsigned micros(void) {
 }
 
 static unsigned since(unsigned start) {
+#if OPENQ5_REVISION >= 18
+	if (fast)
+		return q5_bench_elapsed(start);
+#endif
 	return (start-micros()) & 0xffffff;
 }
 
@@ -334,6 +342,10 @@ static int refuse(const char *error) {
 
 static int measure(Q5State *app) {
 	unsigned start = micros();
+#if OPENQ5_REVISION >= 18
+	if (fast && !q5_bench_clock_ready())
+		return refuse("CLOCK");
+#endif
 	const char *error = q5_cold_window(&scan);
 	if (error)
 		return refuse(error);
@@ -344,6 +356,10 @@ static int measure(Q5State *app) {
 	unsigned span = since(start);
 	if (span > scan.longest)
 		scan.longest = span;
+#if OPENQ5_REVISION >= 18
+	if (fast && span > Q5_FAST_SCAN_US)
+		return refuse("FAST SAMPLE TIME");
+#endif
 	if (span >= 4000)
 		return refuse("SAMPLE TIME");
 	return 1;
@@ -405,6 +421,44 @@ void q5_bench_sense(Q5State *app) {
 #endif
 
 #ifdef OPENQ5_REFERENCE
+#if OPENQ5_REVISION >= 18
+// The clock switch and ADC calibration happen with all outputs locked.
+// Run 160 checks at the requested cadence. A motion test also needs
+// fresh heartbeat bytes in the new time domain before any driver enable.
+static int fast_locked_scan(Q5State *app, unsigned *heartbeat) {
+	reset_scan();
+	if (!q5_bench_fast_clock())
+		return refuse("CLOCK");
+	fast = 1;
+	unsigned start = micros(), received = q5_rx_count();
+	if (heartbeat)
+		*heartbeat = start;
+	for (unsigned i = 1; i <= 160; ++i) {
+		if (!measure(app))
+			return 0;
+		do {
+			if (!q5_open_inputs())
+				return refuse("INPUT");
+			if (!usb_safe() || !levels(0, 0, 0))
+				return refuse("IDLE PINS");
+			if (heartbeat) {
+				if (!connected(heartbeat))
+					return refuse("LINK");
+			} else if (q5_rx_take() != -1) {
+				return refuse("SERIAL");
+			}
+		} while (since(start) < i*Q5_FAST_STEP_US);
+		if (since(start) > i*Q5_FAST_STEP_US+1000)
+			return refuse("DEADLINE");
+	}
+	if (heartbeat && (q5_rx_count() == received || !connected(heartbeat)))
+		return refuse("LINK");
+	if (!q5_bench_clock_ready() || !q5_open_inputs() || !usb_safe() || !levels(0, 0, 0))
+		return refuse("FAST CHECK");
+	return 1;
+}
+#endif
+
 int q5_bench_pin(unsigned port, unsigned pin, unsigned high) {
 	return level(port, pin, high);
 }
@@ -417,6 +471,12 @@ int q5_bench_pins(int moving) {
 // Refresh only after 32 groups of verified pulses. A stalled controller,
 // bad sample, late tick, lost link or any failed check cannot refresh it.
 static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
+#if OPENQ5_REVISION >= 18
+	if (!fast_locked_scan(app, heartbeat))
+		return 0;
+	reset_scan();
+	unsigned fraction = 0;
+#endif
 	unsigned start = micros(), prior = start, progress = 0;
 #if OPENQ5_REVISION >= 11
 	unsigned previous = start, total = 0;
@@ -446,7 +506,15 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #if OPENQ5_REVISION >= 11
 			// Sum short intervals across the 24-bit timer wraps. At
 			// 80 steps/mm even 232 mm up and 10 mm down fit in 120 s.
+#if OPENQ5_REVISION >= 18
+			// AHB/8 now supplies eight counts per microsecond. Retain the
+			// fractional time across polls and 24-bit downcounter wraps.
+			fraction += (previous-now) & Q5_COUNTER_MASK;
+			total += fraction/Q5_FAST_TICKS;
+			fraction %= Q5_FAST_TICKS;
+#else
 			total += (previous-now) & 0xffffff;
+#endif
 			previous = now;
 #if OPENQ5_REVISION >= 16
 			// Both grids need 29,604 transfer groups. The 10 by 10
@@ -472,7 +540,11 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			if (((start-now) & 0xffffff) >= 14000000)
 #endif
 				return refuse("TOTAL TIME");
+#if OPENQ5_REVISION >= 18
+			elapsed = ((prior-now) & Q5_COUNTER_MASK)/Q5_FAST_TICKS;
+#else
 			elapsed = (prior-now) & 0xffffff;
+#endif
 		} while (elapsed < interval);
 		if (elapsed > interval+1000)
 			return refuse("DEADLINE");
@@ -484,10 +556,17 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 		error = q5_reference_tick(&reference, elapsed, done);
 		if (error)
 			return refuse(error);
+#if OPENQ5_REVISION >= 18
+		// Include calculation and pin checks in the next interval. Never
+		// recover lost time by compressing a subsequent pulse interval.
+		prior = now;
+		if (since(now) > interval)
+#else
 		// Start the next interval after both step ports have returned
 		// low. A busy UART just before a pulse must not shorten the next gap.
 		prior = micros();
 		if (((now-prior) & 0xffffff) > interval)
+#endif
 			return refuse("DEADLINE");
 		if (!connected(heartbeat))
 			return refuse("LINK");
@@ -661,9 +740,17 @@ static void grid_report(const Q5GridCycle *g, int ok) {
 
 static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
 	q5_stop(app);
+#if OPENQ5_REVISION >= 18
+	diag_delay_us(80);
+#else
 	diag_delay_us(10);
+#endif
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#if OPENQ5_REVISION >= 18
+	if (which == TIMER)
+		scan_result();
+#endif
 #ifdef OPENQ5_REFERENCE
 #if OPENQ5_REVISION >= 16
 	if (which == GRID && ok && (!q5_grid_complete(&reference.grid) || !q5_open_inputs()))
@@ -678,6 +765,9 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 #if OPENQ5_REVISION >= 16
 		if (which == GRID)
 			grid_report(&reference.grid, ok);
+#endif
+#if OPENQ5_REVISION >= 18
+		q5_bench_report_time();
 #endif
 		scan_result();
 	}
@@ -723,6 +813,10 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 		// to this test if the SD loader preserves the reset cause.
 		RESET_STATUS |= BIT(24);
 		int ready = watchdog();
+#if OPENQ5_REVISION >= 18
+		reset_scan();
+		ready = ready ? fast_locked_scan(app, 0) : refuse("WATCHDOG");
+#endif
 		finish(app, ready, TIMER, 0);
 	}
 #if OPENQ5_REVISION >= 7

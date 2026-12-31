@@ -2,6 +2,9 @@
 #define OPENQ5_NATIVE_GRID_ROUTE_H
 
 #include "path.h"
+#if OPENQ5_REVISION >= 18
+#include "homing.h"
+#endif
 
 // Fixed test geometry, in 1/80 mm. The route contains only the horizontal
 // legs. Home, approach, probe strokes and final lift have separate guards.
@@ -9,6 +12,11 @@ enum {
 	Q5_GRID_PERIOD = 5000, Q5_GRID_CLEAR = 1880,
 	Q5_GRID_LOW = 1440, Q5_GRID_HIGH = 1640
 };
+#if OPENQ5_REVISION >= 18
+// Apply the same speed limit to the Cartesian move and each carriage.
+enum { Q5_GRID_XY_MAX_US = 3500 };
+int q5_grid_dda_begin(Q5DDA *dda, const Q5Segment *segment);
+#endif
 
 typedef struct {
 	Q5Path leg[Q5_GRID_MAX*Q5_GRID_MAX+1];

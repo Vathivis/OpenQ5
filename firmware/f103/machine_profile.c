@@ -72,6 +72,17 @@ static void flags(const char *label, const uint8_t *data, unsigned count) {
 	q5_line(line);
 }
 
+#if OPENQ5_REVISION >= 18
+void q5_report_speeds(void) {
+	int32_t rates[3];
+	const char *error = q5_inspect_speeds(rates);
+	if (error)
+		q5_line(error);
+	else
+		values("SAVED MM/S HOME XY PROBE", rates, 3);
+}
+#endif
+
 void q5_report_settings(void) {
 	Q5Machine m;
 	const char *error = q5_inspect_settings(&m);

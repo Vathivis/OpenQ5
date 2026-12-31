@@ -78,10 +78,25 @@ const char *q5_grid_poll(Q5GridCycle *g, unsigned inputs) {
 
 #if OPENQ5_REVISION >= 17
 unsigned q5_grid_period(const Q5GridCycle *g) {
+#if OPENQ5_REVISION >= 18
+	if (g->stage == Q5_GRID_APPROACH)
+		return q5_fast_step_period(g->approach, Q5_GRID_STROKE);
+	if (g->stage == Q5_GRID_LIFT)
+		return q5_fast_step_period(g->lift, Q5_GRID_STROKE);
+	if (g->stage != Q5_GRID_MEASURE)
+		return 0;
+#else
 	if (g->stage != Q5_GRID_MEASURE)
 		return Q5_PROBE_FAST_US;
+#endif
 	if (g->level.phase == Q5_LEVEL_DOWN || g->level.phase == Q5_LEVEL_UP)
 		return q5_probe_period(&g->level.stroke);
+#if OPENQ5_REVISION >= 18
+	if (g->level.phase == Q5_LEVEL_TRAVEL || g->level.phase == Q5_LEVEL_RETURN) {
+		unsigned delay = g->level.delay_us;
+		return delay >= Q5_FAST_PERIOD_US && delay <= Q5_GRID_XY_MAX_US ? delay : 0;
+	}
+#endif
 	return Q5_GRID_PERIOD;
 }
 #endif
@@ -89,7 +104,10 @@ unsigned q5_grid_period(const Q5GridCycle *g) {
 const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us) {
 	if (g->mask)
 		return "GRID PENDING";
-#if OPENQ5_REVISION >= 17
+#if OPENQ5_REVISION >= 18
+	unsigned interval = q5_grid_period(g);
+	if (!interval || elapsed_us < interval || elapsed_us-interval > Q5_STEP_SLACK_US)
+#elif OPENQ5_REVISION >= 17
 	unsigned interval = q5_grid_period(g);
 	if (elapsed_us < interval || elapsed_us > interval+1000)
 #else
@@ -117,7 +135,10 @@ const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us) {
 		g->stage = Q5_GRID_LIFT;
 		return 0;
 	}
-#if OPENQ5_REVISION >= 17
+#if OPENQ5_REVISION >= 18
+	unsigned planned = q5_grid_period(g);
+	if (!planned || l->delay_us != planned || ((l->step | l->positive) & ~7u))
+#elif OPENQ5_REVISION >= 17
 	if (l->delay_us != q5_grid_period(g) || ((l->step | l->positive) & ~7u))
 #else
 	if (l->delay_us != Q5_GRID_PERIOD || ((l->step | l->positive) & ~7u))

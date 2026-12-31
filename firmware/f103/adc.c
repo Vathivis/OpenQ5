@@ -16,7 +16,12 @@ static void power_up(void) {
 	ADC_CR2 = ADC_MODE;
 	// HSI 8 MHz with PCLK2 / 2. Wait for stabilization and at least
 	// two ADC clock cycles before calibration (RM0008 sections 11.3-4).
+#if OPENQ5_REVISION >= 18
+	// The cold motion check recalibrates with HCLK at 64 MHz.
+	diag_delay_us((REG32(RCC+4) & 12u) == 8 ? 80 : 10);
+#else
 	diag_delay_us(10);
+#endif
 }
 
 static int calibrate(unsigned bit) {

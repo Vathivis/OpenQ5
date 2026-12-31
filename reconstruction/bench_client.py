@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import time
 
-from grid_results import GRIDS, check_grid, inner_mean, save
+from grid_results import GRIDS, PAIRED_PROBE_RELEASES, check_grid, inner_mean, save
 import usb_client as usb
 from usb_client import UpdateError, require
 
@@ -38,13 +38,32 @@ CENTER_SETTINGS = (
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
+FAST_SCAN_MAX_US = 525
+FAST_STEP_MIN_US = 625
 
 
-def check_scan(row, windows=160):
+def check_scan(row, windows=160, *, max_us=3999):
 	m = re.fullmatch(rf"WINDOWS {windows} SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) GUARD OK", row)
 	require(m is not None, "Cold input check failed or incomplete")
 	single, elapsed, diff = map(int, m.groups())
-	require(single <= windows and 0 < elapsed < 4000 and diff <= 50, "Cold input check outside limits")
+	require(single <= windows and 0 < elapsed <= max_us and diff <= 50, "Cold input check outside limits")
+
+
+def check_fast(row, seek_groups, level_groups):
+	m = re.fullmatch(r"FAST US SEEK:([0-9]+)/([0-9]+) LEVEL:([0-9]+)/([0-9]+) MAX:([0-9]+)", row)
+	require(m is not None, "Missing or malformed fast step report")
+	seek, seek_us, level, level_us, longest = map(int, m.groups())
+	intervals = ((seek, seek_us, seek_groups), (level, level_us, level_groups))
+	for count, elapsed, groups in intervals:
+		require(count <= max(0, groups-1), "Fast interval count exceeds the motion groups")
+		require(count*FAST_STEP_MIN_US <= elapsed <= count*longest, "Fast interval total outside limits")
+	if seek or level:
+		# One phase must contain the longest interval and still leave
+		# at least one full period for every other interval in that phase.
+		require(any(count and elapsed >= longest+(count-1)*FAST_STEP_MIN_US for count, elapsed, _ in intervals),
+			"Fast interval maximum is unsupported by the totals")
+	else:
+		require(longest == 0, "Fast interval maximum with no intervals")
 
 
 CLEAR = ["X     PA15  LOW   OPEN", "Y     PA12  LOW   OPEN", "Z     PC4   LOW   OPEN", "PROBE PA11  HIGH  OPEN"]
@@ -80,7 +99,7 @@ def phase_counts(phase, row):
 
 
 def center_counts(row, release):
-	if release == "dev-17":
+	if release in PAIRED_PROBE_RELEASES:
 		m = re.fullmatch(r"CENTER DOWN:([0-9]+) UP:([0-9]+) FIRST:([0-9]+) Z:([0-9]+)", row)
 		require(m is not None, "Missing first or second center contact")
 		down, up, first, z = map(int, m.groups())
@@ -144,10 +163,10 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
 	# Three no-step samples in each of CHECK, SEEK, BACK, REPEAT and ALIGN.
 	# Each contact adds three stationary samples and a release check.
-	# DEV-17 makes two contacts per point. The grid ends with three
+	# Paired probe versions make two contacts per point. The grid ends with three
 	# more samples at the return point before the final lift.
 	points = size*size if grid else int(center)
-	paired = release == "dev-17"
+	paired = release in PAIRED_PROBE_RELEASES
 	windows = groups+15+points*(8 if paired else 4)+3*int(grid)
 	if release in TWO_PASS:
 		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
@@ -157,7 +176,7 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 		extra = 10+points*(14 if paired else 6)
 		require(m and windows <= int(m[1]) <= windows+extra, "Invalid repeat settling interval")
 		windows = int(m[1])
-	check_scan(rows[-1], windows)
+	check_scan(rows[-1], windows, max_us=FAST_SCAN_MAX_US if release == "dev-18" else 3999)
 	return z
 
 
@@ -253,6 +272,10 @@ class Session:
 		require(self.read_line(end) == "CHECKING LOCKED", "Test did not start locked")
 		row = self.read_line(end)
 		if test in ("timer", "watch"):
+			if test == "watch" and self.release == "dev-18":
+				check_scan(row, max_us=FAST_SCAN_MAX_US)
+				self.report(row)
+				row = self.read_line(end)
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
 			return row
 		if "sense" in ACTIONS[self.release]:
@@ -285,31 +308,39 @@ class Session:
 			# if a phase or the summary was lost on the serial link.
 			phases = reference_phases(self.release)
 			self.phases = [row, *(self.read_line(end) for _ in phases[1:])]
-			paired_center = test == "center" and self.release == "dev-17"
+			paired_center = test == "center" and self.release in PAIRED_PROBE_RELEASES
+			fast = self.release == "dev-18"
+			level_groups = 0
 			if test == "grid" or paired_center:
 				for name, phase in zip(phases, self.phases):
 					phase_counts(name, phase)
 			if test == "grid":
 				summary = self.read_line(end)
-				require(re.fullmatch(rf"GRID IN:\d+ XY:\d+ DOWN:\d+ UP:\d+ OUT:\d+ COUNT:(?:0|{size*size})", summary),
-					"Missing grid summary")
+				m = re.fullmatch(rf"GRID IN:(\d+) XY:(\d+) DOWN:(\d+) UP:(\d+) OUT:(\d+) COUNT:(?:0|{size*size})", summary)
+				require(m is not None, "Missing grid summary")
+				if fast:
+					level_groups = sum(map(int, m.groups()))
 				self.phases.append(summary)
 				if summary.endswith(f" COUNT:{size*size}"):
 					self.phases.extend(self.read_line(end) for _ in range(size))
 			elif test == "center":
 				self.phases.append(self.read_line(end))
 				if paired_center:
-					require(re.fullmatch(r"CENTER DOWN:\d+ UP:\d+ FIRST:\d+ Z:\d+", self.phases[-1]),
-						"Missing two-stage center summary")
+					m = re.fullmatch(r"CENTER DOWN:(\d+) UP:(\d+) FIRST:\d+ Z:\d+", self.phases[-1])
+					require(m is not None, "Missing two-stage center summary")
+					if fast:
+						level_groups = sum(map(int, m.groups()))
+			if fast:
+				self.fast_report = (self.read_line(end), max(phase_counts("SEEK", self.phases[0])), level_groups)
 			self.phases.append(self.read_line(end))
 			row = self.read_line(end)
-			if test == "grid" or paired_center:
+			if test == "grid" or paired_center or fast:
 				require(re.fullmatch(r"WINDOWS \d+ SINGLE \d+ MAXUS \d+ D10 \d+ GUARD [A-Z][A-Z0-9 ]*", self.phases[-1]),
 					"Missing contact guard")
 				require(re.fullmatch(r"(?:DONE|ABORT) GROUPS \d+ LOCKED RESET", row), "Missing final contact lock report")
 				# Keep both center heights and all map rows private until the
 				# restart and independent travel checks have also succeeded.
-				for diagnostic in (*self.phases[:5 if paired_center else 6], self.phases[-1]):
+				for diagnostic in (*self.phases[:len(phases)+int(test == "grid")], self.phases[-1]):
 					self.report(diagnostic)
 			else:
 				require(row.endswith(" LOCKED RESET"), "Missing final homing lock report")
@@ -393,6 +424,10 @@ class Session:
 		if action in ("reference", "center", "grid"):
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
+			if self.release == "dev-18":
+				fast_row, seek_groups, level_groups = self.fast_report
+				check_fast(fast_row, seek_groups, level_groups)
+				self.report(fast_row)
 			require(row.startswith("DONE "), "Motion stopped. Check the phase counts and the guard before another request")
 			z = check_reference(self.phases, row, trims, self.release, limit=self.seek_limit,
 				center=action == "center", grid=action == "grid")
@@ -414,7 +449,7 @@ class Session:
 				self.report(row)
 			return z
 		if z is not None:
-			if self.release == "dev-17":
+			if self.release in PAIRED_PROBE_RELEASES:
 				_, _, first, _ = center_counts(self.phases[-2], self.release)
 				self.report(self.phases[-2])
 				self.report(f"Fast contact at Z {first/80:.4f} mm. Slow contact difference {(z-first)/80:+.4f} mm.")
