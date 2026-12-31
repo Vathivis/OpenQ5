@@ -1,6 +1,6 @@
 # DEV-15 cold center probe
 
-The first physical measurement for leveling is one contact at the center of the bed. The [manual probe test](F103-probe-input.md#q5-hardware-result) established which input changes. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) established the tower reference. Neither test measured a bed contact.
+The first physical measurement for leveling is one contact at the center of the bed. The [full bed survey](F103-bed-grid.md) is a separate test. The [manual probe test](F103-probe-input.md#q5-hardware-result) established which input changes. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) established the tower reference. Neither test measured a bed contact.
 
 **DEV-15 is a development build for one test printer.** It does not write an offset or a map. It cannot print. The existing `SIM` survey still uses virtual contacts.
 
@@ -59,4 +59,19 @@ On 31 December 2026, the Q5 reported confirmed DEV-14 in slot A at sequence 15. 
 
 The locked sensor check completed 160 windows. The longest took 2,862 microseconds. In 19 windows, the first pair alone would have failed the temperature or difference check. All individual conversions stayed within their raw limits. All 16-pair averages passed. The largest difference between the two averaged temperatures was 2.1 °C. The independent watchdog restarted the same image. All four inputs were open. The final status showed 21.2 °C at the nozzle, 20.8 °C at the bed and zero serial errors or dropped bytes. Both heater targets and power readings were zero. The card profile was the default 10 × 10 with rim 0.
 
-The update and these checks did not move the carriages or heat the printer. The two manual probe contacts recorded in DEV-14 were cleared on restart. A new manual contact is required in DEV-15.
+The update and these checks did not move the carriages or heat the printer. The two manual probe contacts recorded in DEV-14 were cleared on restart. A new manual contact is required after each restart.
+
+## Physical center results
+
+The first panel request timed out before motion. The controller locked the outputs. After a restart, the sensor and watchdog checks passed again. Two separate cold runs on 31 December 2026 each started with a fresh press and release of the removable probe, local confirmation and a two-pass home. DEV-15 makes **one** bed contact per run.
+
+| Run | Groups down and back up, each way | Contact Z | Difference from 18.5000 mm | All groups | Sensor windows | Longest window |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 15,135 | 19.3375 mm | +0.8375 mm | 32,518 | 32,537 | 2,873 µs |
+| 2 | 15,136 | 19.3250 mm | +0.8250 mm | 32,621 | 32,640 | 2,875 µs |
+
+The first result comes from controller reports. The operator saw the second contact and the start of the return. For both runs the controller reported equal descent and return counts, a successful sensor check, locked outputs and a watchdog restart into the same slot. The PC then read all switches open, zero serial errors or dropped bytes and an unknown position. Heating stayed off.
+
+The readings differ by 0.0125 mm, one commanded step. Two runs at the same point do not establish accuracy across the bed. The saved height is a configuration value. The difference from that value is **not** a measured nozzle gap. No correction was applied.
+
+The next test uses a fast contact, a 2 mm backoff and a slow contact within each run. Only the slow contact supplies the height. See the [bed survey](F103-bed-grid.md).

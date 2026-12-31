@@ -1,14 +1,17 @@
 # OpenQ5 F103 critical paths
 
-**[DEV-15 runs on the Q5](F103-center.md#dev-15-on-the-q5).** The USB transfer, trial, cold sensor scan and watchdog reset passed. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
+**[DEV-15 runs on the Q5](F103-center.md#dev-15-on-the-q5).** The USB transfer, trial, cold sensor scan and watchdog reset passed. [Two center contacts](F103-center.md#physical-center-results) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
 
-This review covers 20 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 23 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
-| First center contact | A closure at the last input check inhibited the downward pulse. The controller required three stable contacts and a complete return. A probe held at startup left the release count one higher than the contact count and blocked the test. | [Center limits](F103-center.md) and [ARM checks](../reconstruction/center_board_test.py) |
+| Grid contact and next step | The planner checks 18 size and rim combinations. A closure before a downward edge stops that edge. Three consecutive scheduled samples must confirm it. A closure on the last lateral group still blocks that group. | [Planner](../firmware/f103/level.c) and [ARM survey tests](../reconstruction/native_prepared_level_test.py) |
+| Grid return and output lock | The linked slot A test allowed the step at 6,000 µs and refused it at 6,001 µs. A stop on the last lift withheld the grid. The final check covers each height limit and the aggregate descent, without independent position feedback. | [Board sequence](F103-bed-grid.md#when-a-result-is-valid) and [cycle tests](../reconstruction/native_grid_cycle_test.py) |
+| PC grid report | A lost travel line could put the first height row into the diagnostic output before rejection. The receiver now validates the line types and waits for the final identity check. All 26 single-line omissions and duplications failed without publishing heights. Both slots agreed with the 25 exported coordinates. | [Receiver](../reconstruction/bench_client.py), [CSV export](../reconstruction/grid_results.py) and [serial tests](../reconstruction/grid_client_test.py) |
+| First center contact | A closure at the last input check inhibited the downward pulse. The controller required three stable samples at contact and a complete return. A probe held at startup left the release count one higher than the contact count and blocked the test. | [Center limits](F103-center.md) and [ARM checks](../reconstruction/center_board_test.py) |
 | PC result after restart | The PC initially displayed a measured height before its last identification check. A late lock or identity failure could follow the result. The revised client waits for the final checks. It also rejects a warm restart. | [Client](../reconstruction/bench_client.py) and [serial replay](../reconstruction/center_client_test.py) |
 | Clock selection | Both slots of DEV-12 through DEV-14 use an 8 MHz CPU and 1 MHz counters. Stock normally selects a 72 MHz CPU and configures its timers separately. | [Clock comparison](F103-clocks.md) and [monitor handoff](../reconstruction/clock_profile_test.py) |
 | Second homing contact | Two towers can stop on the same input sample while the third continues. The successful test aligned X, Y and Z by 186, 178 and 160 steps, then sent 640 steps to each tower. | [Handoff tests](../reconstruction/reference_boundary_test.py) |
@@ -43,10 +46,10 @@ uv run --offline --python 3.15t reconstruction/probe_client_test.py
 uv run --offline --python 3.15t reconstruction/repeat_contact_test.py
 ```
 
-The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses the installed DEV-14 behavior by default. Select `--revision 13` for the earlier file checks.
+The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses DEV-14 behavior by default. Select `--revision 13` for the earlier file checks.
 
 ## Where the evidence ends
 
-- DEV-14 completed one supervised two-pass home and a planned descent. The manual switch check showed the probe signal. Neither result establishes repeatability, height under load, automatic leveling, thermal control or readiness to print.
+- DEV-14 completed one supervised two-pass home and a planned descent. The two DEV-15 center readings cover only one point. They do not establish nozzle clearance, automatic compensation, thermal control or readiness to print.
 - A simulated reset between flash operations does not establish recovery during an electrical failure. The [recovery notes](F103-recovery.md) cover the board evidence. The tests do not establish which filenames the original SD loader accepts.
 - The [stock reconstruction](F103-partials.md) remains at 942 verified functions out of 962. The 16 replacement services and the native controller have separate tests. They do not prove the missing stock bodies. OpenQ5 2.6 remains a future release.
