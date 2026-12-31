@@ -36,6 +36,8 @@ The [offline tests](../reconstruction/probe_client_test.py) run both DEV-14 ARM 
 uv run --offline --python 3.15t reconstruction/probe_client_test.py
 ```
 
+The [DEV-15 center check](F103-center.md) requires a fresh contact and release after a watchdog restart. Leave the switch released at startup. The read-only probe client also accepts `--release dev-15`.
+
 ## Q5 hardware result
 
 On 31 December 2026 the owner connected the removable switch with the Q5 powered off. After startup, DEV-14 in slot A reported all four inputs open. The first 60-second observation ended before the first press. A later query found one contact and one release. This was a change in the filtered counters. The timed client did not see the low pin directly.

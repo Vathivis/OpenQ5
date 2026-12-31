@@ -2,12 +2,14 @@
 
 **[DEV-14 runs on the Q5](F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, cold sensor scan and watchdog reset passed. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks on the printer. DEV-13 stayed offline.
 
-This review covers 18 checks on the new OpenQ5 application and its PC tools. Each check used a fixed source revision, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 20 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
+| First center contact | A closure at the last input check inhibited the downward pulse. The controller required three stable contacts and a complete return. A probe held at startup left the release count one higher than the contact count and blocked the test. | [Center limits](F103-center.md) and [ARM checks](../reconstruction/center_board_test.py) |
+| PC result after restart | The PC initially displayed a measured height before its last identification check. A late lock or identity failure could follow the result. The revised client waits for the final checks. It also rejects a warm restart. | [Client](../reconstruction/bench_client.py) and [serial replay](../reconstruction/center_client_test.py) |
 | Clock selection | Both slots of DEV-12 through DEV-14 use an 8 MHz CPU and 1 MHz counters. Stock normally selects a 72 MHz CPU and configures its timers separately. | [Clock comparison](F103-clocks.md) and [monitor handoff](../reconstruction/clock_profile_test.py) |
 | Second homing contact | Two towers can stop on the same input sample while the third continues. The successful test aligned X, Y and Z by 186, 178 and 160 steps, then sent 640 steps to each tower. | [Handoff tests](../reconstruction/reference_boundary_test.py) |
 | Unstable second contact | X and Y can produce the same 3,248-window stop. The board stopped before alignment. The next supervised run completed all 4,988 groups with the same checks. | [Hardware counts](F103-two-pass.md#two-pass-homing-on-the-q5) and [ARM replay](../reconstruction/repeat_contact_test.py) |
@@ -32,7 +34,7 @@ This review covers 18 checks on the new OpenQ5 application and its PC tools. Eac
 Use Node.js and uv with free-threaded Python 3.15. Run these commands from the repository root with the pinned packages already cached. The scripts rebuild local test files. They need no printer or original firmware archive.
 
 ```powershell
-uv run --offline --python 3.15t reconstruction/native_suite.py --contact --two-pass --dev14
+uv run --offline --python 3.15t reconstruction/native_suite.py --contact --two-pass --dev14 --dev15
 uv run --offline --python 3.15t reconstruction/preview_job_test.py
 uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
 uv run --offline --python 3.15t reconstruction/grid_editor_test.py

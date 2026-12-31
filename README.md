@@ -4,7 +4,9 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-14 runs on the Q5](docs/F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, sensor scan and watchdog reset passed. Heat and motion stayed locked during these checks. The [18 critical path reviews](docs/F103-critical-review.md) cover [clocks](docs/F103-clocks.md), homing, sensors, USB recovery, timer events and file handling.
+**[DEV-14 runs on the Q5](docs/F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, sensor scan and watchdog reset passed. Heat and motion stayed locked during these checks. The [20 critical path reviews](docs/F103-critical-review.md) cover [clocks](docs/F103-clocks.md), homing, sensors, USB recovery, timer events and file handling.
+
+**[DEV-15 adds one cold center contact](docs/F103-center.md).** The linked ARM test stopped at the simulated probe closure and returned the same number of steps. A physical measurement on the Q5 is pending. The controller does not change the saved offset or map.
 
 **[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. [DEV-14 calculated 81 virtual contacts](docs/F103-grid-editor.md#dev-14-temporary-grid-on-the-q5) from the example profile on the Q5. The card profile stayed at its 10 × 10 default.
 
