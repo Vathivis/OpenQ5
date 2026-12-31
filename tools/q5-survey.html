@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>OpenQ5 · Bed survey</title>
+<style>
+:root {
+	color-scheme: light;
+	--ink: #10233a;
+	--teal: #00736d;
+	--quiet: #495e72;
+	--line: #c9d6df;
+	--face: #eff5f8;
+	--paper: #fff;
+	--below: #2464be;
+	--above: #ba5014;
+	--middle: #d3dee6;
+	--alert: #a63520;
+	font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+	color: var(--ink);
+	background: var(--paper);
+	font-variant-numeric: tabular-nums;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		--ink: #e9f2fe;
+		--quiet: #b6c8d9;
+		--teal: #56d3c3;
+		--line: #405568;
+		--paper: #101c29;
+		--face: #182b3c;
+		--below: #72acff;
+		--above: #ffad63;
+		--middle: #627a8b;
+		--alert: #ffab96;
+	}
+}
+* { box-sizing: border-box }
+body { margin: auto; max-width: 76rem; padding: 0 clamp(1rem, 3vw, 2.75rem) 2rem }
+h1, h2, p, figure, dl, dd { margin: 0 }
+header, .brand, .actions, .status, .nav, .legend, .summary > div, .line, .reading { display: flex; align-items: center }
+header, .status, .summary > div, .line, .reading { justify-content: space-between }
+header { padding: 1.4rem 0; border-bottom: 1px solid var(--line); gap: 1rem; flex-wrap: wrap }
+.brand { font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 720; letter-spacing: -.05em }
+.brand span { color: var(--teal) }
+h1 { font-size: .82em; font-weight: 480; margin-left: .7em; padding-left: .7em; border-left: 1px solid var(--line); letter-spacing: -.02em }
+button { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: .45rem; background: var(--paper); padding: .55rem .9rem; min-height: 44px; cursor: pointer }
+button.primary { color: var(--paper); background: var(--teal); border-color: var(--teal); font-weight: 600 }
+button:hover { filter: brightness(.92) }
+.actions { gap: .55rem }
+.status { gap: .5rem 1rem; padding: 1.1rem 0; flex-wrap: wrap }
+#source { font-weight: 600; overflow-wrap: anywhere }
+#source.simulated { color: var(--above) }
+#error { color: var(--alert); padding-bottom: 1rem }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, .69fr); column-gap: clamp(2rem, 5vw, 5rem); align-items: center }
+figure { margin: 0 auto; width: min(100%, 38rem) }
+#bed { width: 100%; aspect-ratio: 1; display: block; color: var(--ink); touch-action: manipulation; cursor: crosshair }
+#bed text { fill: var(--quiet); font: 520 18px "Segoe UI", sans-serif; text-anchor: middle; dominant-baseline: middle }
+.guide { stroke: var(--line); fill: none; stroke-dasharray: 4 5 }
+#selected { fill: none; stroke: var(--ink); stroke-width: 2.75 }
+.legend { justify-content: center; gap: .7rem; font-size: .85rem }
+.legend i { height: .6rem; width: min(28%, 8rem); background: linear-gradient(90deg, var(--below), var(--middle), var(--above)); border-radius: 2rem }
+figcaption, .status small, .muted, dt, footer { color: var(--quiet) }
+figcaption { line-height: 1.35; text-align: center; font-size: .85rem; margin-top: .5rem }
+h2 { font-size: 1.04rem; font-weight: 620 }
+.reading { align-items: baseline; margin: .25rem 0; gap: .35rem; flex-wrap: wrap }
+#height { font-size: clamp(2.35rem, 4vw, 3.45rem); font-weight: 610; line-height: 1.15; letter-spacing: -.04em }
+#difference { font-size: 1.12rem; font-weight: 620 }
+.line { flex-wrap: wrap; gap: .25rem .7rem; margin: .8rem 0 }
+.nav { gap: .85rem; padding: .45rem 0 1.6rem; border-bottom: 1px solid var(--line) }
+.nav button { width: 44px; flex: none; font-size: 1.3rem; padding: .1rem }
+input[type=range] { width: 100%; accent-color: var(--teal); min-width: 0; min-height: 44px; cursor: pointer }
+.summary { padding: .75rem 0 }
+.summary > div { gap: .5rem; padding: .38rem 0; flex-wrap: wrap }
+dd { font-weight: 580 }
+aside p { font-size: .94rem }
+.note { border-left: .2rem solid var(--teal); padding: .75rem .95rem; background: var(--face); margin-top: .5rem }
+footer { margin-top: 1.75rem; border-top: 1px solid var(--line); padding-top: 1rem; font-size: .87rem }
+@media (max-width: 48rem) {
+	main { grid-template-columns: 1fr; gap: 1.6rem }
+	figure { max-width: 32rem }
+	header { padding: .9rem 0 }
+	#bed text { font-size: 22px }
+}
+@media (max-width: 25rem) {
+	.actions { width: 100% }
+	.actions button { font-size: .88rem; padding-inline: .5rem; flex: auto }
+	.legend { gap: .3rem; font-size: .78rem }
+	.legend i { width: 20% }
+	#bed text { font-size: 25px }
+}
+</style>
+</head>
+<body>
+<header>
+	<div class="brand">Open<span>Q5</span><h1>Bed survey</h1></div>
+	<div class="actions">
+		<button type="button" id="example">View example</button>
+		<button type="button" id="open" class="primary">Open survey CSV</button>
+		<input id="file" type="file" accept=".csv,text/csv" hidden>
+	</div>
+</header>
+<div class="status">
+	<p id="source" aria-live="polite">No survey loaded</p>
+	<small id="layout">10 × 10 · 95 mm radius</small>
+</div>
+<p id="error" role="alert" hidden></p>
+<main>
+	<figure>
+		<svg id="bed" viewBox="-320 -320 640 640" role="img" aria-label="Probe points in X and Y coordinates">
+			<circle r="276" fill="var(--face)" stroke="var(--line)" stroke-width="1.5"/>
+			<g class="guide">
+				<circle r="138"/><circle r="249.714"/>
+				<path d="M-284 0H284 M0 -284V284"/>
+			</g>
+			<text x="0" y="-302">+Y</text><text x="0" y="302">−Y</text>
+			<text x="302" y="0">+X</text><text x="-302" y="0">−X</text>
+			<g id="dots"></g>
+			<circle id="selected" r="13"/>
+		</svg>
+		<div class="legend"><span id="low">Lower</span><i></i><span id="high">Higher</span></div>
+		<figcaption id="caption">Planned probe points. No heights loaded.</figcaption>
+	</figure>
+	<aside>
+		<div aria-live="polite" aria-atomic="true">
+			<h2 id="point">Point 1 of 100</h2>
+			<div class="reading"><output id="height">—</output><output id="difference"></output></div>
+			<p class="muted" id="reference">Select a point or use the slider.</p>
+			<div class="line"><output id="x"></output><output id="y"></output></div>
+		</div>
+		<div class="nav">
+			<button id="prev" type="button" aria-label="Previous point">←</button>
+			<input id="order" type="range" min="1" max="100" value="1" aria-label="Visit number">
+			<button id="next" type="button" aria-label="Next point">→</button>
+		</div>
+		<dl class="summary">
+			<div><dt id="datum">Four inner points, mean</dt><dd id="mean">—</dd></div>
+			<div><dt>Lowest contact</dt><dd id="min">—</dd></div>
+			<div><dt>Highest contact</dt><dd id="max">—</dd></div>
+			<div><dt>Height range</dt><dd id="range">—</dd></div>
+		</dl>
+		<p class="note" id="note">Open a completed DEV-17 or DEV-16 survey. The file stays on this computer.</p>
+	</aside>
+</main>
+<footer>These heights describe probe switch contact. They do not measure the nozzle gap. This viewer cannot change printer settings.</footer>
+<script id="survey-core">
+"use strict";
+function surveyPoints(size) {
+	if (size !== 5 && size !== 10) throw Error("Use a 5 × 5 or 10 × 10 survey.");
+	const points = [], last = size - 1;
+	for (let row = 0; row < size; row++) {
+		for (let col = 0; col < size; col++) {
+			const i = 2 * col - last, j = 2 * row - last;
+			const ring = Math.max(Math.abs(i), Math.abs(j));
+			const axis = v => ring ? Math.sign(v) * Math.floor(Math.sqrt(Math.floor(
+				(v * ring * 7600) ** 2 / (last * last * (i * i + j * j))))) : 0;
+			points.push({row, col, x: axis(i), y: axis(j), order: row * size + (row % 2 ? last - col : col)});
+		}
+	}
+	return points;
+}
+
+function readSurvey(text) {
+	if (text.length > 16384) throw Error("This file is too large for a survey.");
+	const lines = text.replaceAll("\r\n", "\n").replace(/\n$/, "").split("\n");
+	const header = lines.shift();
+	const size = Math.sqrt(lines.length);
+	const points = surveyPoints(size);
+	const final = size === 5 ? "from_center_mm" : "from_inner_mean_mm";
+	if (header !== "row,column,x_mm,y_mm,contact_steps,contact_mm,from_saved_probe_mm," + final)
+		throw Error("Open an unmodified OpenQ5 survey CSV.");
+	for (const [k, p] of points.entries()) {
+		const fields = lines[k].split(",");
+		const z = Number(fields[4]);
+		const expected = [p.row, p.col, mm(p.x), mm(p.y), z, mm(z), mm(z - 1480)];
+		if (fields.length !== 8 || !Number.isInteger(z) || z < 1440 || z > 1640 ||
+				expected.join(",") !== fields.slice(0, 7).join(","))
+			throw Error("Check the position and contact on line " + (k + 2) + ".");
+		p.z = z;
+	}
+	const mean = size === 5 ? points[12].z : [44, 45, 54, 55].reduce((sum, i) => sum + points[i].z, 0) / 4;
+	for (const [k, p] of points.entries()) {
+		p.diff = p.z - mean;
+		if (lines[k].split(",")[7] !== mm(p.diff, size === 5 ? 4 : 6))
+			throw Error("Check the height difference on line " + (k + 2) + ".");
+	}
+	const values = points.map(p => p.z);
+	return {points, size, mean, low: Math.min(...values), high: Math.max(...values)};
+}
+
+function mm(steps, digits = 4) {
+	return (steps / 80).toFixed(digits);
+}
+
+function exampleSurvey() {
+	// Same modeled slow contacts as the linked DEV-17 GPIO fixture.
+	const points = surveyPoints(10);
+	const values = points.map((_, i) => 1450 + (i * 37) % 101);
+	const mean = (values[44] + values[45] + values[54] + values[55]) / 4;
+	const lines = points.map((p, i) => [p.row, p.col, mm(p.x), mm(p.y), values[i],
+		mm(values[i]), mm(values[i] - 1480), mm(values[i] - mean, 6)].join(","));
+	return "row,column,x_mm,y_mm,contact_steps,contact_mm,from_saved_probe_mm,from_inner_mean_mm\n" + lines.join("\n");
+}
+</script>
+<script id="survey-data" type="application/json">null</script>
+<script>
+"use strict";
+const byId = name => document.getElementById(name);
+const slider = byId("order");
+const bed = byId("bed");
+const place = steps => steps * 276 / 8400;
+const lengths = ["mean", "min", "max", "range"];
+let survey, visits;
+
+function select(index) {
+	index = Math.max(0, Math.min(visits.length - 1, index));
+	const point = visits[index];
+	slider.value = index + 1;
+	byId("prev").disabled = index === 0;
+	byId("next").disabled = index + 1 === visits.length;
+	byId("point").textContent = "Point " + (index + 1) + " of " + visits.length;
+	byId("selected").setAttribute("cx", place(point.x));
+	byId("selected").setAttribute("cy", -place(point.y));
+	byId("height").textContent = survey ? mm(point.z) + " mm" : "—";
+	byId("difference").textContent = survey ? (point.diff > 0 ? "+" : "") + mm(point.diff, 6) + " mm" : "";
+	byId("reference").textContent = survey ? "Contact Z and difference from " +
+		(survey.size === 5 ? "the center." : "the inner mean.") : "Select a point or use the slider.";
+	byId("x").textContent = "X " + mm(point.x) + " mm";
+	byId("y").textContent = "Y " + mm(point.y) + " mm";
+}
+
+function show(data, label, simulated = false) {
+	survey = data;
+	byId("error").hidden = true;
+	byId("source").textContent = label;
+	byId("source").classList.toggle("simulated", simulated);
+	const size = data ? data.size : 10;
+	byId("layout").textContent = size + " × " + size + " · 95 mm radius";
+	byId("datum").textContent = size === 5 ? "Center contact" : "Four inner points, mean";
+	const points = data ? data.points : surveyPoints(size);
+	visits = [...points].sort((a, b) => a.order - b.order);
+	slider.max = points.length;
+	const limit = data ? Math.max(data.high - data.mean, data.mean - data.low) : 0;
+	const dots = byId("dots");
+	dots.replaceChildren();
+	for (const p of points) {
+		const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+		dot.setAttribute("cx", place(p.x));
+		dot.setAttribute("cy", -place(p.y));
+		dot.setAttribute("r", data ? 9 : 5);
+		const ink = p.diff < 0 ? "var(--below)" : "var(--above)";
+		const pct = limit ? Math.abs(p.diff) * 100 / limit : 0;
+		dot.setAttribute("fill", pct ? "color-mix(in srgb, " + ink + " " + pct + "%, var(--middle))" : "var(--middle)");
+		dots.append(dot);
+	}
+	const numbers = data ? [data.mean, data.low, data.high, data.high - data.low] : [];
+	lengths.forEach((name, i) => {
+		byId(name).textContent = data ? mm(numbers[i], i || size === 5 ? 4 : 6) + " mm" : "—";
+	});
+	byId("low").textContent = limit ? "−" + mm(limit, 6) : "Lower";
+	byId("high").textContent = limit ? "+" + mm(limit, 6) + " mm" : "Higher";
+	byId("caption").textContent = !data ? "Planned probe points. No heights loaded." :
+		!limit ? "All contacts have the same height." : "Difference from " + (size === 5 ? "the center" : "the inner mean");
+	byId("note").textContent = !data ? "Open a completed DEV-17 or DEV-16 survey. The file stays on this computer." :
+		simulated ? "These are simulated contacts. They do not describe your printer." :
+		size === 10 ? "Each point uses the slow second contact. No point lies at the exact center." :
+		"DEV-16 records one contact at each point. Point 13 is the center.";
+	select(0);
+}
+
+slider.addEventListener("input", () => select(slider.valueAsNumber - 1));
+byId("prev").addEventListener("click", () => select(slider.valueAsNumber - 2));
+byId("next").addEventListener("click", () => select(slider.valueAsNumber));
+bed.addEventListener("click", event => {
+	const cursor = new DOMPoint(event.clientX, event.clientY).matrixTransform(bed.getScreenCTM().inverse());
+	const distance = p => Math.hypot(place(p.x) - cursor.x, -place(p.y) - cursor.y);
+	const p = visits.reduce((a, b) => distance(a) < distance(b) ? a : b);
+	if (distance(p) <= 35) select(p.order);
+});
+byId("example").addEventListener("click", () => show(readSurvey(exampleSurvey()), "Example · simulated survey", true));
+byId("open").addEventListener("click", () => byId("file").click());
+byId("file").addEventListener("change", async event => {
+	const file = event.target.files[0];
+	if (!file) return;
+	event.target.value = "";
+	try {
+		if (file.size > 16384) throw Error("This file is too large for a survey.");
+		show(readSurvey(await file.text()), file.name);
+	} catch (error) {
+		show(null, "No survey loaded");
+		byId("error").textContent = error.message;
+		byId("error").hidden = false;
+	}
+});
+const stored = JSON.parse(byId("survey-data").textContent);
+if (stored) show(readSurvey(stored.csv), stored.label, stored.simulated);
+else show(null, "No survey loaded");
+</script>
+</body>
+</html>
