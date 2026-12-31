@@ -28,6 +28,7 @@ TWO_PASS = OUT/"dev13"
 PREHOME = OUT/"dev14"
 CENTER = OUT/"dev15"
 GRID_BOARD = OUT/"dev16"
+GRID_TEN = OUT/"dev17"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -65,6 +66,8 @@ TARGETS = {
 	14: (PREHOME, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c")),
 	15: (CENTER, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c", NATIVE/"center.c")),
 	16: (GRID_BOARD, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c",
+		NATIVE/"center.c", NATIVE/"grid_route.c", NATIVE/"grid_cycle.c")),
+	17: (GRID_TEN, TIMED_SOURCES+(NATIVE/"override.c", NATIVE/"arc.c", NATIVE/"reference.c",
 		NATIVE/"center.c", NATIVE/"grid_route.c", NATIVE/"grid_cycle.c")),
 }
 
@@ -139,6 +142,12 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check(("q5_center_tick" in syms) == (revision >= 15))
 					check((b"BENCH GRID\0" in data) == (revision >= 16))
 					check(("q5_grid_tick" in syms) == (revision >= 16))
+					for symbol in ("q5_grid_period", "q5_level_probe_sent", "q5_probe_begin", "q5_probe_period",
+							"q5_probe_poll", "q5_probe_tick"):
+						check((symbol in syms) == (revision >= 17), "Unexpected probe entry", symbol)
+					for text in (b"PROBE 10 X 10\0", b" FIRST:\0", b"CENTER REPEAT\0", b"GRID REPEAT\0"):
+						check((text in data) == (revision >= 17), "Unexpected paired contact message", text)
+					check((b"PROBE 5 X 5\0" in data) == (revision == 16))
 					check((b"BENCH REFERENCE\0" in data) == (revision >= 9))
 					check((b"MAX UP MM   X 8   Y 16   Z 4\0" in data) == (revision == 10))
 					check((b"EACH TOWER STOPS AT ITS OWN SWITCH\0" in data) == (11 <= revision <= 12))

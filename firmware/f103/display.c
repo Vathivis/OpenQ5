@@ -687,13 +687,22 @@ void q5_bench_screen(enum Q5Check which) {
 #if OPENQ5_REVISION >= 15
 #if OPENQ5_REVISION >= 16
 	if (which == GRID) {
+#if OPENQ5_REVISION >= 17
+		label(12, 50, 2, "PROBE 10 X 10", AMBER, BACKGROUND);
+		label(12, 71, 1, "FIT PROBE. 100 POINTS, TWO CONTACTS EACH.", WHITE, BACKGROUND);
+#else
 		label(12, 50, 2, "PROBE 5 X 5", AMBER, BACKGROUND);
 		label(12, 71, 1, "PROBE REQUIRED. HOME, 25 POINTS, RETURN.", WHITE, BACKGROUND);
+#endif
 	} else
 #endif
 	if (which == CENTER) {
 		label(12, 50, 2, "CENTER PROBE", AMBER, BACKGROUND);
+#if OPENQ5_REVISION >= 17
+		label(12, 71, 1, "FIT PROBE. FAST, BACK OFF, SLOW, RETURN.", WHITE, BACKGROUND);
+#else
 		label(12, 71, 1, "FIT PROBE. HOME, TOUCH BED AND RETURN.", WHITE, BACKGROUND);
+#endif
 	} else {
 		label(12, 50, 2, "TWO PASS HOME", AMBER, BACKGROUND);
 		label(12, 71, 1, "CHECK SWITCHES TWICE. TRIM AND LOWER 10 MM.", WHITE, BACKGROUND);

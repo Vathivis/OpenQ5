@@ -9,7 +9,13 @@ enum Q5GridStage {
 	Q5_GRID_IDLE, Q5_GRID_APPROACH, Q5_GRID_MEASURE, Q5_GRID_LIFT, Q5_GRID_PARKED
 };
 
-enum { Q5_GRID_SIZE = 5, Q5_GRID_TOP = 16682, Q5_GRID_STROKE = Q5_GRID_TOP-Q5_GRID_CLEAR };
+#if OPENQ5_REVISION >= 17
+enum { Q5_GRID_SIZE = 10, Q5_GRID_XY = 149898, Q5_GRID_BUDGET_US = 1920000000 };
+#else
+enum { Q5_GRID_SIZE = 5, Q5_GRID_XY = 84623, Q5_GRID_BUDGET_US = 960000000 };
+#endif
+
+enum { Q5_GRID_TOP = 16682, Q5_GRID_STROKE = Q5_GRID_TOP-Q5_GRID_CLEAR };
 
 typedef struct {
 	Q5GridRoute route;
@@ -20,6 +26,9 @@ typedef struct {
 	int32_t tower[3];
 } Q5GridCycle;
 
+#if OPENQ5_REVISION >= 17
+unsigned q5_grid_period(const Q5GridCycle *g);
+#endif
 void q5_grid_reset(Q5GridCycle *g);
 int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m);
 const char *q5_grid_start(Q5GridCycle *g, const Q5Point *from, const int32_t tower[3]);

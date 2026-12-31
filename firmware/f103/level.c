@@ -118,6 +118,38 @@ int q5_level_begin_prepared(Q5Level *l, Q5Survey *survey, const Q5Delta *d, cons
 	return begin(l, survey, d, m, known, route->grid, route->rim, route);
 }
 
+#if OPENQ5_REVISION >= 17
+static int probe_result(Q5Level *l, enum Q5ProbeFault result) {
+	switch (result) {
+	case Q5_PROBE_OK: return 1;
+	case Q5_PROBE_EARLY: return fail(l, Q5_LEVEL_EARLY);
+	case Q5_PROBE_MISS: return fail(l, Q5_LEVEL_MISS);
+	case Q5_PROBE_BOUNCE: return fail(l, Q5_LEVEL_BOUNCE);
+	case Q5_PROBE_DISAGREE: return fail(l, Q5_LEVEL_REPEAT);
+	case Q5_PROBE_RECONTACT: case Q5_PROBE_STUCK: return fail(l, Q5_LEVEL_STUCK);
+	default: return fail(l, Q5_LEVEL_INPUTS);
+	}
+}
+
+// A reserved vertical group can still be suppressed at the output pins.
+// Advance the two counters and Z only after both step ports returned low.
+int q5_level_probe_sent(Q5Level *l, unsigned phase) {
+	Q5ProbeStroke *s = &l->stroke;
+	if (!l->route || l->step != 7 || l->phase != phase)
+		return fail(l, Q5_LEVEL_PATH);
+	if (phase == Q5_LEVEL_DOWN && s->phase == Q5_CENTER_DOWN && !s->latched && !l->positive) {
+		++s->down;
+		--l->position.z;
+	} else if (phase == Q5_LEVEL_UP && s->phase == Q5_CENTER_UP && l->positive == 7) {
+		++s->up;
+		++l->position.z;
+	} else {
+		return fail(l, Q5_LEVEL_PATH);
+	}
+	return 1;
+}
+#endif
+
 int q5_level_poll(Q5Level *l, unsigned inputs) {
 	if (!l->route || l->phase == Q5_LEVEL_ERROR || l->phase == Q5_LEVEL_COMPLETE)
 		return 0;
@@ -125,6 +157,11 @@ int q5_level_poll(Q5Level *l, unsigned inputs) {
 		return fail(l, Q5_LEVEL_STOP);
 	if (inputs & 7)
 		return fail(l, Q5_LEVEL_INPUTS);
+#if OPENQ5_REVISION >= 17
+	if (l->phase == Q5_LEVEL_DOWN || l->phase == Q5_LEVEL_UP)
+		return probe_result(l, q5_probe_poll(&l->stroke, inputs));
+	return inputs & PROBE ? fail(l, Q5_LEVEL_INPUTS) : 1;
+#else
 	if (!(inputs & PROBE))
 		return 1;
 	if (l->phase == Q5_LEVEL_DOWN) {
@@ -138,6 +175,7 @@ int q5_level_poll(Q5Level *l, unsigned inputs) {
 	if (l->same >= STABLE || l->age >= RELEASE)
 		return fail(l, Q5_LEVEL_STUCK);
 	return 1;
+#endif
 }
 
 int q5_level_recheck(Q5Level *l, unsigned prior, unsigned inputs) {
@@ -147,6 +185,13 @@ int q5_level_recheck(Q5Level *l, unsigned prior, unsigned inputs) {
 	// still a lateral move and must never be treated as a Z contact.
 	if (prior == Q5_LEVEL_TRAVEL || prior == Q5_LEVEL_RETURN)
 		return inputs ? fail(l, Q5_LEVEL_INPUTS) : 1;
+#if OPENQ5_REVISION >= 17
+	if (!q5_level_poll(l, inputs))
+		return 0;
+	if (prior == Q5_LEVEL_DOWN && l->stroke.latched)
+		l->step = 0;
+	return 1;
+#else
 	if (prior == Q5_LEVEL_DOWN && ((inputs & PROBE) || l->hold)) {
 		// Undo only the reservation. No edge has reached the pins yet.
 		++l->position.z;
@@ -160,6 +205,7 @@ int q5_level_recheck(Q5Level *l, unsigned prior, unsigned inputs) {
 		return 1;
 	}
 	return q5_level_poll(l, inputs);
+#endif
 }
 #endif
 
@@ -193,6 +239,13 @@ static int travel(Q5Level *l, unsigned inputs) {
 		return 1;
 	}
 	l->phase = Q5_LEVEL_DOWN;
+#if OPENQ5_REVISION >= 17
+	if (l->route) {
+		q5_probe_begin(&l->stroke, l->position.z);
+		l->delay_us = q5_probe_period(&l->stroke);
+		return 1;
+	}
+#endif
 #if OPENQ5_REVISION >= 16
 	l->hold = 0;
 #endif
@@ -232,6 +285,34 @@ static int down(Q5Level *l, unsigned probe) {
 	return 1;
 }
 
+#if OPENQ5_REVISION >= 17
+static int record_point(Q5Level *l) {
+	unsigned grid = l->survey->map[l->survey->active ^ 1].grid;
+	if (l->count+1 == grid*grid)
+		return go(l, Q5_LEVEL_RETURN, 0, 0);
+	if (!q5_survey_record(l->survey, &l->node, l->sample))
+		return fail(l, Q5_LEVEL_RECORD);
+	++l->count;
+	return next_point(l);
+}
+
+static int probe_tick(Q5Level *l, unsigned inputs) {
+	Q5ProbeStroke *s = &l->stroke;
+	if (!probe_result(l, q5_probe_tick(s, inputs, &l->step)))
+		return 0;
+	if (s->phase == Q5_CENTER_DONE) {
+		if (l->step || l->position.z != Q5_GRID_CLEAR || s->up != s->down || !s->repeat)
+			return fail(l, Q5_LEVEL_PATH);
+		l->sample = (int)s->z-l->nominal;
+		return record_point(l);
+	}
+	l->phase = s->phase == Q5_CENTER_UP ? Q5_LEVEL_UP : Q5_LEVEL_DOWN;
+	l->positive = l->phase == Q5_LEVEL_UP ? l->step : 0;
+	l->delay_us = q5_probe_period(s);
+	return 1;
+}
+#endif
+
 static int up(Q5Level *l, unsigned probe) {
 	if (probe && (l->same >= STABLE || l->age >= RELEASE))
 		return fail(l, Q5_LEVEL_STUCK);
@@ -244,6 +325,9 @@ static int up(Q5Level *l, unsigned probe) {
 	}
 	if (l->same < STABLE)
 		return fail(l, Q5_LEVEL_STUCK);
+#if OPENQ5_REVISION >= 17
+	return record_point(l);
+#else
 	unsigned grid = l->survey->map[l->survey->active ^ 1].grid;
 	if (l->count+1 == grid*grid)
 		return go(l, Q5_LEVEL_RETURN, 0, 0);
@@ -251,6 +335,7 @@ static int up(Q5Level *l, unsigned probe) {
 		return fail(l, Q5_LEVEL_RECORD);
 	++l->count;
 	return next_point(l);
+#endif
 }
 
 int q5_level_tick(Q5Level *l, unsigned inputs, unsigned elapsed_us) {
@@ -268,6 +353,10 @@ int q5_level_tick(Q5Level *l, unsigned inputs, unsigned elapsed_us) {
 	if (!l->delay_us || elapsed_us < l->delay_us || elapsed_us-l->delay_us > Q5_MIN_TICK_US)
 #endif
 		return fail(l, Q5_LEVEL_DEADLINE);
+#if OPENQ5_REVISION >= 17
+	if (l->route && (l->phase == Q5_LEVEL_DOWN || l->phase == Q5_LEVEL_UP))
+		return probe_tick(l, inputs);
+#endif
 	switch (l->phase) {
 	case Q5_LEVEL_CENTER: case Q5_LEVEL_TRAVEL: case Q5_LEVEL_RETURN:
 		return travel(l, inputs);

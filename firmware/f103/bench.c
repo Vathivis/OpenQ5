@@ -449,14 +449,14 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			total += (previous-now) & 0xffffff;
 			previous = now;
 #if OPENQ5_REVISION >= 16
-			// A 5 by 5 grid needs 84,623 XY groups, two vertical
-			// transfers of 14,802 each, and at most 22,000 probe
-			// groups. Bound the total independently from homing.
+			// Both grids need 29,604 transfer groups. The 10 by 10
+			// route adds 149,898 XY and at most 120,000 probe groups.
+			// Keep the total separate from the per-step deadline.
 			if (!measuring && (reference.center.phase == Q5_CENTER_DOWN || reference.grid.stage)) {
 				measuring = reference.grid.stage ? 2 : 1;
 				total = 0;
 			}
-			if (total >= (measuring == 2 ? 960000000u : measuring ? 200000000u : 120000000u))
+			if (total >= (measuring == 2 ? Q5_GRID_BUDGET_US : measuring ? 200000000u : 120000000u))
 #elif OPENQ5_REVISION >= 15
 			// The separate center stroke can take 30,484 groups at
 			// 5 ms each. Start its timer only at the verified handoff.

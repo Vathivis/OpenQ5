@@ -242,8 +242,14 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	// Zero bits in BSRR leave the corresponding latch unchanged.
 #if OPENQ5_REVISION >= 16
 	// The planning and direction work is part of the deadline too.
+#if OPENQ5_REVISION >= 17
+	if ((r->grid.stage || r->center.phase != Q5_CENTER_IDLE) &&
+			((r->interval_start-REG32(0xe000e018)) & 0xffffff) > r->travel_us+1000)
+		return r->grid.stage ? "GRID DEADLINE" : "CENTER DEADLINE";
+#else
 	if (r->grid.stage && ((r->interval_start-REG32(0xe000e018)) & 0xffffff) > Q5_GRID_PERIOD+1000)
 		return "GRID DEADLINE";
+#endif
 #endif
 	BSRR(GPIOE) = e;
 	BSRR(GPIOB) = b;
@@ -321,7 +327,11 @@ static const char *begin_center(Q5Reference *r) {
 		if (sent != Q5_TRAVEL || contact-aligned-sent != r->path.last[i])
 			return "CENTER STEPS";
 	}
+#if OPENQ5_REVISION >= 17
+	r->travel_us = Q5_PROBE_FAST_US;
+#else
 	r->travel_us = PERIOD;
+#endif
 #if OPENQ5_REVISION >= 16
 	if (r->grid.requested)
 		return q5_grid_start(&r->grid, &r->path.line.to, r->path.last);
@@ -330,7 +340,12 @@ static const char *begin_center(Q5Reference *r) {
 }
 
 static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us, unsigned *pulses) {
+#if OPENQ5_REVISION >= 17
+	unsigned period = q5_probe_period(&r->center);
+	if (period != r->travel_us || elapsed_us < period || elapsed_us > period+1000)
+#else
 	if (elapsed_us < PERIOD || elapsed_us > PERIOD+1000)
+#endif
 		return "CENTER TIME";
 	unsigned step;
 	const char *error = q5_center_tick(&r->center, raw, &step);
@@ -340,6 +355,15 @@ static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us
 		r->travel_us = 0;
 		return q5_reference_poll(r);
 	}
+#if OPENQ5_REVISION >= 17
+	unsigned up = r->center.phase == Q5_CENTER_UP;
+	if (r->up != up) {
+		if (step || !set_direction(r, up, 0))
+			return "DIRECTION";
+		r->travel_us = q5_probe_period(&r->center);
+		return q5_reference_poll(r);
+	}
+#else
 	if (r->center.phase == Q5_CENTER_UP && !r->up) {
 		if (step || !set_direction(r, 1, 0))
 			return "DIRECTION";
@@ -347,6 +371,7 @@ static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us
 	}
 	if (r->up != (r->center.phase == Q5_CENTER_UP))
 		return "DIRECTION";
+#endif
 	return step ? pulse(r, step, pulses) : 0;
 }
 #endif
@@ -415,11 +440,18 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 		const char *error = q5_grid_tick(g, raw, elapsed_us);
 		if (error)
 			return error;
-		if (!g->mask)
+		if (!g->mask) {
+#if OPENQ5_REVISION >= 17
+			r->travel_us = q5_grid_period(g);
+#endif
 			return q5_reference_poll(r);
+		}
 		if (!grid_set_direction(r))
 			return "GRID DIRECTION";
 		error = pulse(r, g->mask, pulses);
+#if OPENQ5_REVISION >= 17
+		r->travel_us = q5_grid_period(g);
+#endif
 		if (!error && g->stage == Q5_GRID_PARKED) {
 			if (!q5_grid_complete(g))
 				return "GRID COUNTS";
@@ -543,6 +575,9 @@ void q5_reference_report(const Q5Reference *r) {
 		char text[60];
 		char *p = number(append(text, "CENTER DOWN:"), r->center.down);
 		p = number(append(p, " UP:"), r->center.up);
+#if OPENQ5_REVISION >= 17
+		p = number(append(p, " FIRST:"), r->center.first);
+#endif
 		number(append(p, " Z:"), r->center.z);
 		q5_line(text);
 	}

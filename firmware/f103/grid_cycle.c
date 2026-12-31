@@ -22,7 +22,7 @@ int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
 		if (m->angle[i] != angle[i] || m->tower_radius[i] || m->rod_adjust[i] ||
 				m->steps[i] != 80000 || m->home[i] != 30000)
 			return 0;
-	if (!q5_grid_prepare(&g->route, d, Q5_GRID_SIZE, 0) || g->route.groups != 84623)
+	if (!q5_grid_prepare(&g->route, d, Q5_GRID_SIZE, 0) || g->route.groups != Q5_GRID_XY)
 		return 0;
 	// Plan from the future handoff, never from an arbitrary USB position.
 	// First reach and verify this position in q5_grid_sent().
@@ -58,6 +58,9 @@ static const char *level_error(const Q5Level *l) {
 	case Q5_LEVEL_PATH: return "GRID PATH";
 	case Q5_LEVEL_EARLY: return "GRID EARLY";
 	case Q5_LEVEL_MISS: return "GRID MISS";
+#if OPENQ5_REVISION >= 17
+	case Q5_LEVEL_REPEAT: return "GRID REPEAT";
+#endif
 	case Q5_LEVEL_BOUNCE: return "GRID BOUNCE";
 	case Q5_LEVEL_STUCK: return "GRID STUCK";
 	case Q5_LEVEL_INPUTS: return "GRID INPUT";
@@ -73,10 +76,25 @@ const char *q5_grid_poll(Q5GridCycle *g, unsigned inputs) {
 	return inputs ? "GRID INPUT" : 0;
 }
 
+#if OPENQ5_REVISION >= 17
+unsigned q5_grid_period(const Q5GridCycle *g) {
+	if (g->stage != Q5_GRID_MEASURE)
+		return Q5_PROBE_FAST_US;
+	if (g->level.phase == Q5_LEVEL_DOWN || g->level.phase == Q5_LEVEL_UP)
+		return q5_probe_period(&g->level.stroke);
+	return Q5_GRID_PERIOD;
+}
+#endif
+
 const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us) {
 	if (g->mask)
 		return "GRID PENDING";
+#if OPENQ5_REVISION >= 17
+	unsigned interval = q5_grid_period(g);
+	if (elapsed_us < interval || elapsed_us > interval+1000)
+#else
 	if (elapsed_us < Q5_GRID_PERIOD || elapsed_us > Q5_GRID_PERIOD+1000)
+#endif
 		return "GRID TIME";
 	if (g->stage == Q5_GRID_APPROACH || g->stage == Q5_GRID_LIFT) {
 		if (inputs)
@@ -99,7 +117,11 @@ const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us) {
 		g->stage = Q5_GRID_LIFT;
 		return 0;
 	}
+#if OPENQ5_REVISION >= 17
+	if (l->delay_us != q5_grid_period(g) || ((l->step | l->positive) & ~7u))
+#else
 	if (l->delay_us != Q5_GRID_PERIOD || ((l->step | l->positive) & ~7u))
+#endif
 		return "GRID PLAN";
 	g->mask = l->step;
 	g->positive = l->positive;
@@ -141,6 +163,11 @@ const char *q5_grid_sent(Q5GridCycle *g) {
 			g->stage = Q5_GRID_PARKED;
 		}
 	} else if (g->stage == Q5_GRID_MEASURE) {
+#if OPENQ5_REVISION >= 17
+		if ((g->prior == Q5_LEVEL_DOWN || g->prior == Q5_LEVEL_UP) &&
+				!q5_level_probe_sent(&g->level, g->prior))
+			return "GRID STROKE";
+#endif
 		if (g->prior == Q5_LEVEL_DOWN)
 			++g->down;
 		else if (g->prior == Q5_LEVEL_UP)
@@ -172,7 +199,13 @@ int q5_grid_complete(const Q5GridCycle *g) {
 		int z = g->level.nominal+map->height[i];
 		if (z < Q5_GRID_LOW || z > Q5_GRID_HIGH)
 			return 0;
+#if OPENQ5_REVISION >= 17
+		// First contact cancels out. Total descent includes the 2 mm
+		// backoff and reaches the second contact, the reported height.
+		steps += Q5_GRID_CLEAR+Q5_PROBE_BACK-z;
+#else
 		steps += Q5_GRID_CLEAR-z;
+#endif
 	}
 	return steps == g->down;
 }
