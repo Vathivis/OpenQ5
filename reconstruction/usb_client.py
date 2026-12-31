@@ -135,6 +135,11 @@ RELEASES = {
 			"A": "a361e8eb1d708adc0479e59654ed9c378b13a7d7c0b148ee4e34dce9ebe1a496",
 			"B": "e3de96d1b8874cacd6a8e134ba9795fdca797b5983ac529a321c9a32e8a69f93",
 		}, 70928, {"A": 0x976d425f, "B": 0x4011e373}),
+	"dev-21": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-21",
+		Path("build/openq5-f103/dev21/OpenQ5-F103-DEV-21.zip"), {
+			"A": "af0f6b8456af423b1fe6b6d5cabe21fe1adf8bbb43baab0f75a07dbc6124ab24",
+			"B": "a148655a55bcd748369156b4587aaf4c1e295448f95973055afa1e71de151c10",
+		}, 70928, {"A": 0xbdd311ce, "B": 0x6aafb0e2}),
 }
 
 
@@ -325,7 +330,7 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 	# If the final reply is lost after confirmation, a second install
 	# would erase the retained recovery slot. Check before entering USB1.
 	previous = {"dev-14": "dev-12", "dev-15": "dev-14", "dev-16": "dev-15", "dev-17": "dev-15",
-		"dev-18": "dev-17", "dev-19": "dev-18", "dev-20": "dev-19"}.get(release)
+		"dev-18": "dev-17", "dev-19": "dev-18", "dev-20": "dev-19", "dev-21": "dev-20"}.get(release)
 	if install and previous:
 		require(source == previous,
 			f"{release.upper()} install requires confirmed {previous.upper()}. Check status before retrying.")
@@ -380,7 +385,10 @@ class SerialLink:
 		for attempt in range(8):
 			self.send(line)
 			rejected_line = False
-			deadline = time.monotonic()+(5 if transition else 3)
+			# The application checks both slots with interrupts off during
+			# confirmation. A premature Q5? can receive the delayed OK K.
+			timeout = 8 if line.startswith("!K") else 5 if transition else 3
+			deadline = time.monotonic()+timeout
 			lines = []
 			partial = bytearray()
 			while time.monotonic() < deadline:

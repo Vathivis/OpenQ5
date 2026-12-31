@@ -16,17 +16,17 @@ from diagnostic_f103 import check
 import fast_board_test as fast
 from fast_route_test import ramp, run as fast_route
 from firmware_bench_test import COUNTER
-from firmware_f103 import RELAXED, images
+from firmware_f103 import TARGETS, images
 from machine import Machine, SRAM
 import relaxed_client_test
 import relaxed_home_test
 from usb_f103 import SLOTS, PREFIX, unpack_slot
 
 
-def heartbeat(slot, data):
+def heartbeat(slot, data, directory):
 	# Run the shipping receiver against the 24-bit downcounter at both
 	# clock rates. A late byte cannot revive an expired session.
-	with (RELAXED/(slot+".elf")).open("rb") as f:
+	with (directory/(slot+".elf")).open("rb") as f:
 		symbols = {s.name: s.entry.st_value for s in ELFFile(f).get_section_by_name(".symtab").iter_symbols()}
 	m = Machine({SLOTS[slot]: bytes(PREFIX)+data}, {})
 	last = SRAM+0xd000
@@ -49,9 +49,6 @@ def heartbeat(slot, data):
 
 
 class Relaxed(fast.Fast):
-	release_id = "dev-20"
-	output = RELAXED
-
 	def advance_us(self, us):
 		self.clock += us
 		self.fast += us*8
@@ -142,14 +139,24 @@ def home(image):
 	print("PASS linked trim 27, exact grid refusal, raw and window excursions, late ramp and repeat, no catch-up", rows[-2], flush=True)
 
 
-def verify(image):
-	relaxed_client_test.verify()
-	relaxed_home_test.run(RELAXED/"A.elf")
-	fast_route(revision=20)
-	cold_window_test.verify(image[1], revision=20)
-	with patch.object(fast, "Fast", Relaxed), patch.object(fast, "IDENTITY", "FIRMWARE_NAME:OpenQ5 F103 DEV-20"):
+def verify(image, *, revision=20):
+	check(revision in (20, 21))
+	directory = TARGETS[revision][0]
+	relaxed_client_test.verify(revision=revision)
+	relaxed_home_test.run(directory/"A.elf", revision=revision)
+	fast_route(revision=revision)
+	cold_window_test.verify(image[1], revision=revision)
+	if revision == 21:
+		from panel_window_test import verify_minute
+		verify_minute(image)
+
+	class Board(Relaxed):
+		release_id = f"dev-{revision}"
+		output = directory
+
+	with patch.object(fast, "Fast", Board), patch.object(fast, "IDENTITY", f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"):
 		for slot, data in image[1].items():
-			heartbeat(slot, data)
+			heartbeat(slot, data, directory)
 			fast.locked(image, slot)
 		fast.refusals(image)
 		fast.active_stops(image)

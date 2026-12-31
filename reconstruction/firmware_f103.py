@@ -32,6 +32,7 @@ GRID_TEN = OUT/"dev17"
 FAST_PROBE = OUT/"dev18"
 EDGE_HOME = OUT/"dev19"
 RELAXED = OUT/"dev20"
+MINUTE = OUT/"dev21"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -77,6 +78,7 @@ TARGETS = {
 }
 TARGETS[19] = (EDGE_HOME, TARGETS[18][1])
 TARGETS[20] = (RELAXED, TARGETS[19][1])
+TARGETS[21] = (MINUTE, TARGETS[20][1])
 
 
 def application(revision):

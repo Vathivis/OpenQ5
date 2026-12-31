@@ -174,14 +174,14 @@ def verify(arm, revision, label):
 	print(f"PASS {label}: center/grid profiles, bounce, release, seek limits and timing")
 
 
-def run(elf=None):
+def run(elf=None, *, revision=20):
 	if elf:
-		verify(LinkedSlot(elf), 20, "linked DEV-20 A")
+		verify(LinkedSlot(elf), revision, f"linked DEV-{revision} A")
 		return
 	units = "homing", "center", "grid_cycle", "grid_route", "level", "path", "survey", "delta"
-	for revision in (19, 20):
-		arm = Algorithms(f"relaxed-home-{revision}", *units, revision=revision)
-		verify(arm, revision, f"standalone DEV-{revision}")
+	for rev in (19, revision):
+		arm = Algorithms(f"relaxed-home-{rev}", *units, revision=rev)
+		verify(arm, rev, f"standalone DEV-{rev}")
 
 
 if __name__ == "__main__":

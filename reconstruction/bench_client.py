@@ -40,8 +40,9 @@ COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
 FAST_SCAN_MAX_US = 525
 FAST_STEP_MIN_US = 625
-FAST_PROBE_RELEASES = ("dev-18", "dev-19", "dev-20")
-INDEPENDENT_COLD_RELEASES = ("dev-19", "dev-20")
+RELAXED_PROBE_RELEASES = ("dev-20", "dev-21")
+FAST_PROBE_RELEASES = ("dev-18", "dev-19", *RELAXED_PROBE_RELEASES)
+INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
@@ -195,14 +196,14 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 		return
 	if release in TWO_PASS:
 		require(type(limit) is int and 960 <= limit <= 232*80, "Missing saved travel limit")
-		if release == "dev-20":
+		if release in RELAXED_PROBE_RELEASES:
 			require(len(trims) == 3 and all(type(n) is int and 0 <= n <= 40 for n in trims) and min(trims) == 0,
 				"Invalid endstop trims")
-		if release == "dev-19" or (release == "dev-20" and edge_profile):
+		if release == "dev-19" or (release in RELAXED_PROBE_RELEASES and edge_profile):
 			first = min(seek)
 			require(1 <= first <= limit, "First contact outside saved limit")
 			absolutes, spreads = EDGE_SEEK_ABSOLUTE, EDGE_SEEK_SPREAD
-			if release == "dev-20":
+			if release in RELAXED_PROBE_RELEASES:
 				absolutes = tuple(n+trim for n, trim in zip(EDGE_SEEK_ABSOLUTE_UNTRIMMED, trims))
 				spreads = tuple(n+trim for n, trim in zip(EDGE_SEEK_SPREAD_UNTRIMMED, trims))
 			limits = (max(limit, min(absolute, first+spread))
@@ -218,7 +219,7 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
 	groups = sum(map(max, counts))
 	z = None
-	if release == "dev-20":
+	if release in RELAXED_PROBE_RELEASES:
 		if center or grid or edge_profile:
 			require(limit == 17642, "Wrong probe travel profile")
 		if grid:
@@ -242,14 +243,14 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	if release in TWO_PASS:
 		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
 		# Two homing approaches allow 2*(16-3) additional observations
-		# on DEV-20 and 2*(8-3) on prior builds. Each probe contact permits five
+		# on DEV-20 and DEV-21 and 2*(8-3) on prior builds. Each probe contact permits five
 		# extra samples and a suppressed pulse. A late release at the
 		# end of the first backoff can add two more stationary samples.
-		home_extra = 26 if release == "dev-20" else 10
+		home_extra = 26 if release in RELAXED_PROBE_RELEASES else 10
 		extra = home_extra+points*(14 if paired else 6)
 		require(m and windows <= int(m[1]) <= windows+extra, "Invalid repeat settling interval")
 		windows = int(m[1])
-	if release == "dev-20":
+	if release in RELAXED_PROBE_RELEASES:
 		check_relaxed_scan(rows[-1], windows, fast=True, motion=True, report=report)
 	else:
 		check_scan(rows[-1], windows, max_us=FAST_SCAN_MAX_US if release in FAST_PROBE_RELEASES else 3999,
@@ -331,7 +332,7 @@ class Session:
 				self.report("First contact limit", self.seek_limit, "steps")
 			else:
 				self.report("Maximum first approach", self.seek_limit, "steps per tower")
-		if self.release == "dev-20":
+		if self.release in RELAXED_PROBE_RELEASES:
 			vertical, self.edge_profile = contact_profiles(settings)
 			if grid:
 				require(self.edge_profile and settings[-1] == CENTER_SETTINGS[-1], "Unexpected probe profile")
@@ -361,7 +362,7 @@ class Session:
 		row = self.read_line(end)
 		if test in ("timer", "watch"):
 			if test == "watch" and self.release in FAST_PROBE_RELEASES:
-				if self.release == "dev-20":
+				if self.release in RELAXED_PROBE_RELEASES:
 					check_relaxed_scan(row, fast=True, report=self.report)
 				else:
 					check_scan(row, max_us=FAST_SCAN_MAX_US, check_difference=self.release not in INDEPENDENT_COLD_RELEASES)
@@ -375,7 +376,7 @@ class Session:
 			if row.startswith("WINDOWS "):
 				self.report(row)
 			if test == "sense":
-				if self.release == "dev-20":
+				if self.release in RELAXED_PROBE_RELEASES:
 					check_relaxed_scan(row)
 				else:
 					check_scan(row, check_difference=self.release not in INDEPENDENT_COLD_RELEASES)
@@ -384,7 +385,8 @@ class Session:
 		require(row == "WAIT PANEL", "Missing panel confirmation")
 		self.report("Waiting for the local hold and release. Touch CANCEL to stop.")
 		self.due = self.clock()
-		end = self.clock()+32
+		# Allow two seconds for replies after the firmware's panel window.
+		end = self.clock()+(62 if self.release == "dev-21" else 32)
 		before = [self.read_line(end, True), self.read_line(end, True)]
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
 		require(self.read_line(end, True) == "START", "No start report")
@@ -429,7 +431,7 @@ class Session:
 			self.phases.append(self.read_line(end))
 			row = self.read_line(end)
 			if test == "grid" or paired_center or fast:
-				guard = RELAXED_SCAN if self.release == "dev-20" else r"WINDOWS \d+ SINGLE \d+ MAXUS \d+ D10 \d+ GUARD [A-Z][A-Z0-9 ]*"
+				guard = RELAXED_SCAN if self.release in RELAXED_PROBE_RELEASES else r"WINDOWS \d+ SINGLE \d+ MAXUS \d+ D10 \d+ GUARD [A-Z][A-Z0-9 ]*"
 				require(re.fullmatch(guard, self.phases[-1]), "Missing contact guard")
 				require(re.fullmatch(r"(?:DONE|ABORT) GROUPS \d+ LOCKED RESET", row), "Missing final contact lock report")
 				# Keep both center heights and all map rows private until the

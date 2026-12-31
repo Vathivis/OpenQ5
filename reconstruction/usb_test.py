@@ -136,6 +136,22 @@ def pacing():
 	check(link.request(lines[1]) == "ACK" and w.packets[0][0] == w.packets[1][0])
 	check(set(w.packets[0][1]) == {.00065} and set(w.packets[1][1]) == {.0024})
 	print("PASS per-byte USB pacing, optional data spacing and slow fallback after a rejected block", flush=True)
+	# DEV-20 returned OK K after the three-second deadline. The PC must
+	# wait for that reply before asking which slot the board selected.
+	target_image = Image("B", 20, 70928, 0x4011e373)
+	for slot in ("B", "A"):
+		reply = f"OQ5/1 APP {slot} 00000014 00011510 4011E373 OK\r\n".encode()
+		w = Wire([b"OK K\r\n", reply])
+		w.pending.append(b"")
+		link = SerialLink(w, pause=w.delay)
+		with patch("usb_client.time.monotonic", side_effect=(0, 0, 3.25, 3.25, 3.25)):
+			if slot == "B":
+				check(confirm_trial(link, target_image) == "APP")
+			else:
+				check("Expected confirmed image not observed" in rejected(confirm_trial, link, target_image))
+		check([data.decode() for data, _ in w.packets] == [packet("K"+target_image.fields()), "Q5?"])
+		check(not w.pending and not w.responses)
+	print("PASS delayed confirmation, one status query and refusal of the wrong slot", flush=True)
 
 
 def fragmented_replies():

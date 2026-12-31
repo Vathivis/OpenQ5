@@ -1,13 +1,14 @@
 # OpenQ5 F103 critical paths
 
-**[DEV-18 passed the locked checks on the Q5](F103-bed-grid.md#dev-18-on-the-q5).** The longest fast sensor check took 404 µs. The [two contacts in one DEV-17 center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
+**[DEV-20 passed the locked checks on the Q5](F103-bed-grid.md#dev-20-on-the-q5).** The longest fast sensor check took 398 µs. The [two contacts in one DEV-17 center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
 
-This review covers 29 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 30 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
+| DEV-21 panel and USB timing | The controller accepted the final release check at 59,999,999 µs and refused it at 60,000,000 µs. A heartbeat age of 500,000 µs blocked acceptance. A receive error during the last touch read prevented the start. The PC waited for a late confirmation and still rejected the wrong slot. | [Panel](../reconstruction/panel_window_test.py), [PC deadlines](../reconstruction/relaxed_client_test.py) and [USB timing](../reconstruction/usb_test.py) |
 | DEV-20 step spacing and checks | A delayed calculation shortened the next step interval on a ramp or a slow approach. Timing from the previous step edge fixed it. The linked test measured 15.150 ms after the delay, up from 12.825 ms. The grid already used the shared delay limit. The ARM test accepted 2,500 µs late and stopped at 2,501 µs. | [Linked application](../reconstruction/relaxed_board_test.py), [planner](../reconstruction/relaxed_home_test.py) and [PC checks](../reconstruction/relaxed_client_test.py) |
 | DEV-19 grid recovery and cold inputs | The independent ARM check reached all three nominal contacts from point 94. An unconfirmed contact could not extend travel. A missing X signal stopped at 25,369 steps. A 5.9 °C difference passed on DEV-19 and stopped DEV-18. Each sensor still has its own limits. At a 625 µs homing interval, the planner accepted 1,250 µs and rejected 1,251 µs. | [Homing limits](../firmware/f103/homing.c), [ARM checks](../reconstruction/edge_board_test.py) and [PC checks](../reconstruction/edge_client_test.py) |
 | DEV-18 clock and transfers | The first draft cleared the display clock instead of SDIO. The independent ARM check reproduced the error. The code now clears SDIO bit 10 and keeps FSMC bit 8. The 8 mm transfer keeps its planned acceleration. The predicted pulse error at a phase change did not occur. | [Clock setup](../firmware/f103/bench_clock.c) and [linked tests](../reconstruction/fast_board_test.py) |
@@ -56,6 +57,7 @@ uv run --offline --python 3.15t reconstruction/fast_upgrade_test.py
 uv run --offline --python 3.15t reconstruction/fast_board_test.py
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev19
 uv run --offline --python 3.15t reconstruction/edge_board_test.py
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev21
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev20
 uv run --offline --python 3.15t reconstruction/relaxed_board_test.py
 ```

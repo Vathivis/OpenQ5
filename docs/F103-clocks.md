@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**OpenQ5 starts at 8 MHz. DEV-18 through DEV-20 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-18 through DEV-21 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 
@@ -41,6 +41,8 @@ The [reference driver](../firmware/f103/reference.c) limits the rate to one risi
 The independent watchdog still uses a divider of 16 and 3,600 counts. Its 30–60 kHz clock gives a nominal timeout range of 0.96–1.92 s. See the [STM32F103xE datasheet, table 26](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf#page=63). Only verified progress can refresh the watchdog during motion. The controller locks the outputs at the end of the test. The watchdog resets it before the normal command loop can run again.
 
 On the Q5, [DEV-18 in slot B](F103-bed-grid.md#dev-18-on-the-q5) completed both locked scans. The longest window took 2,822 µs at the idle clock and 404 µs at the fast clock. Each scan used 160 windows. The controller reported a watchdog reset, open inputs and no errors or dropped bytes on USART3. The clock rates come from the register settings. These tests did not measure the oscillator or motor speed.
+
+[DEV-20](F103-bed-grid.md#dev-20-on-the-q5) repeated these checks with 160 windows at each clock. The longest windows took 2,778 µs and 398 µs respectively.
 
 ## Why the idle settings stay separate
 

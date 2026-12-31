@@ -168,7 +168,7 @@ def check_cycle(arm, geometry, points, *, slack=1000):
 
 
 def run(revision=18):
-	require(revision in (18, 19, 20))
+	require(revision in (18, 19, 20, 21))
 	fixture = Path(__file__).with_name("fast_route_fixture.c")
 	replay = fixture.with_name("native_repeat_grid_fixture.c")
 	arm = Algorithms(f"fast-route-check-{revision}", "grid_cycle", "grid_route", "level", "center", "homing", "path", "survey", "delta",

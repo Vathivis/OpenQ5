@@ -198,6 +198,12 @@ static int cancelled(const char *cause) {
 #define cancelled(cause) 0
 #endif
 
+#if OPENQ5_REVISION >= 21
+enum { PANEL_WINDOW_US = 60000000 };
+#else
+enum { PANEL_WINDOW_US = 30000000 };
+#endif
+
 // Require an untouched panel, a new hold inside the marked rectangle
 // and a release. Touching anywhere else cancels. No output is active.
 static int permission(Q5State *app, unsigned *heartbeat) {
@@ -205,12 +211,12 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 	unsigned sample = 0, next_sensor = 0;
 	*heartbeat = prior;
 	q5_line("WAIT PANEL");
-	while (elapsed < 30000000) {
+	while (elapsed < PANEL_WINDOW_US) {
 		unsigned now = micros();
 		elapsed += (prior-now) & 0xffffff;
 		prior = now;
 #if OPENQ5_REVISION >= 14
-		if (elapsed >= 30000000)
+		if (elapsed >= PANEL_WINDOW_US)
 			break;
 #endif
 #if OPENQ5_REVISION >= 11
@@ -254,7 +260,7 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 				// Check both limits at the end of the last touch read.
 				// The loop timestamp precedes the sensor and touch work.
 				unsigned end = micros();
-				if (elapsed+((prior-end) & 0xffffff) >= 30000000)
+				if (elapsed+((prior-end) & 0xffffff) >= PANEL_WINDOW_US)
 					return cancelled("PANEL TIMEOUT");
 				if (((*heartbeat-end) & 0xffffff) >= RELEASE_LINK_US)
 					return cancelled("PANEL LINK");
@@ -264,7 +270,7 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 					return cancelled("PANEL LINK");
 				return 1;
 #else
-				return elapsed < 30000000 && since(*heartbeat) < 100000;
+				return elapsed < PANEL_WINDOW_US && since(*heartbeat) < 100000;
 #endif
 			}
 		}

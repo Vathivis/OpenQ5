@@ -1,8 +1,8 @@
 # Cold bed survey
 
-The DEV-17 through DEV-20 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+The DEV-17 through DEV-21 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-19 is confirmed in slot A](#dev-19-on-the-q5). [DEV-18](#dev-18-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-20 is confirmed in slot B](#dev-20-on-the-q5). [DEV-19](#dev-19-on-the-q5) remains in A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## Two contacts per point
 
@@ -17,6 +17,14 @@ First check the [center contact and return](F103-center.md) on this printer. A h
 The test uses the saved Q5 geometry, an original removable probe at the nozzle and a clear bed. The probe lead must stay clear of all three arms throughout the trip to the edge of the bed. The controller checks the saved profile and inputs. It cannot verify the probe mount or cable routing. Follow the [center test conditions](F103-center.md#conditions-for-a-run) for installation, the cold watchdog check and a fresh manual press and release. A reset clears the contact counts.
 
 The operator must stay at the printer. The local screen reads `PROBE 10 X 10` on these builds. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+
+## DEV-21 panel window
+
+The Q5 allows **60 seconds** for the operator to press, hold and release the button. On `TWO PASS HOME`, wait one second, hold the yellow button until it turns green, then release it. Leave time for the controller to read three samples after release. The last sample must finish before the minute ends.
+
+The [PC client](../reconstruction/bench_client.py) allows two more seconds to receive the start messages. It continues sending heartbeats during the wait. DEV-20 and earlier builds keep their 30-second panel window. Neither the [500 ms link timeout](#dev-20-timing-and-homing) nor the movement limits change. A timeout locks the outputs. A restart and a fresh request are necessary.
+
+The [linked ARM test](../reconstruction/panel_window_test.py) accepted the final sample at 59,999,999 µs and refused it at 60,000,000 µs in both slots. In slot B the timer wrapped during the final read. A switch that closed before release blocked the request. The test stopped accepted requests before `START` to check the output locks. The [PC test](../reconstruction/relaxed_client_test.py) covered late approval, explicit refusal and a silent link. Each case sent one request.
 
 ## DEV-20 timing and homing
 
@@ -165,7 +173,14 @@ Open [the survey viewer](../tools/q5-survey.html) locally and select **Open surv
 
 ## Fast checks
 
-Use these commands for the DEV-20 ARM planner, switch timing, PC reports and linked application tests. The second command also tests USB updates and recovery. It produces a local development archive. Neither command accesses hardware.
+Use these commands for the DEV-21 ARM planner, panel timing, PC reports and linked application tests. The second command also tests USB updates and recovery. It produces a local development archive. Neither command accesses hardware.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev21
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 21
+```
+
+### Earlier DEV-20 checks
 
 ```powershell
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev20
@@ -215,6 +230,14 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-20 on the Q5
+
+The monitor checked 70,928 bytes in RAM, then wrote the image to B. The PC received `OK K` in response to its next status query. Two subsequent status reads and the boot selector confirmed B, sequence 20, CRC `4011E373`. The serial error count went from one to zero after the restart. The PC now waits up to eight seconds for the confirmation reply before it queries the selected image. The [serial test](../reconstruction/usb_test.py) reproduces the error with a simulated 3.25-second delay and checks that an incorrect slot still fails.
+
+The sensor checks took at most 2,778 µs at the idle clock and 398 µs at the fast clock over 160 windows each. Both reported zero timing warnings. The watchdog restarted the printer. All four switches were open and the serial port reported no errors or dropped bytes.
+
+The first home request timed out on the panel before `START`. The PC sent 544 heartbeats with a maximum gap of 64.1 ms. The Q5 reported locked outputs and required a restart. The selector restarted the same image. No motor moved during this request.
 
 ## DEV-19 on the Q5
 

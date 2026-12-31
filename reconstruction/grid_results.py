@@ -6,7 +6,7 @@ import re
 from usb_client import require
 
 # Release, fixed grid width, XY pulse groups and survey time budget.
-PAIRED_PROBE_RELEASES = ("dev-17", "dev-18", "dev-19", "dev-20")
+PAIRED_PROBE_RELEASES = ("dev-17", "dev-18", "dev-19", "dev-20", "dev-21")
 GRIDS = {"dev-16": (5, 84623, 960), **dict.fromkeys(PAIRED_PROBE_RELEASES, (10, 149898, 1920))}
 
 

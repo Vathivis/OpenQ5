@@ -6,13 +6,13 @@
 from struct import unpack
 
 from diagnostic_devices import ADC
-from firmware_f103 import EDGE_HOME, RELAXED, TWO_PASS, images
+from firmware_f103 import TARGETS, images
 from machine import Machine, SRAM, require
 from usb_f103 import PREFIX, SLOTS, unpack_slot
 
 
 def check_slot(name, slot, revision=13):
-	directory = {13: TWO_PASS, 19: EDGE_HOME, 20: RELAXED}[revision]
+	directory = TARGETS[revision][0]
 	_, syms = unpack_slot((directory/(name+".elf")).read_bytes(), name)
 	m = Machine({SLOTS[name]: bytes(PREFIX)+slot}, {})
 	stats = SRAM+0xd000
@@ -35,7 +35,7 @@ def check_slot(name, slot, revision=13):
 			first[channel] = v
 			if v < 4 or v >= 4092:
 				reason = "ADC RAIL"
-			elif revision == 20:
+			elif revision >= 20:
 				reason = ""
 			elif v < 3847:
 				reason = "ADC HOT"
@@ -49,7 +49,7 @@ def check_slot(name, slot, revision=13):
 		# A uniform stream is rounded down to a multiple of four.
 		# The unfiltered 12.0..32.0 band ends at 3973, whereas the
 		# reduced temperature passes from 3848 through 3975.
-		valid = revision == 20 or 3848 <= v <= 3975
+		valid = revision >= 20 or 3848 <= v <= 3975
 		answer = window([v, v]*16)
 		require(answer == ("" if valid else "ADC WINDOW", int(valid), int(v > 3973), 0, 0), v, answer)
 	require(window([3912, 3948]*16) == ("", 1, 0, 0, 50))
@@ -65,7 +65,7 @@ def check_slot(name, slot, revision=13):
 					require(result[-1] == delta, pair, result)
 		for a in (3847, 3976, 3700, 4050):
 			for pair in ([a, 3940], [3940, a]):
-				if revision == 20:
+				if revision >= 20:
 					require(window(pair*16)[:3] == ("", 1, int(a != 3847)), pair)
 				elif 3847 <= a <= 4012:
 					require(window(pair*16)[:2] == ("ADC WINDOW", 0), pair)

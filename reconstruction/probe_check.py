@@ -13,16 +13,17 @@ import repeat_client_test
 import repeat_probe_test
 
 
-def run(*, dev18=False, dev19=False, dev20=False):
+def run(*, dev18=False, dev19=False, dev20=False, dev21=False):
 	start = monotonic()
-	if dev20:
+	if dev20 or dev21:
+		revision = 21 if dev21 else 20
 		import fast_route_test
 		import relaxed_client_test
 		import relaxed_home_test
 
-		relaxed_home_test.run()
-		fast_route_test.run(revision=20)
-		relaxed_client_test.verify()
+		relaxed_home_test.run(revision=revision)
+		fast_route_test.run(revision=revision)
+		relaxed_client_test.verify(revision=revision)
 	elif dev19:
 		import edge_board_test
 		import edge_client_test
@@ -56,4 +57,5 @@ if __name__ == "__main__":
 	version.add_argument("--dev18", action="store_true", help="Check DEV-18 fast motion instead of DEV-17")
 	version.add_argument("--dev19", action="store_true", help="Check DEV-19 cold sensors and homing after a grid stop")
 	version.add_argument("--dev20", action="store_true", help="Check DEV-20 trims, settling, timing and PC reports")
+	version.add_argument("--dev21", action="store_true", help="Check DEV-21 motion and one-minute PC approval")
 	run(**vars(parser.parse_args()))
