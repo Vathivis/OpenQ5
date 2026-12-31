@@ -35,6 +35,10 @@ typedef struct {
 #if OPENQ5_REVISION >= 18
 	unsigned slow_us, back_us, contact_us[3];
 #endif
+#if OPENQ5_REVISION >= 19
+	// Optional off-center travel, qualified only for the measured grid.
+	unsigned absolute[3], spread[3];
+#endif
 	unsigned age[3], same[3], stable, settle;
 	int32_t height;
 } Q5Home;

@@ -4,7 +4,10 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#if OPENQ5_REVISION >= 18
+#if OPENQ5_REVISION >= 19
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-19"
+#define Q5_SCREEN_ID "DEV 19"
+#elif OPENQ5_REVISION >= 18
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-18"
 #define Q5_SCREEN_ID "DEV 18"
 #elif OPENQ5_REVISION >= 17
@@ -100,6 +103,12 @@ typedef struct {
 	unsigned windows, single, longest, difference;
 } Q5ColdScan;
 
+#if OPENQ5_REVISION >= 19
+// Cold diagnostics check each thermistor independently, in tenths of a degree.
+static inline int q5_cold_channels(int tool, int bed) {
+	return tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320;
+}
+#endif
 const char *q5_cold_window(Q5ColdScan *stats);
 #elif defined(OPENQ5_DESCENT)
 int q5_cold_pair(void);

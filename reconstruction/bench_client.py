@@ -40,13 +40,23 @@ COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
 FAST_SCAN_MAX_US = 525
 FAST_STEP_MIN_US = 625
+FAST_PROBE_RELEASES = ("dev-18", "dev-19")
+# DEV-19 fixed-profile geometry gives a maximum excursion for each
+# tower and a maximum difference from the first tower to make contact.
+EDGE_SEEK_ABSOLUTE = (25369, 25361, 25346)
+EDGE_SEEK_SPREAD = (11615, 11607, 11592)
 
 
-def check_scan(row, windows=160, *, max_us=3999):
+def check_scan(row, windows=160, *, max_us=3999, check_difference=True):
 	m = re.fullmatch(rf"WINDOWS {windows} SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) GUARD OK", row)
 	require(m is not None, "Cold input check failed or incomplete")
 	single, elapsed, diff = map(int, m.groups())
-	require(single <= windows and 0 < elapsed <= max_us and diff <= 50, "Cold input check outside limits")
+	require(single <= windows and 0 < elapsed <= max_us and (not check_difference or diff <= 50),
+		"Cold input check outside limits")
+
+
+def within_cold_limits(nozzle, bed, release):
+	return 12 <= nozzle <= 32 and 12 <= bed <= 32 and (release == "dev-19" or abs(nozzle-bed) <= 5)
 
 
 def check_fast(row, seek_groups, level_groups):
@@ -143,7 +153,14 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 		return
 	if release in TWO_PASS:
 		require(type(limit) is int and 960 <= limit <= 232*80, "Missing saved travel limit")
-		require(1 <= min(seek) and max(seek) <= limit, "First contact outside saved limit")
+		if release == "dev-19":
+			first = min(seek)
+			require(1 <= first <= limit, "First contact outside saved limit")
+			limits = (max(limit, min(absolute, first+spread))
+				for absolute, spread in zip(EDGE_SEEK_ABSOLUTE, EDGE_SEEK_SPREAD))
+			require(all(n <= cap for n, cap in zip(seek, limits)), "First approach exceeds a tower limit")
+		else:
+			require(1 <= min(seek) and max(seek) <= limit, "First contact outside saved limit")
 		require(counts[4] == (640,)*3, "Unexpected travel after alignment")
 	else:
 		require(release == "dev-09", "Unknown reference cycle")
@@ -152,7 +169,7 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
 	groups = sum(map(max, counts))
 	z = None
-	if center or grid:
+	if center or grid or release == "dev-19":
 		require(limit == 17642 and trims == (26, 18, 0), "Wrong probe travel profile")
 	if grid:
 		z, travel = check_grid(rows[len(phases):-1], release)
@@ -176,7 +193,8 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 		extra = 10+points*(14 if paired else 6)
 		require(m and windows <= int(m[1]) <= windows+extra, "Invalid repeat settling interval")
 		windows = int(m[1])
-	check_scan(rows[-1], windows, max_us=FAST_SCAN_MAX_US if release == "dev-18" else 3999)
+	check_scan(rows[-1], windows, max_us=FAST_SCAN_MAX_US if release in FAST_PROBE_RELEASES else 3999,
+		check_difference=release != "dev-19")
 	return z
 
 
@@ -232,7 +250,7 @@ class Session:
 
 	def idle(self):
 		t, b = self.query("M105")
-		require(12 <= t <= 32 and 12 <= b <= 32 and abs(t-b) <= 5, "Start with a cold printer")
+		require(within_cold_limits(t, b, self.release), "Start with a cold printer")
 		self.report(f"Cold nozzle {t:.1f} C, bed {b:.1f} C. Both targets and power reports are zero.")
 		rows = self.query("BENCH?")
 		require(rows == ["CHECKING LOCKED", SUCCESS], "Preflight did not pass")
@@ -249,9 +267,13 @@ class Session:
 		require(min(trims) == 0 and max(trims) <= 40, "Invalid endstop trims")
 		if self.release in TWO_PASS:
 			self.seek_limit = reference_limit(settings)
-			self.report("Maximum first approach", self.seek_limit, "steps per tower")
-		if center:
+			if self.release == "dev-19":
+				self.report("First contact limit", self.seek_limit, "steps")
+			else:
+				self.report("Maximum first approach", self.seek_limit, "steps per tower")
+		if center or self.release == "dev-19":
 			require(self.release in CONTACT_BUILDS and tuple(settings[2:]) == CENTER_SETTINGS, "Unexpected probe profile")
+		if center:
 			history = self.query("SWITCHES?")
 			require(len(history) == 4, "Missing switch history")
 			for name, row in zip(("X", "Y", "Z", "PROBE"), history):
@@ -272,8 +294,8 @@ class Session:
 		require(self.read_line(end) == "CHECKING LOCKED", "Test did not start locked")
 		row = self.read_line(end)
 		if test in ("timer", "watch"):
-			if test == "watch" and self.release == "dev-18":
-				check_scan(row, max_us=FAST_SCAN_MAX_US)
+			if test == "watch" and self.release in FAST_PROBE_RELEASES:
+				check_scan(row, max_us=FAST_SCAN_MAX_US, check_difference=self.release != "dev-19")
 				self.report(row)
 				row = self.read_line(end)
 			require(row == "DONE TIMER 0 LOCKED RESET", "Timer did not start")
@@ -284,7 +306,7 @@ class Session:
 			if row.startswith("WINDOWS "):
 				self.report(row)
 			if test == "sense":
-				check_scan(row)
+				check_scan(row, check_difference=self.release != "dev-19")
 				require(self.read_line(end) == "ok", "Missing scan confirmation")
 				return row
 		require(row == "WAIT PANEL", "Missing panel confirmation")
@@ -309,7 +331,7 @@ class Session:
 			phases = reference_phases(self.release)
 			self.phases = [row, *(self.read_line(end) for _ in phases[1:])]
 			paired_center = test == "center" and self.release in PAIRED_PROBE_RELEASES
-			fast = self.release == "dev-18"
+			fast = self.release in FAST_PROBE_RELEASES
 			level_groups = 0
 			if test == "grid" or paired_center:
 				for name, phase in zip(phases, self.phases):
@@ -424,7 +446,7 @@ class Session:
 		if action in ("reference", "center", "grid"):
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
-			if self.release == "dev-18":
+			if self.release in FAST_PROBE_RELEASES:
 				fast_row, seek_groups, level_groups = self.fast_report
 				check_fast(fast_row, seek_groups, level_groups)
 				self.report(fast_row)
@@ -433,7 +455,7 @@ class Session:
 				center=action == "center", grid=action == "grid")
 			require(inputs == CLEAR, "Check the final switch states")
 			if action in ("center", "grid"):
-				require(12 <= t <= 32 and 12 <= b <= 32 and abs(t-b) <= 5, "Check temperatures after contact")
+				require(within_cold_limits(t, b, self.release), "Check temperatures after contact")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in ("nozzle", "bed"):
 			for _ in range(20):

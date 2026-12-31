@@ -9,19 +9,53 @@ void q5_grid_reset(Q5GridCycle *g) {
 	g->draft.map[0].grid = g->draft.map[1].grid = 0;
 }
 
-int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
-	q5_grid_reset(g);
+static const int grid_angles[] = {210000, 330000, 90000};
+
+static inline int grid_profile(const Q5Delta *d, const Q5Machine *m, const int angle[3]) {
 	// The separate center check qualifies Z, the input polarity and
 	// the saved trims. Lateral moves also require the measured frame.
 	if (m->rod != 214100 || m->radius != 106900 || m->printable != 105000 ||
 			m->length[0] != 105000 || m->length[1] != 105000 || m->length[2] != 218529 ||
 			m->lift || d->height != 17482 || d->trim[0] != 26 || d->trim[1] != 18 || d->trim[2])
 		return 0;
-	static const int angle[] = {210000, 330000, 90000};
 	for (unsigned i = 0; i < 3; ++i)
 		if (m->angle[i] != angle[i] || m->tower_radius[i] || m->rod_adjust[i] ||
 				m->steps[i] != 80000 || m->home[i] != 30000)
 			return 0;
+	return 1;
+}
+
+#if OPENQ5_REVISION >= 19
+// The carriage opposite a grid point can start well below its center
+// position. Bound its stroke over the whole survey disk, without trusting
+// coordinates from before a reset. All three towers have the same rod
+// length and untrimmed switch height on this calibrated Q5.
+int q5_grid_home(Q5Home *h, const Q5Delta *d, const Q5Machine *m) {
+	if (h->phase != Q5_HOME_CHECK || !grid_profile(d, m, grid_angles) ||
+			h->first_limit != (unsigned)d->height+2*Q5_UNITS)
+		return 0;
+	unsigned rod = q5_isqrt(d->rod_squared[0]);
+	for (unsigned i = 0; i < 3; ++i) {
+		unsigned radius = q5_isqrt(d->x[i]*d->x[i]+d->y[i]*d->y[i]);
+		unsigned reach = radius+1+Q5_OUTER;
+		if (d->ceiling[i] != d->ceiling[0] || d->rod_squared[i] != d->rod_squared[0] ||
+				reach >= rod)
+			return 0;
+		// Round the horizontal reach up and the vertical projection down.
+		// Allow the same 2 mm margin as the original first-pass limit.
+		unsigned low = q5_isqrt(d->rod_squared[i]-reach*reach);
+		unsigned allowance = d->trim[i]+2*Q5_UNITS;
+		h->absolute[i] = d->ceiling[i]-Q5_GRID_LOW-low+allowance;
+		h->spread[i] = rod-low+allowance;
+	}
+	return 1;
+}
+#endif
+
+int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
+	q5_grid_reset(g);
+	if (!grid_profile(d, m, grid_angles))
+		return 0;
 	if (!q5_grid_prepare(&g->route, d, Q5_GRID_SIZE, 0) || g->route.groups != Q5_GRID_XY)
 		return 0;
 	// Plan from the future handoff, never from an arbitrary USB position.

@@ -145,8 +145,12 @@ void q5_sense(Q5State *app) {
 // Read 16 new pairs for each check. The locked scan checks every 4 ms.
 // A moving test checks once per scheduled interval, before its pulse.
 static int permitted(int tool, int bed) {
+#if OPENQ5_REVISION >= 19
+	return q5_cold_channels(tool, bed);
+#else
 	return tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320 &&
 		tool-bed <= 50 && bed-tool <= 50;
+#endif
 }
 
 const char *q5_cold_window(Q5ColdScan *stats) {
@@ -180,7 +184,11 @@ const char *q5_cold_window(Q5ColdScan *stats) {
 	if (difference > stats->difference)
 		stats->difference = difference;
 	if (!permitted(t, b))
+#if OPENQ5_REVISION >= 19
+		return "ADC WINDOW";
+#else
 		return difference > 50 ? "ADC DIFFERENCE" : "ADC WINDOW";
+#endif
 	++stats->windows;
 	return 0;
 }

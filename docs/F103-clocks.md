@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**OpenQ5 starts at 8 MHz. DEV-18 selects 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-18 and DEV-19 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 
@@ -36,7 +36,7 @@ The [clock tree](https://www.st.com/resource/en/reference_manual/rm0008-.pdf#pag
 
 The controller recalibrates ADC1 and selects 55.5 sample cycles on each thermistor. Each reading needs 12.5 more cycles for conversion. At 10.67 MHz the 16 fresh pairs need about 204 µs for conversion alone. See the [STM32F103 ADC specifications](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=106). The controller times the full scan, including the panel check. The limit is 525 µs. A bench request first checks 160 windows with the outputs off. Motion also requires a fresh USB heartbeat after the clock change.
 
-The [reference driver](../firmware/f103/reference.c) limits the rate to one rising step group per 625 µs at 80 steps/mm. The controller records time after both step ports rise and checks that interval before the next group. A late event cannot make it send two groups together. If planning or sampling takes too long, the [bench](../firmware/f103/bench.c) stops. After the test the controller locks the outputs. The watchdog resets it before the normal command loop can run again.
+The [reference driver](../firmware/f103/reference.c) limits the rate to one rising step group per 625 µs at 80 steps/mm. The controller records time after both step ports rise and checks that interval before the next group. A late event cannot make it send two groups together. The [homing planner](../firmware/f103/homing.c) stops if a tick takes more than twice the scheduled interval. At full speed that gives 1,250 µs. The separate [pulse deadline](../firmware/f103/reference.c) allows up to 1,000 µs beyond the scheduled interval for a step to reach the pins. After the test the controller locks the outputs. The watchdog resets it before the normal command loop can run again.
 
 On the Q5, [DEV-18 in slot B](F103-bed-grid.md#dev-18-on-the-q5) completed both locked scans. The longest window took 2,822 µs at the idle clock and 404 µs at the fast clock. Each scan used 160 windows. The controller reported a watchdog reset, open inputs and no errors or dropped bytes on USART3. The clock rates come from the register settings. These tests did not measure the oscillator or motor speed.
 

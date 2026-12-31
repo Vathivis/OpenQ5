@@ -167,11 +167,12 @@ def check_cycle(arm, geometry, points):
 	print(f"PASS 100 measured points, return and park, {edges} pulse groups, {ticks} events, {micros} us scheduled")
 
 
-def run():
+def run(revision=18):
+	require(revision in (18, 19))
 	fixture = Path(__file__).with_name("fast_route_fixture.c")
 	replay = fixture.with_name("native_repeat_grid_fixture.c")
-	arm = Algorithms("fast-route-check", "grid_cycle", "grid_route", "level", "center", "homing", "path", "survey", "delta",
-		extra=(fixture, replay), revision=18)
+	arm = Algorithms(f"fast-route-check-{revision}", "grid_cycle", "grid_route", "level", "center", "homing", "path", "survey", "delta",
+		extra=(fixture, replay), revision=revision)
 	geometry = setup(arm)
 	points = [CENTER, *nodes(10, 0), CENTER]
 	require(arm.call("grid_prepare", ROUTE, DELTA, 10, 0, limit=50000000) == 1)
@@ -186,7 +187,7 @@ def run():
 	_, groups, minimum, maximum, micros, limited, limited_groups = zip(*rows)
 	actual = sum(groups), min(minimum), max(maximum), sum(micros), sum(limited), sum(limited_groups)
 	require(actual == (149898, 625, 3041, 123148464, 1163, 67243), actual)
-	print(f"PASS 101 DEV-18 legs, {actual[0]} groups at {actual[1]}–{actual[2]} us, {actual[3]} us total. "
+	print(f"PASS 101 DEV-{revision} legs, {actual[0]} groups at {actual[1]}–{actual[2]} us, {actual[3]} us total. "
 		f"Carriage speed cap affected {actual[4]} segments and {actual[5]} groups.")
 	check_cycle(arm, geometry, points)
 

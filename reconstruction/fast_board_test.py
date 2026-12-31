@@ -251,7 +251,7 @@ def home(image):
 	check(b.line == (0, 0, 17322, 0, 0, 16682, 1200, 300) and b.distance == [826, 818, 800])
 	check(rows[-2:] == ["WINDOWS 1307 SINGLE 0 MAXUS 350 D10 11 GUARD OK", "DONE GROUPS 1292 LOCKED RESET"], rows)
 	check(len(b.sensors.samples)-b.active_start == (160+1307)*32)
-	check_reference([*rows[6:11], rows[-2]], rows[-1], (26, 18, 0), "dev-18", limit=17642)
+	check_reference([*rows[6:11], rows[-2]], rows[-1], (26, 18, 0), b.release_id, limit=17642)
 	for stage in range(5):
 		times = [t for p, t, _, _ in b.groups if p == stage]
 		dt = [y-x for x, y in pairwise(times)]
@@ -269,8 +269,10 @@ def home(image):
 
 
 def active_stops(image):
-	for fault, reason in (("difference", "ADC DIFFERENCE"), ("stop active", "LINK"),
-			("late active", "FAST SAMPLE TIME"), ("clock lost", "CLOCK")):
+	faults = [("stop active", "LINK"), ("late active", "FAST SAMPLE TIME"), ("clock lost", "CLOCK")]
+	if Fast.release_id == "dev-18":
+		faults.insert(0, ("difference", "ADC DIFFERENCE"))
+	for fault, reason in faults:
 		b, rows = motion(image, "A", fault)
 		check(len(b.groups) == 64 and rows[-1] == "ABORT GROUPS 64 LOCKED RESET", rows)
 		check(rows[-2].endswith(" GUARD "+reason), rows)
@@ -278,11 +280,11 @@ def active_stops(image):
 			check(" D10 51 " in rows[-2])
 		if fault == "late active":
 			check(" MAXUS 526 " in rows[-2])
-	print("PASS 5.1 C difference, stop byte, 526 us acquisition and changed clock stopped before edge 65", flush=True)
+	print("PASS stops before edge 65:", ", ".join(reason for _, reason in faults), flush=True)
 
 
 def verify(image):
-	fast_route()
+	fast_route(revision=int(Fast.release_id.split("-")[1]))
 	for slot in ("A", "B"):
 		locked(image, slot)
 	refusals(image)

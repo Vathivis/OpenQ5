@@ -73,6 +73,10 @@ int q5_home_begin(Q5Home *h, const Q5Delta *d, const Q5Machine *m, unsigned firs
 		return 0;
 	h->height = d->height;
 	h->first_limit = first_limit;
+#if OPENQ5_REVISION >= 19
+	for (unsigned i = 0; i < 3; ++i)
+		h->absolute[i] = h->spread[i] = 0;
+#endif
 	unsigned rate = Q5_UNITS*m->home[2];
 	h->fast_us = (1000000000u+rate-1)/rate;
 #if OPENQ5_REVISION >= 18
@@ -82,6 +86,21 @@ int q5_home_begin(Q5Home *h, const Q5Delta *d, const Q5Machine *m, unsigned firs
 	enter(h, Q5_HOME_CHECK);
 	return 1;
 }
+
+#if OPENQ5_REVISION >= 19
+// A switch must already be stable to extend another tower's first pass.
+// The earliest confirmed contact bounds the remaining height difference.
+// The common first_limit still applies to every unqualified approach.
+static int within_grid(const Q5Home *h, unsigned i) {
+	if (!h->stable || h->moved[i] >= h->absolute[i])
+		return 0;
+	unsigned first = h->moved[i];
+	for (unsigned j = 0; j < 3; ++j)
+		if ((h->stable & (1u << j)) && h->moved[j] < first)
+			first = h->moved[j];
+	return h->moved[i]-first < h->spread[i];
+}
+#endif
 
 // Do not step past a raw contact while waiting for stable confirmation.
 // Other towers keep their individual limits. A lost contact never results
@@ -116,7 +135,11 @@ static enum Q5HomePhase seek(Q5Home *h, unsigned switches) {
 				h->stable |= bit;
 			}
 		} else {
+#if OPENQ5_REVISION >= 19
+			if (h->moved[i] >= limit && (repeat || !within_grid(h, i)))
+#else
 			if (h->moved[i] >= limit)
+#endif
 				return fail(h, Q5_HOME_RANGE);
 			h->step |= bit;
 		}

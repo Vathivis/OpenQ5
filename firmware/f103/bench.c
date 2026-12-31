@@ -18,8 +18,12 @@ int q5_open_inputs(void) {
 
 int q5_cold(const Q5State *app) {
 	int tool = app->io.temperature[0], bed = app->io.temperature[1];
+#if OPENQ5_REVISION >= 19
+	return !app->adc.rail && q5_cold_channels(tool, bed);
+#else
 	return !app->adc.rail && tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320 &&
 		tool-bed <= 50 && bed-tool <= 50;
+#endif
 }
 
 static int stock_wiring(const Q5Machine *m) {

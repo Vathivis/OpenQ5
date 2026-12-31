@@ -2,12 +2,12 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Observe one hand-operated probe contact on a cold DEV-14 through DEV-18. No bench action or motion."""
+"""Observe one hand-operated probe contact on a cold DEV-14 through DEV-19. No bench action or motion."""
 from argparse import ArgumentParser
 import re
 import time
 
-from bench_client import CLEAR, CONTACT_BUILDS, Session
+from bench_client import CLEAR, CONTACT_BUILDS, Session, within_cold_limits
 from usb_client import SerialLink, UpdateError, require
 
 ACTIVE = "PROBE PA11  LOW   ACTIVE"
@@ -35,11 +35,11 @@ def snapshot(session):
 
 def cold(session):
 	nozzle, bed = session.query("M105")
-	require(12 <= nozzle <= 32 and 12 <= bed <= 32 and abs(nozzle-bed) <= 5, "Start with a cold printer")
+	require(within_cold_limits(nozzle, bed, session.release), "Start with a cold printer")
 
 
 def observe(session):
-	require(session.release in PROBE_RELEASES, "Expected DEV-14 through DEV-18")
+	require(session.release in PROBE_RELEASES, "Expected DEV-14 through DEV-19")
 	image = session.identify()
 	cold(session)
 	towers, raw, start = snapshot(session)

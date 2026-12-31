@@ -2,7 +2,8 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Run the DEV-17 probe and PC checks without emulating board peripherals."""
+"""Check the cold probe and PC client without emulating board peripherals."""
+from argparse import ArgumentParser
 from time import monotonic
 
 import grid_client_test
@@ -12,15 +13,38 @@ import repeat_client_test
 import repeat_probe_test
 
 
-def run():
+def run(*, dev18=False, dev19=False):
 	start = monotonic()
-	repeat_probe_test.run()
-	native_repeat_grid_test.run()
-	probe_client_test.faults("dev-17")
-	grid_client_test.verify()
-	repeat_client_test.verify()
+	if dev19:
+		import edge_board_test
+		import edge_client_test
+		import edge_geometry_test
+		import fast_route_test
+
+		edge_geometry_test.run()
+		edge_board_test.limits()
+		fast_route_test.run(revision=19)
+		edge_client_test.verify()
+	elif dev18:
+		import fast_client_test
+		import fast_route_test
+		import fast_upgrade_test
+
+		fast_route_test.run()
+		fast_client_test.verify()
+		fast_upgrade_test.verify()
+	else:
+		repeat_probe_test.run()
+		native_repeat_grid_test.run()
+		probe_client_test.faults("dev-17")
+		grid_client_test.verify()
+		repeat_client_test.verify()
 	print(f"PASS probe checks in {monotonic()-start:.1f} s. No board peripherals, USB update or hardware test.")
 
 
 if __name__ == "__main__":
-	run()
+	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
+	version = parser.add_mutually_exclusive_group()
+	version.add_argument("--dev18", action="store_true", help="Check DEV-18 fast motion instead of DEV-17")
+	version.add_argument("--dev19", action="store_true", help="Check DEV-19 cold sensors and homing after a grid stop")
+	run(**vars(parser.parse_args()))

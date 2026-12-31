@@ -29,6 +29,9 @@ typedef struct {
 #if OPENQ5_REVISION >= 17
 unsigned q5_grid_period(const Q5GridCycle *g);
 #endif
+#if OPENQ5_REVISION >= 19
+int q5_grid_home(Q5Home *h, const Q5Delta *d, const Q5Machine *m);
+#endif
 void q5_grid_reset(Q5GridCycle *g);
 int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m);
 const char *q5_grid_start(Q5GridCycle *g, const Q5Point *from, const int32_t tower[3]);

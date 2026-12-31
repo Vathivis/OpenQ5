@@ -16,8 +16,8 @@ enum { SKEW = Q5_UNITS };
 
 int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 #if OPENQ5_REVISION >= 11
-	// Use the full first-seek range of the homing controller on every
-	// tower. No starting position or relative carriage gap is known.
+	// No starting position or relative carriage gap is known. This
+	// initial range applies until a stable first contact is available.
 	unsigned approach = d->height+2*Q5_UNITS;
 #elif OPENQ5_REVISION == 10
 	unsigned approach = Q5_SEEK_Y;
@@ -45,6 +45,10 @@ int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 #if OPENQ5_REVISION >= 16
 	q5_grid_reset(&r->grid);
 	r->direction_mask = r->interval_start = 0;
+#endif
+#if OPENQ5_REVISION >= 19
+	if (!r->center.valid || !q5_grid_home(&r->home, d, m))
+		return 0;
 #endif
 #if OPENQ5_REVISION >= 18
 	r->home.back_us = r->home.fast_us = Q5_FAST_PERIOD_US;

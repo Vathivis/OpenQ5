@@ -1,12 +1,12 @@
 # Cold bed survey
 
-The DEV-17 and DEV-18 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+The DEV-17 through DEV-19 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
 [DEV-18 is installed](#dev-18-on-the-q5) in slot B. [DEV-17](#dev-17-on-the-q5) remains in A. It completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid on the Q5. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## Two contacts per point
 
-Both versions use the default **10 × 10** pattern with a 95 mm outer radius. The center test and the grid use the same contact sequence. At each point, the fast approach stops at the first contact. The probe goes up 2 mm. The controller checks that the switch opened. It then moves down again at 1.042 mm/s. Only the second contact supplies the height.
+These tests use the default **10 × 10** pattern with a 95 mm outer radius. The center test and the grid use the same contact sequence. At each point, the fast approach stops at the first contact. The probe goes up 2 mm. The controller checks that the switch opened. It then moves down again at 1.042 mm/s. Only the second contact supplies the height.
 
 The operator must first observe this sequence at the center. A real 10 × 10 scan requires a separate local confirmation. It makes 200 contacts and returns 100 heights. It has no point exactly at the center. The average of the four innermost heights is a reference for the CSV file only.
 
@@ -16,7 +16,25 @@ First check the [center contact and return](F103-center.md) on this printer. A h
 
 The test uses the saved Q5 geometry, an original removable probe at the nozzle and a clear bed. The probe lead must stay clear of all three arms throughout the trip to the edge of the bed. The controller checks the saved profile and inputs. It cannot verify the probe mount or cable routing. Follow the [center test conditions](F103-center.md#conditions-for-a-run) for installation, the cold watchdog check and a fresh manual press and release. A reset clears the contact counts.
 
-The operator must stay at the printer. The local screen reads `PROBE 10 X 10` in DEV-17 and DEV-18. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+The operator must stay at the printer. The local screen reads `PROBE 10 X 10` on these builds. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+
+## DEV-19 cold checks and homing
+
+DEV-19 uses the [20 mm/s first pass and fast leveling moves](#dev-18-speeds). The following two changes address separate issues from the [interrupted survey](#stop-at-point-94).
+
+**Independent temperature checks.** The [controller](../firmware/f103/adc.c) and [PC](../reconstruction/bench_client.py) accept different nozzle and bed temperatures. Each channel must be between 12.0 and 32.0 °C. Both heaters stay off. The controller checks every conversion for an invalid, hot or cold reading and every set of 16 pairs for the individual temperatures. A sensor timeout stops the test. The `D10` field still reports the largest difference in tenths of a degree. It cannot stop the test. In the [linked ARM test](../reconstruction/edge_board_test.py), the simulated difference of 5.1 °C after group 64 permitted a complete home. On DEV-18 the same inputs stopped the run before group 65.
+
+**Homing from the edge.** At the edge the arms have different vertical projections. Each tower can need a different distance to reach its upper switch. The [first pass](../firmware/f103/homing.c) starts with the original 17,642-step limit. A raw contact stops that tower immediately. Only a stable contact permits extra travel on the remaining towers. The [geometry check](../firmware/f103/grid_cycle.c) uses the 95 mm survey radius, 18 mm lower probe limit, 2 mm allowance and saved tower offsets. The measured profile is required for the shared bench check, including the locked sensor and watchdog tests.
+
+| Tower | Maximum first pass in steps | Maximum extension from first stable contact in steps |
+| --- | ---: | ---: |
+| X | 25,369 | 11,615 |
+| Y | 25,361 | 11,607 |
+| Z | 25,346 | 11,592 |
+
+For each tower, add its extension to the smallest confirmed first-pass count. Use the smaller of this sum and the maximum in column two. Apply this new limit only if it exceeds 17,642. A lost stable contact stops all motion. The slow second approach remains limited to 140 through 180 steps after the 160-step backoff. An upper switch must work. For example, a missing X signal from the estimated point 94 start would permit up to 2,752 steps (34.4 mm) past its expected contact before the distance limit stops the request.
+
+The [geometry test](../reconstruction/edge_geometry_test.py) compares 301 ARM positions and calculates nozzle movement as each tower stops. From the estimated point 94 position the order is Z, Y, X. The nozzle rises first, then moves sideways toward the center near the top. For 100 starts at Z18, the model gives up to 95.32 mm of lateral movement. In 38 cases the nozzle descends slightly near the top as the last towers rise. The lowest modeled height during these descents is 211.09 mm. The model assumes correct step counts and intact arms. It cannot confirm cable clearance, slip or physical switch operation.
 
 ## DEV-18 speeds
 
@@ -32,7 +50,7 @@ DEV-18 sets the first homing pass and the fast leveling movements to **20 mm/s**
 
 The table shows requested rates. A tower needs 80 step pulses per millimetre. At full speed the shortest interval is 625 µs. The [planner](../firmware/f103/grid_route.c) can slow the XY path if a tower needs more travel. It limits the rate on 1,163 segments in this grid. The [driver](../firmware/f103/reference.c) uses 300 mm/s² acceleration for the fast moves. Each tower stops at its first switch signal. The other towers continue. The controller checks that signal at 5 ms intervals. It slows all three towers to a stop before it applies the individual trims at 15 ms per step.
 
-The [fast clock check](F103-clocks.md#dev-18-fast-clock) runs with the outputs off. It measures the two thermistors and reads the touch panel 160 times. Each window must finish within 525 µs. During motion the controller still checks 16 fresh sample pairs before each step group. The 5.0 °C limit for the difference between the two temperatures stays in effect.
+The [fast clock check](F103-clocks.md#dev-18-fast-clock) runs with the outputs off. It measures the two thermistors and reads the touch panel 160 times. Each window must finish within 525 µs. During motion the controller still checks 16 fresh sample pairs before each step group. DEV-18 still applies the 5.0 °C difference limit. DEV-19 removes it.
 
 After locking the outputs, DEV-18 reports `FAST US SEEK`, `LEVEL` and `MAX`. Each pair gives a count of consecutive full-rate intervals and their total duration in microseconds. The two counts cover the first home pass and the leveling routine separately. The 8 mm transfer after homing is excluded. `MAX` gives the longest such interval in either phase. The PC checks the totals and group counts before it displays the timing result. These are pulse intervals. They cannot establish actual carriage travel.
 
@@ -102,6 +120,15 @@ The optional `--save-grid` argument selects a new CSV file on the PC. The [expor
 Open [the survey viewer](../tools/q5-survey.html) locally and select **Open survey CSV**. It checks all coordinates, step counts, heights and differences before drawing the dots. Use the slider or select a dot to inspect a point in travel order. **View example** shows simulated data and labels it as such. The viewer has no USB connection.
 
 ## Fast checks
+
+Use the first command for the DEV-19 geometry, ARM planner, contact limits and PC checks. The second command rebuilds both slots and tests the linked application with simulated peripherals and USB updates. It produces a local development archive. Neither command accesses hardware.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev19
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 19
+```
+
+### Earlier DEV-18 checks
 
 Use this command for DEV-18. It runs the full 100-point ARM route. It also checks PC reports and the order of the package checks with simulated inputs. It does not access a printer.
 
