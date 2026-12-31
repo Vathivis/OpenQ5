@@ -2,6 +2,9 @@
 #define OPENQ5_REFERENCE_H
 
 #include "homing.h"
+#if OPENQ5_REVISION >= 15
+#include "center.h"
+#endif
 
 #if OPENQ5_REVISION == 10
 // One supervised setup. First-pass limits are independent because the
@@ -29,6 +32,9 @@ typedef struct {
 	Q5Path path;
 	Q5DDA dda;
 	unsigned travel_us;
+#endif
+#if OPENQ5_REVISION >= 15
+	Q5Center center;
 #endif
 } Q5Reference;
 

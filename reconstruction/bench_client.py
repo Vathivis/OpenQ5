@@ -12,8 +12,25 @@ from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
-	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)}}
-TWO_PASS = ("dev-13", "dev-14")
+	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)},
+	"dev-15": ("watch", "reference", "sense", "center")}
+TWO_PASS = ("dev-13", "dev-14", "dev-15")
+CENTER_SETTINGS = (
+	"DRIVE 3 SENSOR T:1 B:1 PROBE HIGH:0",
+	"DIR INVERT XYZE 0 0 0 1",
+	"ENABLE ON XYZE 0 0 0 0",
+	"HOME DIR XYZ 1 1 1",
+	"DUAL XYZ 0 0 0",
+	"STEPS/MM XYZE 80.000 80.000 80.000 367.000",
+	"LENGTH XYZ 105.000 105.000 218.529",
+	"HOME MM/S XYZ 30.000 30.000 30.000",
+	"PROBE XYZ 0.000 0.000 18.500",
+	"ROD 214.100 RADIUS 106.900 PRINTABLE 105.000 LIFT 0.000",
+	"ANGLE XYZ 210.000 330.000 90.000",
+	"RADIUS TRIM XYZ 0.000 0.000 0.000",
+	"ROD TRIM XYZ 0.000 0.000 0.000",
+	"ENDSTOP STEPS XYZ 26 18 0",
+)
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
@@ -52,14 +69,15 @@ def reference_phases(release):
 	return phases+("TRAVEL",) if release in TWO_PASS else phases
 
 
-def check_reference(rows, result, trims, release="dev-09", *, limit=None):
+def check_reference(rows, result, trims, release="dev-09", *, limit=None, center=False):
 	counts = []
 	phases = reference_phases(release)
 	for phase, row in zip(phases, rows):
 		m = re.fullmatch(phase+r" X:(\d+) Y:(\d+) Z:(\d+)", row)
 		require(m is not None, "Missing or out-of-order homing phase")
 		counts.append(tuple(map(int, m.groups())))
-	require(len(rows) == len(phases)+1 and len(counts) == len(phases), "Missing homing report")
+	require(not center or release == "dev-15", "Unknown center cycle")
+	require(len(rows) == len(phases)+1+int(center) and len(counts) == len(phases), "Missing homing report")
 	seek, back, repeat, align = counts[:4]
 	if release in ("dev-10", "dev-11", "dev-12"):
 		# DEV-11 derives the actual stop from the saved profile. The
@@ -89,15 +107,29 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None):
 	require(back == (160,)*3 and min(repeat) >= 140 and max(repeat) <= 180, "Unexpected second contact")
 	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
 	groups = sum(map(max, counts))
+	z = None
+	if center:
+		require(limit == 17642 and trims == (26, 18, 0), "Wrong center travel profile")
+		m = re.fullmatch(r"CENTER DOWN:([0-9]+) UP:([0-9]+) Z:([0-9]+)", rows[-2])
+		require(m is not None, "Missing center contact")
+		down, up, z = map(int, m.groups())
+		require(0 < down == up and 1440 <= z <= 1640 and down+z == 16682, "Invalid center contact or return")
+		groups += down+up
 	require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
 	# Three no-step samples in each of CHECK, SEEK, BACK, REPEAT and ALIGN.
 	windows = groups+15
+	if center:
+		# Three stationary contact samples and one final clear check.
+		windows += 4
 	if release in TWO_PASS:
 		# Each approach allows up to five extra samples to settle.
 		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
-		require(m and windows <= int(m[1]) <= windows+10, "Invalid repeat settling interval")
+		# Contact permits five more samples and a pulse suppressed by the final PA11 check.
+		extra = 16 if center else 10
+		require(m and windows <= int(m[1]) <= windows+extra, "Invalid repeat settling interval")
 		windows = int(m[1])
 	check_scan(rows[-1], windows)
+	return z
 
 
 class Session:
@@ -156,7 +188,7 @@ class Session:
 		require(rows == ["CHECKING LOCKED", SUCCESS], "Preflight did not pass")
 		self.report(rows[-1])
 
-	def reference_profile(self):
+	def reference_profile(self, *, center=False):
 		require(self.query("M119") == CLEAR, "A switch or the probe is active")
 		settings = self.query("SETTINGS?")
 		require(len(settings) == 16 and settings[:2] == ["EEPROM CHECKING", "EEPROM 16 CHECKSUM OK READ ONLY"],
@@ -168,6 +200,16 @@ class Session:
 		if self.release in TWO_PASS:
 			self.seek_limit = reference_limit(settings)
 			self.report("Maximum first approach", self.seek_limit, "steps per tower")
+		if center:
+			require(self.release == "dev-15" and tuple(settings[2:]) == CENTER_SETTINGS, "Unexpected center profile")
+			history = self.query("SWITCHES?")
+			require(len(history) == 4, "Missing switch history")
+			for name, row in zip(("X", "Y", "Z", "PROBE"), history):
+				match = re.fullmatch(name+r" OPEN HITS ([0-9]+)  RELEASES ([0-9]+)", row)
+				require(match is not None, "Check the released inputs")
+			require(match[1] == match[2] and int(match[1]) > 0,
+				"Start with the probe open. Press and release it once after the watchdog check.")
+			self.report(history[-1])
 		self.report(settings[-1])
 		return trims
 
@@ -200,14 +242,14 @@ class Session:
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
 		reference_time = 122 if self.release in ("dev-11", "dev-12", *TWO_PASS) else 16
-		end = self.clock()+(reference_time if test == "reference" else 3)
+		end = self.clock()+(322 if test == "center" else reference_time if test == "reference" else 3)
 		row = self.read_line(end, True)
-		if test == "reference":
+		if test in ("reference", "center"):
 			# The first phase report comes only after the drives are locked.
 			# Stop the heartbeat now. Read the other phases and the guard.
 			self.phases = [row]
 			self.report(row)
-			for _ in reference_phases(self.release):
+			for _ in range(len(reference_phases(self.release)) + (test == "center")):
 				row = self.read_line(end)
 				self.report(row)
 				self.phases.append(row)
@@ -252,7 +294,9 @@ class Session:
 		flag = self.query("RESET?")
 		self.report("After restart", *flag)
 		require(flag == ["IWDG FLAG SET"], "Independent watchdog flag missing after restart")
-		self.report("After restart nozzle and bed", *self.query("M105"))
+		readings = self.query("M105")
+		self.report("After restart nozzle and bed", *readings)
+		return readings
 
 	def run(self, action):
 		require(action in ("check", "preview", *ACTIONS[self.release]), "Invalid action for selected build")
@@ -271,8 +315,8 @@ class Session:
 			return
 		if action not in ("timer", "watch", "sense"):
 			require(self.query("RESET?") == ["IWDG FLAG SET"], "Run the locked timer check first")
-		if action == "reference":
-			trims = self.reference_profile()
+		if action in ("reference", "center"):
+			trims = self.reference_profile(center=action == "center")
 		timeout = self.link.port.timeout
 		try:
 			self.link.port.timeout = 0.015
@@ -284,13 +328,16 @@ class Session:
 			self.idle()
 			return
 		self.report(row)
-		self.check_reset(image)
-		if action == "reference":
+		t, b = self.check_reset(image)
+		z = None
+		if action in ("reference", "center"):
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
-			require(row.startswith("DONE "), "Homing stopped. Check the phase counts and the guard before another request")
-			check_reference(self.phases, row, trims, self.release, limit=self.seek_limit)
+			require(row.startswith("DONE "), "Motion stopped. Check the phase counts and the guard before another request")
+			z = check_reference(self.phases, row, trims, self.release, limit=self.seek_limit, center=action == "center")
 			require(inputs == CLEAR, "Check the final switch states")
+			if action == "center":
+				require(12 <= t <= 32 and 12 <= b <= 32 and abs(t-b) <= 5, "Check temperatures after contact")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in ("nozzle", "bed"):
 			for _ in range(20):
@@ -299,6 +346,8 @@ class Session:
 				self.report(f"After pulse T:{t:.1f} B:{b:.1f} C")
 				require(10 <= t <= 35 and 10 <= b <= 35, "Unexpected reading. Switch off and inspect the printer")
 		self.identify(image)
+		if z is not None:
+			self.report(f"Center contact at Z {z/80:.4f} mm, {(z-1480)/80:+.4f} mm from saved height. No offset applied.")
 
 
 def main():

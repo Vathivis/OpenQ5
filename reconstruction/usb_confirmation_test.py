@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise the confirmation boundary using the USB1 monitor, DEV-12 and both two-pass ARM builds."""
+"""Exercise the confirmation boundary with the USB1 monitor and the reviewed ARM slot pairs."""
 from dataclasses import replace
 
 from controller_package import installed
@@ -64,9 +64,8 @@ class Interrupted(Cable):
 		return n
 
 
-def interrupted(cause, raw, old, slots, names, active, *, backup=None):
+def interrupted(cause, raw, old, slots, names, active, *, backup=None, seq=14):
 	other = "B" if active == "A" else "A"
-	seq = 14
 	base = installed(raw, old, old if backup is None else backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
 	b = MarkerBoard(base, names, 0x8552)
@@ -162,7 +161,7 @@ def missing_start(slots):
 	print("PASS missing greeting rejects monitor, wrong slot, wrong identity and either missing lock", flush=True)
 
 
-def refused_sources(slots):
+def refused_sources(slots, *, release="dev-14", source="dev-12"):
 	# A lost final reply can leave either APP or BOOT reporting the new
 	# confirmed slot. A repeat install must not erase the recovery image.
 	class Link:
@@ -173,20 +172,20 @@ def refused_sources(slots):
 
 	link = Link()
 	count = 0
-	for release, build in client.RELEASES.items():
+	for installed, build in client.RELEASES.items():
 		for slot in ("A", "B"):
 			for mode in ("APP", "BOOT"):
 				for state in ("OK", "TRIAL"):
-					if release == "dev-12" and state == "OK":
+					if installed == source and state == "OK":
 						continue
 					link.lines = []
 					link.reply = (f"OQ5/1 {mode} {slot} 0000000F "
 						f"{build.length:08X} {build.crcs[slot]:08X} {state}")
-					reason = rejected(client.update, link, slots, install=True, release="dev-14")
-					expected = "requires confirmed DEV-12" if state == "OK" else "Unconfirmed application"
+					reason = rejected(client.update, link, slots, install=True, release=release)
+					expected = f"requires confirmed {source.upper()}" if state == "OK" else "Unconfirmed application"
 					check(expected in reason and link.lines == ["Q5?"])
 					count += 1
-	print("PASS", count, "DEV-14 upgrade refusals after one status query", flush=True)
+	print("PASS", count, release.upper(), "upgrade refusals after one status query", flush=True)
 
 
 def verify(raw, old, slots, names):

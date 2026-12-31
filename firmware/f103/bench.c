@@ -413,6 +413,9 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 	unsigned start = micros(), prior = start, progress = 0;
 #if OPENQ5_REVISION >= 11
 	unsigned previous = start, total = 0;
+#if OPENQ5_REVISION >= 15
+	unsigned measuring = 0;
+#endif
 #endif
 	const char *error = q5_reference_start(&reference);
 	if (error)
@@ -438,7 +441,17 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			// 80 steps/mm even 232 mm up and 10 mm down fit in 120 s.
 			total += (previous-now) & 0xffffff;
 			previous = now;
+#if OPENQ5_REVISION >= 15
+			// The separate center stroke can take 30,484 groups at
+			// 5 ms each. Start its timer only at the verified handoff.
+			if (!measuring && reference.center.phase == Q5_CENTER_DOWN) {
+				measuring = 1;
+				total = 0;
+			}
+			if (total >= (measuring ? 200000000u : 120000000u))
+#else
 			if (total >= 120000000)
+#endif
 #else
 			if (((start-now) & 0xffffff) >= 14000000)
 #endif
@@ -609,7 +622,11 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
 #ifdef OPENQ5_REFERENCE
+#if OPENQ5_REVISION >= 15
+	if (which == REFERENCE || which == CENTER) {
+#else
 	if (which == REFERENCE) {
+#endif
 		q5_reference_report(&reference);
 		scan_result();
 	}
@@ -659,7 +676,22 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 		block("WATCHDOG CHECK");
 		return;
 	}
-#ifdef OPENQ5_REFERENCE
+#if OPENQ5_REVISION >= 15
+	if (which == CENTER) {
+		// An unplugged active-low probe reads open. Check a manual
+		// press and release since boot before asking for local approval.
+		const Q5Switches *sw = &app->switches;
+		if (!sw->hits[3] || sw->hits[3] != sw->releases[3] || sw->stable || sw->prior) {
+			block("CHECK PROBE");
+			return;
+		}
+		if (!reference.center.valid) {
+			block("CENTER PROFILE");
+			return;
+		}
+		reference.center.requested = 1;
+	} else if (which != REFERENCE) {
+#elif defined(OPENQ5_REFERENCE)
 	if (which != REFERENCE) {
 #else
 	if (which != LOWER) {

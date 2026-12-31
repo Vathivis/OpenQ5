@@ -113,11 +113,12 @@ class Inputs(Transport):
 		self.input.extend((row+"\r\n").encode() for row in rows+["ok"])
 
 
-def faults():
+def faults(release="dev-14"):
 	for fail in ("", "power", "trial", "stop", "held", "tower", "other", "inverted", "extra", "reset",
 			"missed", "truncated", "stale", "timeout"):
 		wire = Inputs(fail)
-		session = Session(wire, release="dev-14", clock=lambda: wire.now, pause=wire.advance, report=lambda *_: None)
+		wire.release = release
+		session = Session(wire, release=release, clock=lambda: wire.now, pause=wire.advance, report=lambda *_: None)
 		if fail:
 			rejected(probe.observe, session)
 		else:

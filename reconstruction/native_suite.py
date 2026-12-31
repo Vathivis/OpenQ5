@@ -9,11 +9,11 @@ from time import monotonic
 
 TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "temperature", "saved_heat",
 	"feed", "executor", "override", "pulse_queue", "pulse_clock", "program_file", "level", "g33", "preview", "slicer",
-	"buffered", "correction", "extruder_origin", "rim", "retarget")
+	"buffered", "correction", "extruder_origin", "rim", "retarget", "center")
 
 
 def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False,
-		reference=False, park=False, full_home=False, contact=False, two_pass=False, dev14=False):
+		reference=False, park=False, full_home=False, contact=False, two_pass=False, dev14=False, dev15=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -185,9 +185,23 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		timing(prior, 13)
 		timing(candidate, 14)
 		publication(*candidate)
+	if dev15:
+		from bench_client_test import run as client
+		from center_board_test import verify as center_board
+		from center_client_test import verify as center_client
+		from firmware_f103 import images
+		from probe_client_test import faults as probe_faults
+		from usb_client import validate
+		client()
+		center_client()
+		probe_faults("dev-15")
+		candidate = images(True, revision=15)
+		for name, data in candidate[1].items():
+			validate(name, data, "dev-15")
+		center_board(*candidate)
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
 		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, DEV-10 {park}, "
-		f"DEV-11 {full_home}, DEV-12 {contact}, DEV-13 {two_pass}, DEV-14 {dev14}, {monotonic()-start:.1f} s")
+		f"DEV-11 {full_home}, DEV-12 {contact}, DEV-13 {two_pass}, DEV-14 {dev14}, DEV-15 {dev15}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -204,5 +218,6 @@ if __name__ == "__main__":
 	parser.add_argument("--contact", action="store_true", help="replay the DEV-11 last switch timing on DEV-12")
 	parser.add_argument("--two-pass", action="store_true", help="check the DEV-13 origin and the first planned line")
 	parser.add_argument("--dev14", action="store_true", help="check DEV-14 card checks, panel deadlines, homing, timer events and saved grids in the emulator")
+	parser.add_argument("--dev15", action="store_true", help="check the DEV-15 center contact and the PC client without hardware")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact, args.two_pass, args.dev14)
+	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact, args.two_pass, args.dev14, args.dev15)

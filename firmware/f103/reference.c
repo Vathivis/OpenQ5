@@ -33,6 +33,9 @@ int q5_reference_begin(Q5Reference *r, const Q5Delta *d, const Q5Machine *m) {
 	r->dda.left = r->travel_us = 0;
 #endif
 	r->contact = r->up = 0;
+#if OPENQ5_REVISION >= 15
+	q5_center_setup(&r->center, d, m);
+#endif
 	r->home.fast_us = PERIOD;
 	r->home.delay_us = 3*PERIOD;
 	return 1;
@@ -90,6 +93,10 @@ const char *q5_reference_poll(Q5Reference *r) {
 	if (!input_modes())
 		return "INPUT MODE";
 	unsigned now = inputs();
+#if OPENQ5_REVISION >= 15
+	if (r->center.phase != Q5_CENTER_IDLE)
+		return q5_center_poll(&r->center, now);
+#endif
 	if (now & Q5_HOME_PROBE)
 		return "PROBE";
 #if OPENQ5_REVISION >= 13
@@ -142,6 +149,15 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 		const char *error = q5_reference_poll(r);
 		if (error)
 			return error;
+#if OPENQ5_REVISION >= 15
+		if (r->center.phase != Q5_CENTER_IDLE) {
+			// A contact can arrive after the tick chose to step. Keep
+			// the scheduled hold. No reservation or edge to undo here.
+			if (!r->up && r->center.latched)
+				return 0;
+			break;
+		}
+#endif
 		unsigned contact = r->up ? mask & r->contact : 0;
 		if (!contact)
 			break;
@@ -186,8 +202,15 @@ static const char *pulse(Q5Reference *r, unsigned mask, unsigned *pulses) {
 	BSRR(GPIOB) = b << 16;
 	diag_delay_us(5);
 	++*pulses;
-	for (unsigned i = 0; i < 3; ++i)
-		r->counts[r->home.phase-Q5_HOME_SEEK][i] += (mask >> i) & 1u;
+#if OPENQ5_REVISION >= 15
+	if (r->center.phase == Q5_CENTER_DOWN)
+		++r->center.down;
+	else if (r->center.phase == Q5_CENTER_UP)
+		++r->center.up;
+	else
+#endif
+		for (unsigned i = 0; i < 3; ++i)
+			r->counts[r->home.phase-Q5_HOME_SEEK][i] += (mask >> i) & 1u;
 	if (!high)
 		return "STEP HIGH";
 	if (!q5_bench_pins(1))
@@ -225,6 +248,45 @@ static const char *park(Q5Reference *r, unsigned raw, unsigned *pulses) {
 }
 #endif
 
+#if OPENQ5_REVISION >= 15
+// Require the previously completed center line and its actual pulse counts.
+// The position cannot be supplied by a USB request or by the simulator.
+static const char *begin_center(Q5Reference *r) {
+	if (r->up || r->home.phase != Q5_HOME_DONE || r->home.fault)
+		return "CENTER ORIGIN";
+	for (unsigned i = 0; i < 3; ++i) {
+		int32_t aligned = r->counts[Q5_HOME_ALIGN-Q5_HOME_SEEK][i];
+		int32_t sent = r->counts[Q5_HOME_DONE-Q5_HOME_SEEK][i];
+		int32_t contact = r->geometry->ceiling[i]+r->geometry->trim[i];
+		if (sent != Q5_TRAVEL || contact-aligned-sent != r->path.last[i])
+			return "CENTER STEPS";
+	}
+	r->travel_us = PERIOD;
+	return q5_center_start(&r->center, &r->path.line.to);
+}
+
+static const char *center_tick(Q5Reference *r, unsigned raw, unsigned elapsed_us, unsigned *pulses) {
+	if (elapsed_us < PERIOD || elapsed_us > PERIOD+1000)
+		return "CENTER TIME";
+	unsigned step;
+	const char *error = q5_center_tick(&r->center, raw, &step);
+	if (error)
+		return error;
+	if (r->center.phase == Q5_CENTER_DONE) {
+		r->travel_us = 0;
+		return q5_reference_poll(r);
+	}
+	if (r->center.phase == Q5_CENTER_UP && !r->up) {
+		if (step || !set_direction(r, 1, 0))
+			return "DIRECTION";
+		return q5_reference_poll(r);
+	}
+	if (r->up != (r->center.phase == Q5_CENTER_UP))
+		return "DIRECTION";
+	return step ? pulse(r, step, pulses) : 0;
+}
+#endif
+
 #if OPENQ5_REVISION >= 13
 // The example after homing is one fixed vertical line. Keep all drives
 // enabled. Each event must lower all three towers by exactly one step.
@@ -235,6 +297,10 @@ static const char *next_travel(Q5Reference *r) {
 		int next = q5_path_next(&r->path, &segment);
 		if (!next) {
 			r->travel_us = 0;
+#if OPENQ5_REVISION >= 15
+			if (r->center.requested)
+				return begin_center(r);
+#endif
 			return sent == Q5_TRAVEL ? 0 : "SHORT PATH";
 		}
 		if (next < 0 || !q5_dda_begin(&r->dda, &segment) || r->dda.direction ||
@@ -275,6 +341,10 @@ static const char *begin_travel(Q5Reference *r) {
 const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pulses) {
 	Q5Home *h = &r->home;
 	unsigned prior = h->phase, raw = inputs();
+#if OPENQ5_REVISION >= 15
+	if (r->center.phase != Q5_CENTER_IDLE)
+		return center_tick(r, raw, elapsed_us, pulses);
+#endif
 	if (raw & Q5_HOME_PROBE)
 		return "PROBE";
 #if OPENQ5_REVISION >= 13
@@ -321,8 +391,19 @@ const char *q5_reference_tick(Q5Reference *r, unsigned elapsed_us, unsigned *pul
 	}
 #endif
 	r->contact = 0;
-	if (q5_home_tick(h, raw, elapsed_us) == Q5_HOME_FAILED)
+	if (q5_home_tick(h, raw, elapsed_us) == Q5_HOME_FAILED) {
+#if OPENQ5_REVISION >= 15
+		if (h->fault == Q5_HOME_UNSTABLE) {
+			if (h->age[0] > 8)
+				return "UNSTABLE X";
+			if (h->age[1] > 8)
+				return "UNSTABLE Y";
+			if (h->age[2] > 8)
+				return "UNSTABLE Z";
+		}
+#endif
 		return fault(h->fault);
+	}
 	if (h->phase == Q5_HOME_DONE) {
 		if (inputs())
 			return "FINAL INPUT";
@@ -370,4 +451,13 @@ void q5_reference_report(const Q5Reference *r) {
 		number(append(p, " Z:"), r->counts[i][2]);
 		q5_line(text);
 	}
+#if OPENQ5_REVISION >= 15
+	if (r->center.requested) {
+		char text[60];
+		char *p = number(append(text, "CENTER DOWN:"), r->center.down);
+		p = number(append(p, " UP:"), r->center.up);
+		number(append(p, " Z:"), r->center.z);
+		q5_line(text);
+	}
+#endif
 }
