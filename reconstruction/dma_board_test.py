@@ -263,7 +263,7 @@ def locked(image, slot):
 	check(not b.watch and not b.enabled and not b.edges and not b.directions)
 	b = fast.fixture(image, slot)
 	rows = b.send()
-	check(rows == ["CHECKING LOCKED", "WINDOWS 160 SINGLE 0 MAXUS 350 D10 11 SLOW 0 LATE 0 LAGUS 0 GUARD OK",
+	check(rows == ["CHECKING LOCKED", *b.watch_clock_report, "WINDOWS 160 SINGLE 0 MAXUS 350 D10 11 SLOW 0 LATE 0 LAGUS 0 GUARD OK",
 		"DONE TIMER 0 LOCKED RESET"], rows)
 	b.windows(160)
 	b.dma_idle()

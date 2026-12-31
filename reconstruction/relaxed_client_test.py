@@ -2,13 +2,14 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise the shared DEV-20 through DEV-22 bench rules with scripted replies only."""
+"""Exercise the shared DEV-20 through DEV-23 bench rules with scripted replies only."""
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from bench_client import CENTER_SETTINGS, LONG_PANEL_RELEASES, Session, check_reference, check_relaxed_scan, require
+from bench_client import (CENTER_SETTINGS, LONG_PANEL_RELEASES, WATCH_CLOCK, Session, check_reference,
+	check_relaxed_scan, require)
 from edge_client_test import BASELINE, OBSERVED, EdgeBench, seek_rows
 from fast_client_test import FAST_SEEK, FastBench, HandProbe, fake_pair, no_contacts, refused
 from probe_client import observe
@@ -183,7 +184,8 @@ def sessions(release=RELEASE):
 		"Alternate homing profile did not use only its saved normal limit")
 	no_contacts(bench("reference", motion("reference", trims=CUSTOM_TRIMS), trims=CUSTOM_TRIMS, stock=False),
 		error="First contact outside saved limit")
-	for action, rows in (("watch", ["CHECKING LOCKED", scan(), "DONE TIMER 0 LOCKED RESET"]),
+	clock = [WATCH_CLOCK] if release == "dev-23" else []
+	for action, rows in (("watch", ["CHECKING LOCKED", *clock, scan(), "DONE TIMER 0 LOCKED RESET"]),
 			("sense", ["CHECKING LOCKED", "SAMPLING LOCKED", scan(elapsed=3999, slow=0), "ok"])):
 		wire = bench(action, rows)
 		wire.run()
@@ -226,7 +228,7 @@ def panel_window(release):
 
 
 def verify(revision=20):
-	require(revision in (20, 21, 22), "Expected DEV-20 through DEV-22")
+	require(revision in (20, 21, 22, 23), "Expected DEV-20 through DEV-23")
 	release = f"dev-{revision}"
 	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	timing()

@@ -34,6 +34,7 @@ EDGE_HOME = OUT/"dev19"
 RELAXED = OUT/"dev20"
 MINUTE = OUT/"dev21"
 RINGS = OUT/"dev22"
+FULL_SPEED = OUT/"dev23"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -81,6 +82,7 @@ TARGETS[19] = (EDGE_HOME, TARGETS[18][1])
 TARGETS[20] = (RELAXED, TARGETS[19][1])
 TARGETS[21] = (MINUTE, TARGETS[20][1])
 TARGETS[22] = (RINGS, TARGETS[21][1]+(NATIVE/"rings.c", NATIVE/"adc_dma.c"))
+TARGETS[23] = (FULL_SPEED, TARGETS[22][1])
 
 
 def application(revision):
@@ -160,6 +162,8 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 						check((symbol in syms) == (revision >= 22), "Unexpected DMA or ring service", symbol)
 					for label in (b"ADC DMA?\0", b"BENCH RINGS\0", b"PROBE 208 POINTS\0"):
 						check((label in data) == (revision >= 22), "Unexpected DMA or ring label", label)
+					check(("q5_bench_report_clock" in syms) == (revision >= 23), "Unexpected clock report")
+					check((b"CLOCK HSE PLL9 CFGR:\0" in data) == (revision >= 23), "Unexpected clock label")
 					if revision >= 20:
 						failure = b"ADC DMA\0" if revision >= 22 else b"ADC TIMEOUT\0"
 						check(b"ADC RAIL\0" in data and failure in data

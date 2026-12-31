@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import time
 
-from grid_results import (GRIDS, PAIRED_PROBE_RELEASES, RINGS_RELEASE, RINGS_ROW_COUNT, RINGS_TOTAL,
+from grid_results import (GRIDS, PAIRED_PROBE_RELEASES, RINGS_RELEASES, RINGS_ROW_COUNT, RINGS_TOTAL,
 	check_grid, inner_mean, save)
 import usb_client as usb
 from usb_client import UpdateError, require
@@ -20,7 +20,7 @@ REFERENCE_ACTIONS = ("reference", "center", *SURVEY_ACTIONS)
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
 	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)},
 	"dev-15": ("watch", "reference", "sense", "center"),
-	**dict.fromkeys(GRIDS, GRID_ACTIONS), RINGS_RELEASE: (*GRID_ACTIONS, "rings", "dma")}
+	**dict.fromkeys(GRIDS, GRID_ACTIONS), **dict.fromkeys(RINGS_RELEASES, (*GRID_ACTIONS, "rings", "dma"))}
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -44,13 +44,14 @@ COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
 FAST_SCAN_MAX_US = 525
 FAST_STEP_MIN_US = 625
-RELAXED_PROBE_RELEASES = ("dev-20", "dev-21", RINGS_RELEASE)
-LONG_PANEL_RELEASES = ("dev-21", RINGS_RELEASE)
+RELAXED_PROBE_RELEASES = ("dev-20", "dev-21", *RINGS_RELEASES)
+LONG_PANEL_RELEASES = ("dev-21", *RINGS_RELEASES)
 FAST_PROBE_RELEASES = ("dev-18", "dev-19", *RELAXED_PROBE_RELEASES)
 INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
+WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
 # DEV-19 fixed-profile geometry gives a maximum excursion for each
@@ -179,7 +180,7 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	counts = [phase_counts(phase, row) for phase, row in zip(phases, rows)]
 	require(not center or release in CONTACT_BUILDS, "Unknown center cycle")
 	require(not grid or (release in GRIDS and not center and not rings), "Unknown grid cycle")
-	require(not rings or (release == RINGS_RELEASE and not center), "Unknown ring survey cycle")
+	require(not rings or (release in RINGS_RELEASES and not center), "Unknown ring survey cycle")
 	survey = grid or rings
 	size = GRIDS[release][0] if grid else 0
 	report_rows = RINGS_ROW_COUNT if rings else size
@@ -304,7 +305,7 @@ class Session:
 		raise TimeoutError("Missing or incomplete reply")
 
 	def query(self, command):
-		require(command in READS or (command == "ADC DMA?" and self.release == RINGS_RELEASE), "Unknown query")
+		require(command in READS or (command == "ADC DMA?" and self.release in RINGS_RELEASES), "Unknown query")
 		self.link.send(command)
 		end = self.clock()+15
 		rows = []
@@ -372,6 +373,19 @@ class Session:
 		row = self.read_line(end)
 		if test in ("timer", "watch"):
 			if test == "watch" and self.release in FAST_PROBE_RELEASES:
+				if self.release == "dev-23":
+					if row != WATCH_CLOCK:
+						# An armed WATCH can fail before clock readback. The
+						# failure still has a guard and a final lock report.
+						guard = RELAXED_SCAN.fullmatch(row)
+						require(guard and guard[8] != "OK", "Missing or unexpected 72 MHz clock readback")
+						self.report(row)
+						abort = self.read_line(end)
+						require(abort == "ABORT TIMER 0 LOCKED RESET", "Missing WATCH abort report")
+						self.report(abort)
+						raise UpdateError(f"Cold input guard failed. {guard[8]}")
+					self.report(row)
+					row = self.read_line(end)
 				if self.release in RELAXED_PROBE_RELEASES:
 					check_relaxed_scan(row, fast=True, report=self.report)
 				else:

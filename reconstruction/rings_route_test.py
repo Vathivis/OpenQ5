@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Compare all DEV-22 ring points, step groups and measurements offline."""
+"""Compare all ring points, step groups and measurements offline."""
 from itertools import batched, pairwise, repeat
 from math import cos, hypot, pi, sin, trunc
 from pathlib import Path
@@ -161,11 +161,11 @@ def cycle(arm, geometry, points, nodes):
 	return bytes(snapshot), unpack("<7I", arm.memory(STATE, 28)), tuple(measured), edges, ticks
 
 
-def run():
+def run(*, revision=22):
 	fixture = Path(__file__).with_name("rings_route_fixture.c")
 	other = (fixture.with_name("fast_route_fixture.c"), fixture.with_name("native_repeat_grid_fixture.c"))
-	arm = Algorithms("rings-route-check", "grid_cycle", "grid_route", "level", "center", "homing", "path", "survey",
-		"delta", "rings", extra=(fixture, *other), revision=22)
+	arm = Algorithms(f"rings-route-check-{revision}", "grid_cycle", "grid_route", "level", "center", "homing", "path", "survey",
+		"delta", "rings", extra=(fixture, *other), revision=revision)
 	nodes = locations(arm)
 	points = [CENTER, *((x, y, CLEARANCE) for x, y, _ in nodes), CENTER]
 	geometry = setup(arm)

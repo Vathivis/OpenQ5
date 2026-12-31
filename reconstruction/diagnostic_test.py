@@ -152,6 +152,9 @@ class Board:
 	def rx_interrupt(self):
 		return False
 
+	def expected_brr(self):
+		return 69
+
 	def write(self, u, access, addr, width, value, _):
 		check(u.reg_read(arm.UC_ARM_REG_PRIMASK) == 1 or self.rx_interrupt(), "Interrupts enabled", hex(addr))
 		self.guard.write(addr, value)
@@ -159,7 +162,7 @@ class Board:
 			self.sensors.reset_spi()
 		if addr == USART+4:
 			check(width == 2 and self.get(USART+12, 2) == (0x202c if self.rx_interrupt() else 0x200c)
-				and self.get(USART+8, 2) == 69)
+				and self.get(USART+8, 2) == self.expected_brr())
 			self.tx.append(value)
 			self.empty = 0
 			return

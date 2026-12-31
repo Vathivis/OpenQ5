@@ -7,7 +7,8 @@ from usb_client import require
 
 # Release, fixed grid width, XY pulse groups and survey time budget.
 RINGS_RELEASE = "dev-22"
-PAIRED_PROBE_RELEASES = ("dev-17", "dev-18", "dev-19", "dev-20", "dev-21", RINGS_RELEASE)
+RINGS_RELEASES = (RINGS_RELEASE, "dev-23")
+PAIRED_PROBE_RELEASES = ("dev-17", "dev-18", "dev-19", "dev-20", "dev-21", *RINGS_RELEASES)
 GRIDS = {"dev-16": (5, 84623, 960), **dict.fromkeys(PAIRED_PROBE_RELEASES, (10, 149898, 1920))}
 RINGS_RADII = (83, 89, 95)
 RING_POINTS = 36
@@ -24,7 +25,7 @@ EXACT_COSINE_HALVES = {0: 2, 180: 1, 270: 0, 360: -1, 540: -2, 720: -1, 810: 0, 
 
 def check_grid(rows, release="dev-16", *, rings=False):
 	require(release in GRIDS, "Unknown grid release")
-	require(not rings or release == RINGS_RELEASE, "Unknown ring survey release")
+	require(not rings or release in RINGS_RELEASES, "Unknown ring survey release")
 	size, xy, _ = GRIDS[release]
 	label, count, report_rows = "GRID", size*size, size
 	if rings:

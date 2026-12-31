@@ -1,8 +1,8 @@
 # Cold bed survey
 
-DEV-17 through DEV-22 can measure 100 switch positions on the FLSUN Q5. DEV-22 also has a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+DEV-17 through DEV-23 can measure 100 switch positions on the FLSUN Q5. DEV-22 and DEV-23 also have a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) and is confirmed in slot A. [DEV-20](#dev-20-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-22 passed the locked DMA checks](#dev-22-on-the-q5) in slot B. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## DEV-22 three-ring survey
 
@@ -178,7 +178,7 @@ Both contacts must be between Z18.0000 and Z20.5000 mm. The slow contact must be
 
 The [PC receiver](../reconstruction/bench_client.py) checks five homing phases, the motion totals, all grid rows and any ring blocks, the sensor report and the final lock. It waits for the watchdog restart, the confirmed image, locked outputs, open inputs and cold readings before it presents the heights. A successful center test shows both contacts. For a grid the controller reports only the slow heights. The PC cannot check the first-to-second difference on each grid point independently.
 
-For a center reading in steps, total descent and ascent must each equal 16,682 + 160 − Z. For a grid, each point contributes 1,880 + 160 − Z to the count in each direction. The 100 backoffs contribute 16,000 steps. The first contact cancels out of this sum. The aggregate check cannot detect two opposite height errors that cancel. Commanded steps do not detect a slipping belt or a missed motor step.
+For a center reading in steps, total descent and ascent must each equal 16,682 + 160 − Z. For a grid, each point contributes 1,880 + 160 − Z to the count in each direction. The backoffs contribute 16,000 steps for 100 points or 33,280 for 208 points in each direction. The first contact cancels out of this sum. The aggregate check cannot detect two opposite height errors that cancel. Commanded steps do not detect a slipping belt or a missed motor step.
 
 For DEV-17 at the saved contact height of 1,480 steps, each point uses 400 steps down, 160 up, 160 down and 400 up. With 291,502 motion groups after homing, the scheduled pulse intervals alone total 1,443.906 seconds. Allow additional time for stationary checks, calculations, homing and restart. The firmware limits homing to 120 seconds and the remaining grid cycle to 1,920 seconds. The center test has its own 200-second limit after homing.
 
@@ -189,6 +189,15 @@ The optional `--save-grid` argument selects a new CSV file on the PC. The [expor
 Open [the survey viewer](../tools/q5-survey.html) locally and select **Open survey CSV**. It checks all coordinates, step counts, heights and differences before drawing the dots. Use the slider or select a dot to inspect a point in travel order. **View example** shows simulated data and labels it as such. The viewer has no USB connection.
 
 ## Fast checks
+
+For DEV-23, the first command checks the 208-point route, the original grid and the PC reports. The second runs the [locked clock tests](../reconstruction/clock72_board_test.py), including the failure cases, and checks both USB images. Both commands run offline.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev23
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 23
+```
+
+### DEV-22 checks
 
 For DEV-22, run the first command for both ARM routes and the PC reports. The second runs the [viewer checks](../reconstruction/survey_view_test.py) with Node.js. The last builds both slots twice and tests the [linked board](../reconstruction/rings_board_test.py), [DMA model](../reconstruction/dma_board_test.py), USB installation and recovery. All three commands run offline.
 
@@ -257,6 +266,12 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-22 on the Q5
+
+The USB monitor received the 73,600-byte image in RAM and wrote it to B. The trial passed. Confirmation took 3.425 seconds. Both the monitor and the application selected B, sequence 22, CRC `689A00A8`. A retained DEV-21.
+
+The [DMA comparison](F103-clocks.md#dma-results-on-the-q5) and both 160-window tests ran with the outputs locked. The watchdog restarted the Q5. All four switches were open. The serial port reported zero errors and zero dropped bytes. The SD profile remained at grid 10 and rim 0. No probe or motor test ran on this build.
 
 ## DEV-21 on the Q5
 

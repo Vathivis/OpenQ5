@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Check DEV-22 admission, linked reports, ADC transfers and both routes offline."""
+"""Check ring survey admission, linked reports, ADC transfers and both routes offline."""
 from struct import pack, pack_into
 from unittest.mock import patch
 
@@ -55,11 +55,11 @@ def admission(image):
 	print("PASS both profile and probe gates, RINGS approval and DMA abort before group 65, no heights", flush=True)
 
 
-def symbols(slot):
+def symbols(slot, directory):
 	# The executor has a different local function also named finish.
 	result = {}
 	unit = ""
-	with (RINGS/(slot+".elf")).open("rb") as f:
+	with (directory/(slot+".elf")).open("rb") as f:
 		for symbol in ELFFile(f).get_section_by_name(".symtab").iter_symbols():
 			if symbol.entry.st_info.type == "STT_FILE":
 				unit = symbol.name
@@ -76,7 +76,7 @@ def report(image, slot, completed):
 	# survey comes from the full route. Home and timing counters are fixtures.
 	snapshot, layout, heights, edges, ticks = completed
 	size, counts, grid, route, link, destination, values = layout
-	s = symbols(slot)
+	s = symbols(slot, fast.Fast.output)
 	check(size == s["size"] and grid+len(snapshot) <= size)
 	base = s["reference"]+grid
 	phases = ((22617, 19006, 13763), (160,)*3, (159, 162, 160), (186, 178, 160), (640,)*3)
@@ -114,7 +114,8 @@ def report(image, slot, completed):
 			check(not any(row.startswith(("ROW ", "RING ")) for row in rows))
 		else:
 			check(rows[:-2] == expected[6:-2] and rows[-1] == expected[-1], rows)
-			check(client.ring_bench(expected[:6]+rows).run() == heights)
+			wire = relaxed_client_test.RelaxedBench("rings", expected[:6]+rows, release=b.release_id)
+			check(wire.run() == heights)
 			check(len(b.tx)*10 < 115200//4)
 	print("PASS", slot, "linked report to PC, all 208 values, corrupt final contact, input and mode stops", flush=True)
 

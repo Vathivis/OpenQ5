@@ -23,7 +23,7 @@ import relaxed_home_test
 from usb_f103 import SLOTS, PREFIX, unpack_slot
 
 
-def heartbeat(slot, data, directory):
+def heartbeat(slot, data, directory, *, fast_ticks=8):
 	# Run the shipping receiver against the 24-bit downcounter at both
 	# clock rates. A late byte cannot revive an expired session.
 	with (directory/(slot+".elf")).open("rb") as f:
@@ -31,8 +31,8 @@ def heartbeat(slot, data, directory):
 	m = Machine({SLOTS[slot]: bytes(PREFIX)+data}, {})
 	last = SRAM+0xd000
 	check(symbols["__bss_end"] < last)
-	for ticks in (1, 8):
-		m.write(symbols["fast"], int(ticks == 8))
+	for ticks in (1, fast_ticks):
+		m.write(symbols["fast"], int(ticks != 1))
 		for age, byte, expected in ((150000, None, 1), (499999, None, 1), (500000, None, 0),
 				(499999, 46, 1), (500000, 46, 0), (1, 77, 0), (1, 0x12e, 0)):
 			then = 256
@@ -51,7 +51,7 @@ def heartbeat(slot, data, directory):
 class Relaxed(fast.Fast):
 	def advance_us(self, us):
 		self.clock += us
-		self.fast += us*8
+		self.fast += us*self.ticks_per_us
 		self.put(COUNTER, (self.started_with-self.fast) & fast.MASK, 4)
 
 	def observe(self, slot):

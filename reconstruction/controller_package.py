@@ -16,13 +16,13 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 22
+LATEST = 23
 
 # Active slot and confirmed sequence before the recorded or proposed installation.
 INSTALL_START = {4: ("A", 5), 5: ("B", 6), 6: ("A", 7), 7: ("B", 8), 8: ("A", 9),
 	9: ("B", 10), 10: ("A", 11), 11: ("B", 12), 12: ("A", 13), 13: ("B", 14),
 	14: ("B", 14), 15: ("A", 15), 16: ("B", 16), 17: ("B", 16), 18: ("A", 17), 19: ("B", 18),
-	20: ("A", 19), 21: ("B", 20), 22: ("A", 21)}
+	20: ("A", 19), 21: ("B", 20), 22: ("A", 21), 23: ("B", 22)}
 
 
 def previous(revision):
@@ -166,6 +166,11 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		check(target(backup, other, seq-1) == client.Image("B", 20, 70928, 0x4011e373), "Expected DEV-20 B20 backup")
 		check((destination.slot, destination.sequence, client.identify(destination)) == ("B", 22, release), "Expected DEV-22 B22 target")
 		print("PASS initial DEV-21 A21 and DEV-20 B20, target DEV-22 B22", flush=True)
+	if revision == 23:
+		check(prior == client.Image("B", 22, 73600, 0x689a00a8), "Expected DEV-22 B22 source")
+		check(target(backup, other, seq-1) == client.Image("A", 21, 70928, 0xbdd311ce), "Expected DEV-21 A21 backup")
+		check((destination.slot, destination.sequence, client.identify(destination)) == ("A", 23, release), "Expected DEV-23 A23 target")
+		print("PASS initial DEV-22 B22 and DEV-21 A21, target DEV-23 A23", flush=True)
 
 	def preserved(board):
 		offset = usb.SLOTS[active]-ORIGIN
@@ -193,7 +198,7 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	rejected(client.update, link, slots, install=True, release=earlier)
 	rejected(client.update, link, {**slots, other: old[other]}, install=True, release=release)
 	check(not cable.records and b.cold_image() == ab)
-	if revision in (9, 21, 22):
+	if revision in (9, 21, 22, 23):
 		# The previous panel timeout or cancellation left the real application stopped.
 		# Check the locked restart before attempting the normal upgrade.
 		b.expect("M112", "Error:Stopped. Outputs locked.")
@@ -317,6 +322,18 @@ def package(with_previous=False, *, revision=FIRST):
 	if revision == 22:
 		from rings_board_test import verify as rings_tests
 		tests[22] = lambda raw, slots, names: rings_tests((raw, slots, names))
+	if revision == 23:
+		from clock72_board_test import verify as clock_board_tests
+		from clock72_client_test import verify as clock_client_tests
+		from clock_profile_test import verify as idle_clock_tests
+		clock_client_tests()
+
+		def verify_clocks(raw, slots, names):
+			image = (raw, slots, names)
+			idle_clock_tests(image, 23)
+			clock_board_tests(image)
+
+		tests[23] = verify_clocks
 	check(revision in tests)
 	backup_revision = {14: 11, 15: 12, 16: 14, 18: 15}.get(revision, previous(revision)-1)
 	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, previous(revision), backup_revision))

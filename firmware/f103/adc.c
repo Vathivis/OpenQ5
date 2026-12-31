@@ -4,6 +4,9 @@
 #include "../../diagnostic/f103/sensors.c"
 #undef diag_temperatures
 #include "firmware.h"
+#if OPENQ5_REVISION >= 18
+#include "bench_clock.h"
+#endif
 
 static const char *fault;
 
@@ -17,8 +20,8 @@ static void power_up(void) {
 	// HSI 8 MHz with PCLK2 / 2. Wait for stabilization and at least
 	// two ADC clock cycles before calibration (RM0008 sections 11.3-4).
 #if OPENQ5_REVISION >= 18
-	// The cold motion check recalibrates with HCLK at 64 MHz.
-	diag_delay_us((REG32(RCC+4) & 12u) == 8 ? 80 : 10);
+	// Scale the 8 MHz delay loop with HCLK. Allow at least 10 us.
+	diag_delay_us((REG32(RCC+4) & 12u) == 8 ? 10*Q5_FAST_TICKS : 10);
 #else
 	diag_delay_us(10);
 #endif

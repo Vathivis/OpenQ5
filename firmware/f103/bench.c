@@ -589,8 +589,8 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 			// Sum short intervals across the 24-bit timer wraps. At
 			// 80 steps/mm even 232 mm up and 10 mm down fit in 120 s.
 #if OPENQ5_REVISION >= 18
-			// AHB/8 now supplies eight counts per microsecond. Retain the
-			// fractional time across polls and 24-bit downcounter wraps.
+			// Retain fractional microseconds across polls and wraps
+			// of the 24-bit AHB/8 counter.
 			fraction += (previous-now) & Q5_COUNTER_MASK;
 			total += fraction/Q5_FAST_TICKS;
 			fraction %= Q5_FAST_TICKS;
@@ -872,12 +872,16 @@ static void grid_report(const Q5GridCycle *g, int ok) {
 static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
 	q5_stop(app);
 #if OPENQ5_REVISION >= 18
-	diag_delay_us(80);
+	diag_delay_us(10*Q5_FAST_TICKS);
 #else
 	diag_delay_us(10);
 #endif
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#if OPENQ5_REVISION >= 23
+	if (which == TIMER && ok)
+		q5_bench_report_clock();
+#endif
 #if OPENQ5_REVISION >= 18
 	if (which == TIMER)
 		scan_result();

@@ -145,6 +145,11 @@ RELEASES = {
 			"A": "401c91d626352a3f0739d415a3f95c1639452283088a419f847109b5d713a8a2",
 			"B": "1c40ac493756ee31ddb9610e6aeffcf420a6ebd6e948ca0231afffcab7dda268",
 		}, 73600, {"A": 0x6c8a2d91, "B": 0x689a00a8}),
+	"dev-23": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-23",
+		Path("build/openq5-f103/dev23/OpenQ5-F103-DEV-23.zip"), {
+			"A": "776f5bea3e81cc9518fa4678028adc63ddedb2e2d28826618ed3a425cf73393a",
+			"B": "52676b6d0ba9400c0ccc10ac8c2d97783217eee9e59aa0e24fa9af8bbbc42fe4",
+		}, 73828, {"A": 0x2021a007, "B": 0x19d61430}),
 }
 
 
@@ -336,7 +341,7 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 	# would erase the retained recovery slot. Check before entering USB1.
 	previous = {"dev-14": "dev-12", "dev-15": "dev-14", "dev-16": "dev-15", "dev-17": "dev-15",
 		"dev-18": "dev-17", "dev-19": "dev-18", "dev-20": "dev-19", "dev-21": "dev-20",
-		"dev-22": "dev-21"}.get(release)
+		"dev-22": "dev-21", "dev-23": "dev-22"}.get(release)
 	if install and previous:
 		require(source == previous,
 			f"{release.upper()} install requires confirmed {previous.upper()}. Check status before retrying.")

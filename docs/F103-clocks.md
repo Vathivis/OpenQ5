@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**OpenQ5 starts at 8 MHz. DEV-18 through DEV-22 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-23 selects [72 MHz](#dev-23-at-72-mhz) during fast bench tests. DEV-18 through DEV-22 use [64 MHz](#dev-18-fast-clock) for those tests.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 
@@ -63,6 +63,41 @@ With DEV-22 confirmed and the outputs locked, `ADC DMA?` returns one fresh set o
 ```powershell
 uv run --offline --python 3.15t reconstruction/bench_client.py dma --release dev-22 --port COM7
 ```
+
+### DMA results on the Q5
+
+On DEV-22 the PC alternated 16 DMA requests with 16 calibrated polling checks at 8 MHz. The ADC used 239.5 sample cycles for both. Each DMA result used 16 pairs. Each polling result used 64 pairs.
+
+| Input | Mean DMA count | Mean polled count | Largest absolute difference between adjacent results |
+| --- | ---: | ---: | ---: |
+| Nozzle | 3933.2500 | 3931.9375 | 6 |
+| Bed | 3939.8750 | 3939.2500 | 9 |
+
+The windows used different samples at different times. This comparison checks the two acquisition methods on a cold machine. It does not calibrate the thermistors.
+
+| Locked check, 160 windows per run | DEV-21 polling | DEV-22 DMA | Reduction in maximum time |
+| --- | ---: | ---: | ---: |
+| Idle at 8 MHz | 2,778 µs | 2,412 µs | 13.2% |
+| Fast at 64 MHz | 398 µs | 274 µs | 31.2% |
+
+Each value is the longest complete sensor and touch check in that run. There were no slow-window warnings or serial errors on DEV-22. The watchdog restarted the controller with the outputs locked.
+
+## DEV-23 at 72 MHz
+
+The [bench clock code](../firmware/f103/bench_clock.c) uses the Q5 external 8 MHz crystal and the same ×9 multiplier as [stock startup](../src/f103/platform.c). The CPU and AHB run at the nominal maximum specified for the [STM32F103xE](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=13). The firmware keeps the internal clock on. It waits for the crystal and PLL, selects two flash wait states with prefetch and checks the clock selection. The outputs stay off until the checks pass.
+
+| Peripheral | Fast clock or setting | Use |
+| --- | ---: | --- |
+| APB1 | 9 MHz | HCLK divided by eight |
+| USART3 | BRR 78 | About 115,385 baud for the 115,200 baud USB adapter |
+| SPI2 | 562.5 kHz | Touch input at APB1 divided by 16 |
+| APB2 | 72 MHz | ADC clock source |
+| ADC1 | 12 MHz | 32 conversions at 68 cycles each take about 181.3 µs |
+| SysTick | 9 MHz | Nine counts per microsecond, wrap every 1.864 seconds |
+
+The firmware still schedules a minimum of 625 µs between step groups. The [PC client](../reconstruction/bench_client.py) requires `CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9` before it accepts the locked watchdog result. The controller reads the clock selection and serial divider from the registers. The tick count is the conversion factor in the firmware. These checks do not measure oscillator error.
+
+A failed clock switch or ADC calibration stops the test. The PC reports a guard and locked abort when the serial link can carry them. It sends no retry. Startup, the USB1 monitor, idle commands, the SD check and the panel prompt always use the original clock.
 
 ## Why the idle settings stay separate
 

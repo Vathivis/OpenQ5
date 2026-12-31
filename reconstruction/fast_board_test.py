@@ -24,6 +24,7 @@ FLASH_ACR, CFGR = 0x40022000, RCC+4
 PLL = 14 << 18
 DIV = (6 << 8) | (2 << 14)
 MASK = 0xffffff
+RELAXED_RELEASES = ("dev-20", "dev-21", "dev-22", "dev-23")
 
 
 class FastGuard(ref.TowerGuard):
@@ -41,6 +42,8 @@ class Fast(Prehome):
 	release_id = "dev-18"
 	output = FAST_PROBE
 	sample_probe = Center.sample_probe
+	ticks_per_us = 8
+	watch_clock_report = ()
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
@@ -55,29 +58,34 @@ class Fast(Prehome):
 		if self.fault == "chatter" and self.stage == 0 and self.contacts & 4 and not self.closed:
 			self.closed = self.clock
 
+	def clock_write(self, addr, width, value):
+		if addr == FLASH_ACR:
+			self.guard.check_idle()
+			check(not self.enabled and not self.changes and value == 18)
+			self.changes.append(("latency", value))
+			return True
+		if addr == RCC:
+			self.guard.check_idle()
+			check(self.get(CFGR) == PLL and value & (1 << 24))
+			self.changes.append(("pll", value))
+		if addr == CFGR:
+			self.guard.check_idle()
+			check(self.get(FLASH_ACR) & 31 == 18)
+			check(not self.get(RCC+0x14) & 1024 and not self.get(ADC+8))
+			check(self.get(RCC+0x14) & 256, "FSMC lost its clock")
+			expected = (PLL, PLL | DIV, PLL | DIV | 2)
+			check(value == expected[sum(tag == "bus" for tag, _ in self.changes)])
+			self.changes.append(("bus", value))
+			if value & 2:
+				check(self.get(RCC) & (1 << 25))
+				self.started_with = self.get(COUNTER)
+				self.fast = 1
+		return False
+
 	def write(self, u, access, addr, width, value, context):
 		if self.watch == WATCHDOG:
-			if addr == FLASH_ACR:
-				self.guard.check_idle()
-				check(not self.enabled and not self.changes and value == 18)
-				self.changes.append(("latency", value))
+			if self.clock_write(addr, width, value):
 				return
-			if addr == RCC:
-				self.guard.check_idle()
-				check(self.get(CFGR) == PLL and value & (1 << 24))
-				self.changes.append(("pll", value))
-			if addr == CFGR:
-				self.guard.check_idle()
-				check(self.get(FLASH_ACR) & 31 == 18)
-				check(not self.get(RCC+0x14) & 1024 and not self.get(ADC+8))
-				check(self.get(RCC+0x14) & 256, "FSMC lost its clock")
-				expected = (PLL, PLL | DIV, PLL | DIV | 2)
-				check(value == expected[sum(tag == "bus" for tag, _ in self.changes)])
-				self.changes.append(("bus", value))
-				if value & 2:
-					check(self.get(RCC) & (1 << 25))
-					self.started_with = self.get(COUNTER)
-					self.fast = 1
 			if addr == ADC+12 and value == 45:
 				check(self.fast and self.sensors.cleared == 4 and not self.enabled)
 				self.calibrated_at = self.prev_samples = len(self.sensors.samples)
@@ -95,9 +103,9 @@ class Fast(Prehome):
 			self.prev_samples += new
 			advance = 350
 			if self.fault == "overrun" or self.fault == "late active" and len(self.groups) >= 64:
-				advance = 1251 if self.release_id in ("dev-20", "dev-21", "dev-22") else 526
+				advance = 1251 if self.release_id in RELAXED_RELEASES else 526
 		self.clock += advance
-		self.fast += advance*8
+		self.fast += advance*self.ticks_per_us
 		self.put(COUNTER, (self.started_with-self.fast) & MASK, 4)
 		if self.which != "TIMER" and self.clock-self.ping >= 50000 and self.fault != "drop fast":
 			self.rx.append((ord("."), 0))
@@ -123,15 +131,20 @@ class Fast(Prehome):
 			if self.fault == "clock lost":
 				self.put(CFGR, self.get(CFGR) | (1 << 8), 4)
 
+	def clock_read(self, addr, width):
+		if addr == FLASH_ACR:
+			check(width == 4)
+			return True
+		if addr == RCC and self.get(RCC) & (1 << 24) and self.fault != "pll":
+			self.put(addr, self.get(addr) | (1 << 25), 4)
+		if addr == CFGR and self.fast and self.fault != "switch clock":
+			self.put(addr, self.get(addr) | 8, 4)
+		return False
+
 	def read(self, u, access, addr, width, value, context):
 		if self.watch == WATCHDOG:
-			if addr == FLASH_ACR:
-				check(width == 4)
+			if self.clock_read(addr, width):
 				return
-			if addr == RCC and self.get(RCC) & (1 << 24) and self.fault != "pll":
-				self.put(addr, self.get(addr) | (1 << 25), 4)
-			if addr == CFGR and self.fast and self.fault != "switch clock":
-				self.put(addr, self.get(addr) | 8, 4)
 			if addr == ADC+12:
 				check(width == 4 and self.fast and self.get(addr) == 45)
 				return
@@ -184,8 +197,8 @@ def locked(image, slot="A"):
 	b.expect("SPEEDS?", "SAVED MM/S HOME XY PROBE 30.000 30.000 2.000", "ok")
 	rows = b.send()
 	check(rows[0] == "CHECKING LOCKED" and rows[-1] == "DONE TIMER 0 LOCKED RESET", rows)
-	stats = " SLOW 0 LATE 0 LAGUS 0" if b.release_id in ("dev-20", "dev-21", "dev-22") else ""
-	check(rows[1] == "WINDOWS 160 SINGLE 0 MAXUS 350 D10 11"+stats+" GUARD OK", rows)
+	stats = " SLOW 0 LATE 0 LAGUS 0" if b.release_id in RELAXED_RELEASES else ""
+	check(rows[1:-1] == [*b.watch_clock_report, "WINDOWS 160 SINGLE 0 MAXUS 350 D10 11"+stats+" GUARD OK"], rows)
 	check(len(b.sensors.samples)-b.calibrated_at == 160*32)
 	check(not b.enabled and not b.edges and not b.heat and not b.erase and not b.program)
 	check(bytes(b.bus.bytes) == before and not b.refresh and b.reset_pending)
@@ -216,7 +229,7 @@ def refusals(image):
 		check(rows[-1] == "ABORT "+("GROUPS" if motion else "TIMER")+" 0 LOCKED RESET", rows)
 		check(rows[-2].endswith(" GUARD "+reason), rows)
 		if fault == "overrun":
-			check((" MAXUS 1251 " if b.release_id in ("dev-20", "dev-21", "dev-22") else " MAXUS 526 ") in rows[-2])
+			check((" MAXUS 1251 " if b.release_id in RELAXED_RELEASES else " MAXUS 526 ") in rows[-2])
 		if motion:
 			check(rows[-3] == "FAST US SEEK:0/0 LEVEL:0/0 MAX:0" and b.authorized, rows)
 		check(not b.groups and not b.enabled and not b.directions)
@@ -280,7 +293,7 @@ def active_stops(image):
 		if fault == "difference":
 			check(" D10 51 " in rows[-2])
 		if fault == "late active":
-			check((" MAXUS 1251 " if b.release_id in ("dev-20", "dev-21", "dev-22") else " MAXUS 526 ") in rows[-2])
+			check((" MAXUS 1251 " if b.release_id in RELAXED_RELEASES else " MAXUS 526 ") in rows[-2])
 	print("PASS stops before edge 65:", ", ".join(reason for _, reason in faults), flush=True)
 
 

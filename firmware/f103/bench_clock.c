@@ -15,12 +15,19 @@
 #define ADC_SAMPLING REG32(0x4001240c)
 
 enum {
-	// RM0008, high-density F103. HSI / 2 * 16 = 64 MHz.
-	// PCLK1 = HCLK / 8 keeps the USART3 and SPI2 input clocks at 8 MHz.
-	// PCLK2 = HCLK. ADC1 = PCLK2 / 6 = 10.67 MHz.
-	MULTIPLY = 14u << 18, DIVIDERS = (6u << 8) | (2u << 14),
+	// Keep APB1 at HCLK/8 for USART3 and SPI2. ADC1 takes APB2/6.
+	DIVIDERS = (6u << 8) | (2u << 14),
 	SELECT = 2, SELECTED = 2u << 2, FLASH_TIMING = BIT(4) | 2,
-	READY = BIT(0) | BIT(1) | BIT(24) | BIT(25)
+	HSI_PLL = BIT(0) | BIT(1) | BIT(24) | BIT(25),
+#if OPENQ5_REVISION >= 23
+	// Use the Q5 crystal and the stock multiplier. HSE * 9 = 72 MHz.
+	HSE_ON = BIT(16), HSE_READY = BIT(17), HSE_BYPASS = BIT(18),
+	MULTIPLY = BIT(16) | (7u << 18), READY = HSI_PLL | HSE_ON | HSE_READY,
+	FAST_BRR = (9000000u + 57600u) / 115200u
+#else
+	// HSI / 2 * 16 = 64 MHz. APB1 remains at 8 MHz.
+	MULTIPLY = 14u << 18, READY = HSI_PLL, FAST_BRR = 69
+#endif
 };
 
 static unsigned last_edge, stepped;
@@ -30,7 +37,7 @@ static unsigned intervals[3], duration[3], longest;
 static int clock_valid(void) {
 	return (CR & READY) == READY && CFGR == (MULTIPLY | DIVIDERS | SELECT | SELECTED) &&
 		(ACR & 0x1f) == FLASH_TIMING && (SYSTICK & 7) == 1 && RELOAD == Q5_COUNTER_MASK &&
-		USART_BRR == 69;
+		USART_BRR == FAST_BRR;
 }
 
 int q5_bench_clock_ready(void) {
@@ -52,6 +59,16 @@ int q5_bench_fast_clock(void) {
 	if (AHB & BIT(10))
 		return 0;
 	ADC_CONTROL = 0;
+#if OPENQ5_REVISION >= 23
+	// The stock Q5 uses a crystal, not a bypass clock. HSI stays on.
+	if (CR & HSE_BYPASS)
+		return 0;
+	CR |= HSE_ON;
+	budget = 65536;
+	while (!(CR & HSE_READY))
+		if (!--budget)
+			return 0;
+#endif
 	ACR = FLASH_TIMING;
 	if ((ACR & 0x1f) != FLASH_TIMING)
 		return 0;
@@ -72,14 +89,29 @@ int q5_bench_fast_clock(void) {
 		if (!--budget)
 			return 0;
 	__asm volatile ("dsb\n isb" ::: "memory");
+#if OPENQ5_REVISION >= 23
+	USART_BRR = FAST_BRR;
+#endif
 	stepped = 0;
 	if (!clock_valid() || q5_adc_start())
 		return 0;
 	// Use the original 55.5-cycle sample time on both thermistors.
-	// At PCLK2/6 the 16 fresh pairs need 204 us of conversion time.
+	// The 16 pairs take 204 us at 64 MHz or 181.3 us at 72 MHz.
 	ADC_SAMPLING = 5 | (5u << 3);
 	return q5_bench_clock_ready() && usb_safe();
 }
+
+#if OPENQ5_REVISION >= 23
+// Only a successful locked WATCH reaches this report. Read the selected
+// clock and the actual serial divider after the output locks are checked.
+void q5_bench_report_clock(void) {
+	char text[80];
+	char *p = number(append(text, "CLOCK HSE PLL9 CFGR:"), CFGR);
+	p = number(append(p, " BRR:"), USART_BRR);
+	number(append(p, " TICKS:"), Q5_FAST_TICKS);
+	q5_line(text);
+}
+#endif
 
 unsigned q5_bench_elapsed(unsigned start) {
 	return ((start-COUNTER) & Q5_COUNTER_MASK) / Q5_FAST_TICKS;
