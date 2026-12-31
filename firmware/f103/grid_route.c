@@ -46,10 +46,21 @@ static int check_leg(Q5Path *path, unsigned *groups) {
 	return q5_delta_at(path->geometry, &path->line.from, path->last);
 }
 
+#if OPENQ5_REVISION >= 22
+static int prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned rim, unsigned rings) {
+	r->rings = 0;
+#else
 int q5_grid_prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned rim) {
+#endif
 	r->grid = r->rim = r->groups = 0;
+#if OPENQ5_REVISION >= 22
+	if (d->radius < Q5_OUTER || (!rings && (grid < 5 || grid > Q5_GRID_MAX || (rim && rim != 89))))
+		return 0;
+	unsigned count = rings ? Q5_RINGS_COUNT : grid*grid;
+#else
 	if (grid < 5 || grid > Q5_GRID_MAX || (rim && rim != 89) || d->radius < Q5_OUTER)
 		return 0;
+#endif
 	Q5Point center = {0, 0, Q5_GRID_CLEAR};
 #if OPENQ5_REVISION >= 18
 	Q5Line line = {center, center, Q5_FAST_FEED, Q5_FAST_ACCEL};
@@ -57,10 +68,19 @@ int q5_grid_prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned ri
 	Q5Line line = {center, center, 2400, 300};
 #endif
 	unsigned groups = 0;
+#if OPENQ5_REVISION >= 22
+	for (unsigned i = 0; i <= count; ++i) {
+		if (i < count) {
+#else
 	for (unsigned i = 0; i <= grid*grid; ++i) {
 		if (i < grid*grid) {
+#endif
 			Q5Node node;
+#if OPENQ5_REVISION >= 22
+			if (rings ? !q5_rings_point(i, &node) : !q5_grid_point(grid, rim, i, &node))
+#else
 			if (!q5_grid_point(grid, rim, i, &node))
+#endif
 				return 0;
 			line.to.x = node.x;
 			line.to.y = node.y;
@@ -75,13 +95,34 @@ int q5_grid_prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned ri
 			return 0;
 		line.from = line.to;
 	}
+#if OPENQ5_REVISION >= 22
+	if (rings && groups != Q5_RINGS_XY)
+		return 0;
+	r->rings = rings;
+#endif
 	r->grid = grid;
 	r->rim = rim;
 	r->groups = groups;
 	return 1;
 }
 
+#if OPENQ5_REVISION >= 22
+int q5_grid_prepare(Q5GridRoute *r, const Q5Delta *d, unsigned grid, unsigned rim) {
+	return prepare(r, d, grid, rim, 0);
+}
+
+int q5_rings_prepare(Q5GridRoute *r, const Q5Delta *d) {
+	return prepare(r, d, 0, 0, 1);
+}
+#endif
+
 int q5_grid_load(const Q5GridRoute *r, unsigned order, const Q5Line *expected, Q5Path *path) {
+#if OPENQ5_REVISION >= 22
+	if (r->rings) {
+		if (r->rings != 1 || r->grid || r->rim || r->groups != Q5_RINGS_XY || order > Q5_RINGS_COUNT)
+			return 0;
+	} else
+#endif
 	if (r->grid < 5 || r->grid > Q5_GRID_MAX || order > r->grid*r->grid || !r->groups)
 		return 0;
 	const Q5Path *p = &r->leg[order];

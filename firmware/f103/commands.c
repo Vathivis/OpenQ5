@@ -214,6 +214,15 @@ void q5_request(Q5State *app, const char *line) {
 		q5_bench_sense(app);
 		return;
 #endif
+#if OPENQ5_REVISION >= 22
+	} else if (q5_equal(line, "BENCH RINGS")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_bench_request(app, RINGS);
+		return;
+#endif
 #if OPENQ5_REVISION >= 16
 	} else if (q5_equal(line, "BENCH GRID")) {
 		if (app->trial) {
@@ -278,6 +287,24 @@ void q5_request(Q5State *app, const char *line) {
 			return;
 		}
 		q5_report_speeds();
+#endif
+#if OPENQ5_REVISION >= 22
+	} else if (q5_equal(line, "ADC DMA?")) {
+		if (app->trial || !usb_safe()) {
+			q5_line(app->trial ? "Error:Trial active" : "Error:Output lock");
+			return;
+		}
+		Q5DmaSample sample;
+		const char *error = q5_dma_sense(0, &sample);
+		if (error) {
+			q5_line(error);
+			q5_line("Error:ADC DMA failed");
+			return;
+		}
+		char text[48];
+		char *p = number(append(text, "DMA PAIRS:16 TOOL:"), sample.value[0]);
+		number(append(p, " BED:"), sample.value[1]);
+		q5_line(text);
 #endif
 	} else if (q5_equal(line, "ADC?")) {
 		Q5Comparison result;

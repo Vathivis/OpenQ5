@@ -686,6 +686,12 @@ void q5_bench_screen(enum Q5Check which) {
 	(void)which;
 #if OPENQ5_REVISION >= 15
 #if OPENQ5_REVISION >= 16
+#if OPENQ5_REVISION >= 22
+	if (which == RINGS) {
+		label(12, 50, 2, "PROBE 208 POINTS", AMBER, BACKGROUND);
+		label(12, 71, 1, "FIT PROBE. 100 INNER, 3 RINGS. TWO CONTACTS EACH.", WHITE, BACKGROUND);
+	} else
+#endif
 	if (which == GRID) {
 #if OPENQ5_REVISION >= 17
 		label(12, 50, 2, "PROBE 10 X 10", AMBER, BACKGROUND);

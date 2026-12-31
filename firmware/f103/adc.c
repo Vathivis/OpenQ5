@@ -153,6 +153,26 @@ static int permitted(int tool, int bed) {
 #endif
 }
 
+#if OPENQ5_REVISION >= 22
+const char *q5_dma_sense(DiagReadings *panel, Q5DmaSample *out) {
+	if (fault)
+		return "ADC FAULT";
+	if (!q5_adc_dma(panel, out)) {
+		fault = "ADC DMA";
+		return fault;
+	}
+	return out->rail ? "ADC RAIL" : 0;
+}
+
+const char *q5_cold_window(Q5ColdScan *stats, DiagReadings *panel) {
+	Q5DmaSample sample;
+	const char *error = q5_dma_sense(panel, &sample);
+	if (error)
+		return error;
+	if (!permitted(estimate(sample.first[0]), estimate(sample.first[1])))
+		++stats->single;
+	int t = estimate(sample.value[0]), b = estimate(sample.value[1]);
+#else
 const char *q5_cold_window(Q5ColdScan *stats) {
 	unsigned tool = 0, bed = 0;
 	if (fault)
@@ -184,6 +204,7 @@ const char *q5_cold_window(Q5ColdScan *stats) {
 		bed += (unsigned)b >> 2;
 	}
 	int t = estimate(tool >> 2), b = estimate(bed >> 2);
+#endif
 	unsigned difference = t >= b ? t-b : b-t;
 	if (difference > stats->difference)
 		stats->difference = difference;

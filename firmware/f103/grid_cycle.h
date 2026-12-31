@@ -24,6 +24,9 @@ typedef struct {
 	unsigned requested, stage, prior;
 	unsigned mask, positive, approach, xy, down, up, lift;
 	int32_t tower[3];
+#if OPENQ5_REVISION >= 22
+	uint16_t ring_height[Q5_RINGS_COUNT];
+#endif
 } Q5GridCycle;
 
 #if OPENQ5_REVISION >= 17
@@ -34,6 +37,12 @@ int q5_grid_home(Q5Home *h, const Q5Delta *d, const Q5Machine *m);
 #endif
 void q5_grid_reset(Q5GridCycle *g);
 int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m);
+#if OPENQ5_REVISION >= 22
+int q5_rings_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m);
+// After q5_grid_complete, return the absolute contact height. Zero
+// means the index or completed ring survey is unavailable.
+int q5_rings_height(const Q5GridCycle *g, unsigned index);
+#endif
 const char *q5_grid_start(Q5GridCycle *g, const Q5Point *from, const int32_t tower[3]);
 const char *q5_grid_poll(Q5GridCycle *g, unsigned inputs);
 const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us);

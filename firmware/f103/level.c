@@ -75,7 +75,11 @@ static int go(Q5Level *l, enum Q5LevelPhase phase, int x, int y) {
 }
 
 static int next_point(Q5Level *l) {
+#if OPENQ5_REVISION >= 22
+	if (l->ring_height ? !q5_rings_point(l->count, &l->node) : !q5_survey_next(l->survey, &l->node))
+#else
 	if (!q5_survey_next(l->survey, &l->node))
+#endif
 		return fail(l, Q5_LEVEL_RECORD);
 	int32_t tower[3];
 	Q5Point low = {l->node.x, l->node.y, l->nominal-Q5_HEIGHT_LIMIT};
@@ -89,8 +93,14 @@ static int next_point(Q5Level *l) {
 }
 
 #if OPENQ5_REVISION >= 16
+#if OPENQ5_REVISION >= 22
+static int begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
+		const Q5Point *known, unsigned grid, unsigned rim, const Q5GridRoute *route, uint16_t *ring_height) {
+	l->ring_height = 0;
+#else
 static int begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
 		const Q5Point *known, unsigned grid, unsigned rim, const Q5GridRoute *route) {
+#endif
 	l->route = route;
 	l->hold = 0;
 #else
@@ -105,10 +115,25 @@ int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machi
 			route->leg[0].geometry != d || !route->groups))
 		return fail(l, Q5_LEVEL_SETTINGS);
 #endif
+#if OPENQ5_REVISION >= 22
+	if (m->probe_high || m->probe[0] || m->probe[1] || m->probe[2] < 5000 || m->probe[2] > 30000 ||
+			known->x || known->y || d->radius < Q5_OUTER)
+		return fail(l, Q5_LEVEL_SETTINGS);
+	if (ring_height) {
+		if (survey || !route || route->rings != 1 || route->grid || route->rim || route->groups != Q5_RINGS_XY)
+			return fail(l, Q5_LEVEL_SETTINGS);
+		for (unsigned i = 0; i < Q5_RINGS_COUNT; ++i)
+			ring_height[i] = 0;
+		l->ring_height = ring_height;
+	} else if (!survey || survey->active > 1 || (route && route->rings) || !q5_survey_begin(survey, grid, rim)) {
+		return fail(l, Q5_LEVEL_SETTINGS);
+	}
+#else
 	if (survey->active > 1 || m->probe_high || m->probe[0] || m->probe[1] ||
 			m->probe[2] < 5000 || m->probe[2] > 30000 || known->x || known->y ||
 			d->radius < Q5_OUTER || !q5_survey_begin(survey, grid, rim))
 		return fail(l, Q5_LEVEL_SETTINGS);
+#endif
 	l->survey = survey;
 	l->geometry = d;
 	l->position = *known;
@@ -121,15 +146,30 @@ int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machi
 #if OPENQ5_REVISION >= 16
 int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
 		const Q5Point *known, unsigned grid, unsigned rim) {
+#if OPENQ5_REVISION >= 22
+	return begin(l, survey, d, m, known, grid, rim, 0, 0);
+#else
 	return begin(l, survey, d, m, known, grid, rim, 0);
+#endif
 }
 
 int q5_level_begin_prepared(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
 		const Q5Point *known, const Q5GridRoute *route) {
+#if OPENQ5_REVISION >= 22
+	return begin(l, survey, d, m, known, route ? route->grid : 0, route ? route->rim : 0, route, 0);
+#else
 	if (!route)
 		return begin(l, survey, d, m, known, 0, 0, 0);
 	return begin(l, survey, d, m, known, route->grid, route->rim, route);
+#endif
 }
+
+#if OPENQ5_REVISION >= 22
+int q5_level_begin_rings(Q5Level *l, const Q5Delta *d, const Q5Machine *m, const Q5Point *known,
+		const Q5GridRoute *route, uint16_t height[Q5_RINGS_COUNT]) {
+	return begin(l, 0, d, m, known, 0, 0, route, height);
+}
+#endif
 
 #if OPENQ5_REVISION >= 17
 static int probe_result(Q5Level *l, enum Q5ProbeFault result) {
@@ -302,11 +342,35 @@ static int down(Q5Level *l, unsigned probe) {
 }
 
 #if OPENQ5_REVISION >= 17
+#if OPENQ5_REVISION >= 22
+static int record_sample(Q5Level *l) {
+	if (l->ring_height) {
+		Q5Node expected;
+		int height = l->nominal+l->sample;
+		if (!q5_rings_point(l->count, &expected) || l->node.index != expected.index ||
+				l->node.x != expected.x || l->node.y != expected.y ||
+				height < Q5_GRID_LOW || height > Q5_GRID_HIGH || l->ring_height[expected.index])
+			return 0;
+		l->ring_height[expected.index] = height;
+		return 1;
+	}
+	return q5_survey_record(l->survey, &l->node, l->sample);
+}
+#endif
+
 static int record_point(Q5Level *l) {
+#if OPENQ5_REVISION >= 22
+	unsigned grid = l->ring_height ? 0 : l->survey->map[l->survey->active ^ 1].grid;
+	unsigned total = l->ring_height ? Q5_RINGS_COUNT : grid*grid;
+	if (l->count+1 == total)
+		return go(l, Q5_LEVEL_RETURN, 0, 0);
+	if (!record_sample(l))
+#else
 	unsigned grid = l->survey->map[l->survey->active ^ 1].grid;
 	if (l->count+1 == grid*grid)
 		return go(l, Q5_LEVEL_RETURN, 0, 0);
 	if (!q5_survey_record(l->survey, &l->node, l->sample))
+#endif
 		return fail(l, Q5_LEVEL_RECORD);
 	++l->count;
 	return next_point(l);
@@ -390,7 +454,11 @@ int q5_level_tick(Q5Level *l, unsigned inputs, unsigned elapsed_us) {
 		if (++l->same < STABLE)
 			return 1;
 		// Commit only after the final move and three open samples.
+#if OPENQ5_REVISION >= 22
+		if (!record_sample(l))
+#else
 		if (!q5_survey_record(l->survey, &l->node, l->sample))
+#endif
 			return fail(l, Q5_LEVEL_RECORD);
 		++l->count;
 		l->phase = Q5_LEVEL_COMPLETE;

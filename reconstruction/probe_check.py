@@ -13,9 +13,18 @@ import repeat_client_test
 import repeat_probe_test
 
 
-def run(*, dev18=False, dev19=False, dev20=False, dev21=False):
+def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False):
 	start = monotonic()
-	if dev20 or dev21:
+	if dev22:
+		import relaxed_client_test
+		import rings_client_test
+		import rings_route_test
+
+		rings_route_test.run()
+		probe_client_test.faults("dev-22")
+		relaxed_client_test.verify(revision=22)
+		rings_client_test.verify()
+	elif dev20 or dev21:
 		revision = 21 if dev21 else 20
 		import fast_route_test
 		import relaxed_client_test
@@ -58,4 +67,5 @@ if __name__ == "__main__":
 	version.add_argument("--dev19", action="store_true", help="Check DEV-19 cold sensors and homing after a grid stop")
 	version.add_argument("--dev20", action="store_true", help="Check DEV-20 trims, settling, timing and PC reports")
 	version.add_argument("--dev21", action="store_true", help="Check DEV-21 motion and one-minute PC approval")
+	version.add_argument("--dev22", action="store_true", help="Check both survey routes, DMA replies and the 208-point export")
 	run(**vars(parser.parse_args()))

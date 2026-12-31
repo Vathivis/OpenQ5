@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**OpenQ5 starts at 8 MHz. DEV-18 through DEV-21 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-18 through DEV-22 select 64 MHz for [fast bench tests](#dev-18-fast-clock) only.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 
@@ -47,6 +47,22 @@ On the Q5, [DEV-18 in slot B](F103-bed-grid.md#dev-18-on-the-q5) completed both 
 [DEV-21](F103-bed-grid.md#fast-home-from-the-rear-edge) matched those two maximum times with the motors off. During the first approach the 22,570 full-rate intervals averaged 681.81 µs. At 80 pulses/mm that gives a nominal 18.334 mm/s on a moving tower. The maximum delay before a step was 62 µs. The controller reported no slow scans or late steps above the warning thresholds.
 
 During the [DEV-21 center check](F103-bed-grid.md#fast-center-check), 30,161 full-rate leveling intervals took 19,943,544 µs. The [full grid](F103-bed-grid.md#full-grid-on-the-q5) recorded 157,792 such intervals in 107,181,766 µs. That gives 18.904 and 18.402 mm/s respectively at 80 pulses/mm. These figures describe step groups at the fast setting. The velocity of the head also depends on which towers moved and on the path.
+
+## DEV-22 ADC transfers
+
+DEV-22 reads the tool on ADC1 input 11 and the bed on input 10. The [driver](../firmware/f103/adc_dma.c) uses DMA1 channel 1 for the 16-pair checks during locked sampling and motion. The STM32F103 shares that channel with two timer requests. The firmware leaves both timer requests disabled. [ST RM0008, ADC scan](https://www.st.com/resource/en/reference_manual/cd00171190.pdf#page=227) and [DMA request mapping](https://www.st.com/resource/en/reference_manual/cd00171190.pdf#page=281).
+
+One transfer fills 32 halfwords in RAM. The ADC runs two 16-conversion sequences. While the first sequence runs, the CPU reads the touch panel. After the half-transfer flag and count agree, the CPU starts the second sequence and processes the first eight pairs. It requires the complete flag and zero remaining transfers before it reads the last eight pairs. The controller checks every raw reading and uses the existing reduction for both channels.
+
+An incomplete transfer, a DMA error or an electrical limit prevents the next pulse. The driver invalidates the buffer before each check, disables the channel before clearing flags and switches off its clock on exit. A transfer failure powers down ADC1 and latches a fault until reinitialization. The driver uses aligned 32-bit register accesses and clears individual flags with the channel disabled. See [ST ES0340](https://www.st.com/resource/en/errata_sheet/es0340-stm32f101xcde-stm32f103xcde-device-errata-stmicroelectronics.pdf#page=13).
+
+The conversion time alone is 2,016 µs at idle and 204 µs on the fast clock. The full window also includes transfer setup, touch, data processing and checks. DMA does not change the commanded motion rates. Startup, `M105`, the 64-pair check before motion and `ADC?` retain polling for a separate comparison. The USB1 monitor is unchanged.
+
+With DEV-22 confirmed and the outputs locked, `ADC DMA?` returns one fresh set of 16 filtered pairs as two ADC counts. This PC command checks the release, lock state, pair count and both results. Replace the port name if necessary.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/bench_client.py dma --release dev-22 --port COM7
+```
 
 ## Why the idle settings stay separate
 

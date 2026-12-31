@@ -40,6 +40,9 @@ typedef struct {
 #if OPENQ5_REVISION >= 17
 	Q5ProbeStroke stroke;
 #endif
+#if OPENQ5_REVISION >= 22
+	uint16_t *ring_height;
+#endif
 } Q5Level;
 
 int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
@@ -49,6 +52,10 @@ int q5_level_begin(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machi
 // start at clearance. Use a private survey until the board parks.
 int q5_level_begin_prepared(Q5Level *l, Q5Survey *survey, const Q5Delta *d, const Q5Machine *m,
 		const Q5Point *known, const Q5GridRoute *route);
+#if OPENQ5_REVISION >= 22
+int q5_level_begin_rings(Q5Level *l, const Q5Delta *d, const Q5Machine *m, const Q5Point *known,
+		const Q5GridRoute *route, uint16_t height[Q5_RINGS_COUNT]);
+#endif
 int q5_level_poll(Q5Level *l, unsigned inputs);
 // For a nonzero proposed mask, supply a fresh pin reading before the
 // pulse. A suppressed group returns success with l->step cleared.

@@ -119,6 +119,13 @@ static const char *check(Q5State *app, int route) {
 		return "REFERENCE PROFILE";
 #endif
 #if OPENQ5_REVISION >= 16
+#if OPENQ5_REVISION >= 22
+	if (route == 3) {
+		if (!reference.center.valid || !q5_rings_arm(&reference.grid, &d, &m))
+			return "RINGS PROFILE";
+		route = 0;
+	}
+#endif
 	if (route == 2) {
 		if (!reference.center.valid || !q5_grid_arm(&reference.grid, &d, &m))
 			return "GRID PROFILE";
@@ -364,12 +371,21 @@ static int measure(Q5State *app) {
 	if (fast && !q5_bench_clock_ready())
 		return refuse("CLOCK");
 #endif
+#if OPENQ5_REVISION >= 22
+	// Read touch while ADC1 transfers the first eight pairs.
+	const char *error = q5_cold_window(&scan, &app->io);
+#else
 	const char *error = q5_cold_window(&scan);
+#endif
 	if (error)
 		return refuse(error);
 	if (q5_rx_errors() || q5_rx_drops())
 		return refuse("SERIAL");
+#if OPENQ5_REVISION >= 22
+	if (app->io.touch_error || app->io.x || app->io.y)
+#else
 	if (!clear_panel(app))
+#endif
 		return refuse("PANEL");
 	unsigned span = since(start);
 	if (span > scan.longest)
@@ -583,8 +599,8 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #endif
 			previous = now;
 #if OPENQ5_REVISION >= 16
-			// Both grids need 29,604 transfer groups. The 10 by 10
-			// route adds 149,898 XY and at most 120,000 probe groups.
+			// All surveys need 29,604 transfer groups. The 208-point
+			// route adds 191,217 XY and at most 249,600 probe groups.
 			// Keep the total separate from the per-step deadline.
 			if (!measuring && (reference.center.phase == Q5_CENTER_DOWN || reference.grid.stage)) {
 				measuring = reference.grid.stage ? 2 : 1;
@@ -797,9 +813,21 @@ static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
 #endif
 
 #if OPENQ5_REVISION >= 16
+#if OPENQ5_REVISION >= 22
+static int survey_check(enum Q5Check which) {
+	return which == GRID || which == RINGS;
+}
+#else
+#define survey_check(which) ((which) == GRID)
+#endif
+
 static void grid_report(const Q5GridCycle *g, int ok) {
 	char text[104];
+#if OPENQ5_REVISION >= 22
+	char *p = number(append(text, g->route.rings ? "RINGS IN:" : "GRID IN:"), g->approach);
+#else
 	char *p = number(append(text, "GRID IN:"), g->approach);
+#endif
 	p = number(append(p, " XY:"), g->xy);
 	p = number(append(p, " DOWN:"), g->down);
 	p = number(append(p, " UP:"), g->up);
@@ -808,6 +836,27 @@ static void grid_report(const Q5GridCycle *g, int ok) {
 	q5_line(text);
 	if (!ok)
 		return;
+#if OPENQ5_REVISION >= 22
+	if (g->route.rings) {
+		unsigned index = 0;
+		for (unsigned row = 0; row < 10; ++row) {
+			p = number(append(text, "ROW "), row);
+			for (unsigned col = 0; col < 10; ++col)
+				p = number(append(p, col ? " " : " Z:"), q5_rings_height(g, index++));
+			q5_line(text);
+		}
+		for (unsigned radius = 83; radius <= 95; radius += 6) {
+			for (unsigned block = 0; block < 4; ++block) {
+				p = number(append(text, "RING "), radius);
+				p = number(append(p, " "), block);
+				for (unsigned col = 0; col < 9; ++col)
+					p = number(append(p, col ? " " : " Z:"), q5_rings_height(g, index++));
+				q5_line(text);
+			}
+		}
+		return;
+	}
+#endif
 	const Q5Map *map = &g->draft.map[g->draft.active];
 	for (unsigned row = 0; row < Q5_GRID_SIZE; ++row) {
 		p = number(append(text, "ROW "), row);
@@ -835,9 +884,13 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 #endif
 #ifdef OPENQ5_REFERENCE
 #if OPENQ5_REVISION >= 16
-	if (which == GRID && ok && (!q5_grid_complete(&reference.grid) || !q5_open_inputs()))
+#if OPENQ5_REVISION >= 22
+	if (survey_check(which) && ok && reference.grid.route.rings != (unsigned)(which == RINGS))
+		ok = refuse("GRID MODE");
+#endif
+	if (survey_check(which) && ok && (!q5_grid_complete(&reference.grid) || !q5_open_inputs()))
 		ok = refuse("GRID FINAL");
-	if (which == REFERENCE || which == CENTER || which == GRID) {
+	if (which == REFERENCE || which == CENTER || survey_check(which)) {
 #elif OPENQ5_REVISION >= 15
 	if (which == REFERENCE || which == CENTER) {
 #else
@@ -845,7 +898,7 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 #endif
 		q5_reference_report(&reference);
 #if OPENQ5_REVISION >= 16
-		if (which == GRID)
+		if (survey_check(which))
 			grid_report(&reference.grid, ok);
 #endif
 #if OPENQ5_REVISION >= 18
@@ -881,7 +934,9 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
-#if OPENQ5_REVISION >= 16
+#if OPENQ5_REVISION >= 22
+	const char *error = check(app, which == RINGS ? 3 : which == GRID ? 2 : 0);
+#elif OPENQ5_REVISION >= 16
 	const char *error = check(app, which == GRID ? 2 : 0);
 #else
 	const char *error = check(app, 0);
@@ -909,7 +964,7 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	}
 #if OPENQ5_REVISION >= 15
 #if OPENQ5_REVISION >= 16
-	if (which == CENTER || which == GRID) {
+	if (which == CENTER || survey_check(which)) {
 #else
 	if (which == CENTER) {
 #endif

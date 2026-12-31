@@ -1,12 +1,29 @@
 # Cold bed survey
 
-The DEV-17 through DEV-21 surveys measure 100 switch positions on the FLSUN Q5. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+DEV-17 through DEV-22 can measure 100 switch positions on the FLSUN Q5. DEV-22 also has a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
 [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) and is confirmed in slot A. [DEV-20](#dev-20-on-the-q5) remains in B. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
+## DEV-22 three-ring survey
+
+**The `rings` test measures 208 positions with 416 contacts.** The `grid` test keeps its original 100 positions. Both use the same two-stage probe and the [DMA sensor check](F103-clocks.md#dev-22-adc-transfers). Neither changes the saved map or the `Q5.CFG` profile.
+
+| Visits | Pattern | Radius |
+| --- | --- | ---: |
+| 1–100 | 10 × 10 grid projected onto a disk, with alternate rows reversed | Up to 77 mm |
+| 101–136 | 36 points, starting at 133⅓° | 83 mm |
+| 137–172 | 36 points, starting at 120° | 89 mm |
+| 173–208 | 36 points, starting at 106⅔° | 95 mm |
+
+The 77 mm inner radius leaves a 6 mm radial gap to the first ring. Each ring advances 10° counterclockwise from its starting angle, measured from positive X. Adjacent rings have a 3⅓° offset within that spacing. The [firmware](../firmware/f103/rings.c) converts millimetres to steps at 80 steps/mm and rounds each coordinate toward zero. The [viewer](../tools/q5-survey.html) shows the positions and visit order.
+
+The controller prepares all 209 horizontal moves before local approval. They include the return to center and use 191,217 pulse groups. The [ARM test](../reconstruction/rings_route_test.py) completed a synthetic uneven surface with 428,345 groups after homing. Its scheduled intervals totaled 756.175346 seconds. Actual time also includes homing, computation, panel approval and restart.
+
+The three-ring test uses a private RAM array. The controller checks the final return, position, inputs and travel totals before it sends the 208 heights. The report contains ten grid rows, then four blocks of nine values for each radius. The PC checks those rows and the restart before writing a new CSV. The file uses zero-based `index`, `order` and `ring_point` fields. The viewer numbers visits starting at one. The existing 25-point and 100-point file formats stay unchanged.
+
 ## Two contacts per point
 
-These tests use the default **10 × 10** pattern with a 95 mm outer radius. The center test and the grid use the same contact sequence. At each point, the fast approach stops at the first contact. The probe goes up 2 mm. The controller checks that the switch opened. It then moves down again at 1.042 mm/s. Only the second contact supplies the height.
+The original grid test uses the default **10 × 10** pattern with a 95 mm outer radius. The center test and the grid use the same contact sequence. At each point, the fast approach stops at the first contact. The probe goes up 2 mm. The controller checks that the switch opened. It then moves down again at 1.042 mm/s. Only the second contact supplies the height.
 
 The operator must first observe this sequence at the center. A real 10 × 10 scan requires a separate local confirmation. It makes 200 contacts and returns 100 heights. It has no point exactly at the center. The average of the four innermost heights is a reference for the CSV file only.
 
@@ -16,7 +33,7 @@ First check the [center contact and return](F103-center.md) on this printer. A h
 
 The test uses the saved Q5 geometry, an original removable probe at the nozzle and a clear bed. The probe lead must stay clear of all three arms throughout the trip to the edge of the bed. The controller checks the saved profile and inputs. It cannot verify the probe mount or cable routing. Follow the [center test conditions](F103-center.md#conditions-for-a-run) for installation, the cold watchdog check and a fresh manual press and release. A reset clears the contact counts.
 
-The operator must stay at the printer. The local screen reads `PROBE 10 X 10` on these builds. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+The operator must stay at the printer. The local screen reads `PROBE 10 X 10` for the grid or `PROBE 208 POINTS` for the three rings. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
 
 ## DEV-21 panel window
 
@@ -159,7 +176,7 @@ The [probe code](../firmware/f103/center.c) latches the first observed closure o
 
 Both contacts must be between Z18.0000 and Z20.5000 mm. The slow contact must be within 20 steps (0.25 mm) of the fast contact. A second approach can therefore use 140 through 180 steps. A missing contact at a limit ends the test before the next pulse. Only the second height goes into the private map. The [grid cycle](../firmware/f103/grid_cycle.c) checks the commanded tower positions and the final lift. A stopped scan returns `COUNT:0` with no height rows. The controller does not reuse a partial map.
 
-The [PC receiver](../reconstruction/bench_client.py) checks five homing phases, the motion totals, all ten rows, the sensor report and the final lock. It waits for the watchdog restart, the confirmed image, locked outputs, open inputs and cold readings before it presents the heights. A successful center test shows both contacts. For a grid the controller reports only the slow heights. The PC cannot check the first-to-second difference on each grid point independently.
+The [PC receiver](../reconstruction/bench_client.py) checks five homing phases, the motion totals, all grid rows and any ring blocks, the sensor report and the final lock. It waits for the watchdog restart, the confirmed image, locked outputs, open inputs and cold readings before it presents the heights. A successful center test shows both contacts. For a grid the controller reports only the slow heights. The PC cannot check the first-to-second difference on each grid point independently.
 
 For a center reading in steps, total descent and ascent must each equal 16,682 + 160 − Z. For a grid, each point contributes 1,880 + 160 − Z to the count in each direction. The 100 backoffs contribute 16,000 steps. The first contact cancels out of this sum. The aggregate check cannot detect two opposite height errors that cancel. Commanded steps do not detect a slipping belt or a missed motor step.
 
@@ -172,6 +189,16 @@ The optional `--save-grid` argument selects a new CSV file on the PC. The [expor
 Open [the survey viewer](../tools/q5-survey.html) locally and select **Open survey CSV**. It checks all coordinates, step counts, heights and differences before drawing the dots. Use the slider or select a dot to inspect a point in travel order. **View example** shows simulated data and labels it as such. The viewer has no USB connection.
 
 ## Fast checks
+
+For DEV-22, run the first command for both ARM routes and the PC reports. The second runs the [viewer checks](../reconstruction/survey_view_test.py) with Node.js. The last builds both slots twice and tests the [linked board](../reconstruction/rings_board_test.py), [DMA model](../reconstruction/dma_board_test.py), USB installation and recovery. All three commands run offline.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev22
+uv run --offline --python 3.15t reconstruction/survey_view_test.py
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 22
+```
+
+### Earlier DEV-21 checks
 
 Use these commands for the DEV-21 ARM planner, panel timing, PC reports and linked application tests. The second command also tests USB updates and recovery. It produces a local development archive. Neither command accesses hardware.
 

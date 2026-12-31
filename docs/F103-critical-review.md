@@ -2,12 +2,13 @@
 
 **[DEV-21 completed the full grid on the Q5](F103-bed-grid.md#full-grid-on-the-q5).** The longest sensor check took 398 µs with outputs locked and 401 µs during the survey. The controller reported no timing warnings across 284,004 groups. The [fast center check](F103-bed-grid.md#fast-center-check) differed from the [DEV-17 second contact](F103-bed-grid.md#two-stage-center-result) by one commanded step.
 
-This review covers 30 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 31 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
+| DEV-22 ADC DMA | The linked slots used channel 11 for the tool and 10 for the bed. The tests confirmed the two complete sequences and the return to polling. A missing transfer, stale flag, bad count, rail reading or channel error stopped the check. The active fault tests stopped before pulse group 65. | [Driver](../firmware/f103/adc_dma.c), [DMA test](../reconstruction/dma_board_test.py) and [linked survey tests](../reconstruction/rings_board_test.py) |
 | DEV-21 panel and USB timing | The controller accepted the final release check at 59,999,999 µs and refused it at 60,000,000 µs. A heartbeat age of 500,000 µs blocked acceptance. A receive error during the last touch read prevented the start. The PC waited for a late confirmation and still rejected the wrong slot. | [Panel](../reconstruction/panel_window_test.py), [PC deadlines](../reconstruction/relaxed_client_test.py) and [USB timing](../reconstruction/usb_test.py) |
 | DEV-20 step spacing and checks | A delayed calculation shortened the next step interval on a ramp or a slow approach. Timing from the previous step edge fixed it. The linked test measured 15.150 ms after the delay, up from 12.825 ms. The grid already used the shared delay limit. The ARM test accepted 2,500 µs late and stopped at 2,501 µs. | [Linked application](../reconstruction/relaxed_board_test.py), [planner](../reconstruction/relaxed_home_test.py) and [PC checks](../reconstruction/relaxed_client_test.py) |
 | DEV-19 grid recovery and cold inputs | The independent ARM check reached all three nominal contacts from point 94. An unconfirmed contact could not extend travel. A missing X signal stopped at 25,369 steps. A 5.9 °C difference passed on DEV-19 and stopped DEV-18. Each sensor still has its own limits. At a 625 µs homing interval, the planner accepted 1,250 µs and rejected 1,251 µs. | [Homing limits](../firmware/f103/homing.c), [ARM checks](../reconstruction/edge_board_test.py) and [PC checks](../reconstruction/edge_client_test.py) |
@@ -57,6 +58,8 @@ uv run --offline --python 3.15t reconstruction/fast_upgrade_test.py
 uv run --offline --python 3.15t reconstruction/fast_board_test.py
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev19
 uv run --offline --python 3.15t reconstruction/edge_board_test.py
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev22
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 22
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev21
 uv run --offline --python 3.15t reconstruction/probe_check.py --dev20
 uv run --offline --python 3.15t reconstruction/relaxed_board_test.py

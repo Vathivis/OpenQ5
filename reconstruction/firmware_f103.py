@@ -33,6 +33,7 @@ FAST_PROBE = OUT/"dev18"
 EDGE_HOME = OUT/"dev19"
 RELAXED = OUT/"dev20"
 MINUTE = OUT/"dev21"
+RINGS = OUT/"dev22"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -79,6 +80,7 @@ TARGETS = {
 TARGETS[19] = (EDGE_HOME, TARGETS[18][1])
 TARGETS[20] = (RELAXED, TARGETS[19][1])
 TARGETS[21] = (MINUTE, TARGETS[20][1])
+TARGETS[22] = (RINGS, TARGETS[21][1]+(NATIVE/"rings.c", NATIVE/"adc_dma.c"))
 
 
 def application(revision):
@@ -154,9 +156,14 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					check(("q5_grid_home" in syms) == (revision >= 19), "Unexpected grid homing limits")
 					check((b"ADC DIFFERENCE\0" in data) == (8 <= revision < 19), "Unexpected difference stop")
 					check((b"ADC WINDOW\0" in data) == (8 <= revision < 20), "Unexpected short temperature stop")
+					for symbol in ("q5_adc_dma", "q5_dma_sense", "q5_rings_arm", "q5_rings_point", "q5_rings_height"):
+						check((symbol in syms) == (revision >= 22), "Unexpected DMA or ring service", symbol)
+					for label in (b"ADC DMA?\0", b"BENCH RINGS\0", b"PROBE 208 POINTS\0"):
+						check((label in data) == (revision >= 22), "Unexpected DMA or ring label", label)
 					if revision >= 20:
-						check(b"ADC RAIL\0" in data and b"ADC TIMEOUT\0" in data
-							and b" LAGUS \0" in data, "Missing DEV-20 fault or timing report")
+						failure = b"ADC DMA\0" if revision >= 22 else b"ADC TIMEOUT\0"
+						check(b"ADC RAIL\0" in data and failure in data
+							and b" LAGUS \0" in data, "Missing fault or timing report")
 					for symbol in ("q5_bench_fast_clock", "q5_bench_elapsed", "q5_bench_can_step", "q5_bench_did_step",
 							"q5_bench_report_time", "q5_fast_step_period", "q5_report_speeds"):
 						check((symbol in syms) == (revision >= 18), "Unexpected fast motion entry", symbol)

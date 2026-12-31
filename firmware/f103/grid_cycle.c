@@ -7,6 +7,10 @@ void q5_grid_reset(Q5GridCycle *g) {
 	g->approach = g->xy = g->down = g->up = g->lift = 0;
 	g->draft.active = g->draft.next = 0;
 	g->draft.map[0].grid = g->draft.map[1].grid = 0;
+#if OPENQ5_REVISION >= 22
+	g->route.rings = g->route.grid = g->route.rim = g->route.groups = 0;
+	g->level.ring_height = 0;
+#endif
 }
 
 static const int grid_angles[] = {210000, 330000, 90000};
@@ -104,6 +108,21 @@ int q5_grid_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
 	return g->requested;
 }
 
+#if OPENQ5_REVISION >= 22
+int q5_rings_arm(Q5GridCycle *g, const Q5Delta *d, const Q5Machine *m) {
+	q5_grid_reset(g);
+	if (!grid_profile(d, m, grid_angles, 0) || !q5_rings_prepare(&g->route, d))
+		return 0;
+	const Q5Point clearance = {0, 0, Q5_GRID_CLEAR};
+	if (!q5_level_begin_rings(&g->level, d, m, &clearance, &g->route, g->ring_height)) {
+		q5_grid_reset(g);
+		return 0;
+	}
+	g->requested = 1;
+	return 1;
+}
+#endif
+
 static int matches(const Q5GridCycle *g, const Q5Point *p) {
 	int32_t expected[3];
 	if (!q5_delta_at(g->level.geometry, p, expected))
@@ -146,6 +165,10 @@ static const char *level_error(const Q5Level *l) {
 const char *q5_grid_poll(Q5GridCycle *g, unsigned inputs) {
 	if (g->stage == Q5_GRID_MEASURE)
 		return q5_level_poll(&g->level, inputs) ? 0 : level_error(&g->level);
+#if OPENQ5_REVISION >= 22
+	if (g->route.rings && g->stage == Q5_GRID_PARKED && inputs)
+		g->requested = 0;
+#endif
 	return inputs ? "GRID INPUT" : 0;
 }
 
@@ -201,7 +224,12 @@ const char *q5_grid_tick(Q5GridCycle *g, unsigned inputs, unsigned elapsed_us) {
 	if (!q5_level_tick(l, inputs, elapsed_us))
 		return level_error(l);
 	if (l->phase == Q5_LEVEL_COMPLETE) {
-		if (l->step || l->count != Q5_GRID_SIZE*Q5_GRID_SIZE || g->xy != g->route.groups ||
+#if OPENQ5_REVISION >= 22
+		unsigned count = g->route.rings ? Q5_RINGS_COUNT : Q5_GRID_SIZE*Q5_GRID_SIZE;
+#else
+		unsigned count = Q5_GRID_SIZE*Q5_GRID_SIZE;
+#endif
+		if (l->step || l->count != count || g->xy != g->route.groups ||
 				g->up != g->down || l->position.x || l->position.y || l->position.z != Q5_GRID_CLEAR ||
 				!matches(g, &l->position))
 			return "GRID RETURN";
@@ -280,10 +308,38 @@ const char *q5_grid_sent(Q5GridCycle *g) {
 	return 0;
 }
 
+#if OPENQ5_REVISION >= 22
+static int rings_complete(const Q5GridCycle *g) {
+	if (!g->requested || g->route.rings != 1 || g->route.grid || g->route.rim || g->route.groups != Q5_RINGS_XY ||
+			g->level.phase != Q5_LEVEL_COMPLETE || g->level.count != Q5_RINGS_COUNT || g->mask ||
+			g->level.route != &g->route || g->level.ring_height != g->ring_height)
+		return 0;
+	unsigned steps = 0;
+	for (unsigned i = 0; i < Q5_RINGS_COUNT; ++i) {
+		unsigned z = g->ring_height[i];
+		if (z < Q5_GRID_LOW || z > Q5_GRID_HIGH)
+			return 0;
+		steps += Q5_GRID_CLEAR+Q5_PROBE_BACK-z;
+	}
+	return steps == g->down;
+}
+
+int q5_rings_height(const Q5GridCycle *g, unsigned index) {
+	if (index >= Q5_RINGS_COUNT || !g->route.rings || !q5_grid_complete(g))
+		return 0;
+	return g->ring_height[index];
+}
+#endif
+
 int q5_grid_complete(const Q5GridCycle *g) {
 	if (g->stage != Q5_GRID_PARKED || g->approach != Q5_GRID_STROKE ||
-			g->lift != g->approach || g->xy != g->route.groups || g->up != g->down ||
-			!q5_survey_ready(&g->draft))
+			g->lift != g->approach || g->xy != g->route.groups || g->up != g->down)
+		return 0;
+#if OPENQ5_REVISION >= 22
+	if (g->route.rings)
+		return rings_complete(g);
+#endif
+	if (!q5_survey_ready(&g->draft))
 		return 0;
 	const Q5Map *map = &g->draft.map[g->draft.active];
 	if (map->grid != Q5_GRID_SIZE || map->rim)

@@ -4,7 +4,10 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#if OPENQ5_REVISION >= 21
+#if OPENQ5_REVISION >= 22
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-22"
+#define Q5_SCREEN_ID "DEV 22"
+#elif OPENQ5_REVISION >= 21
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-21"
 #define Q5_SCREEN_ID "DEV 21"
 #elif OPENQ5_REVISION >= 20
@@ -118,7 +121,17 @@ static inline int q5_cold_channels(int tool, int bed) {
 	return tool >= 120 && tool <= 320 && bed >= 120 && bed <= 320;
 }
 #endif
+#if OPENQ5_REVISION >= 22
+typedef struct {
+	unsigned first[2], value[2], rail;
+} Q5DmaSample;
+
+int q5_adc_dma(DiagReadings *panel, Q5DmaSample *out);
+const char *q5_dma_sense(DiagReadings *panel, Q5DmaSample *out);
+const char *q5_cold_window(Q5ColdScan *stats, DiagReadings *panel);
+#else
 const char *q5_cold_window(Q5ColdScan *stats);
+#endif
 #elif defined(OPENQ5_DESCENT)
 int q5_cold_pair(void);
 #endif

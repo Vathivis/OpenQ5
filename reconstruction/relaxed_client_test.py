@@ -2,13 +2,13 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise DEV-20 and DEV-21 bench rules with scripted replies only."""
+"""Exercise the shared DEV-20 through DEV-22 bench rules with scripted replies only."""
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from bench_client import CENTER_SETTINGS, Session, check_reference, check_relaxed_scan, require
+from bench_client import CENTER_SETTINGS, LONG_PANEL_RELEASES, Session, check_reference, check_relaxed_scan, require
 from edge_client_test import BASELINE, OBSERVED, EdgeBench, seek_rows
 from fast_client_test import FAST_SEEK, FastBench, HandProbe, fake_pair, no_contacts, refused
 from probe_client import observe
@@ -205,7 +205,7 @@ def sessions(release=RELEASE):
 
 
 def panel_window(release):
-	approval_seconds = 60 if release == "dev-21" else 30
+	approval_seconds = 60 if release in LONG_PANEL_RELEASES else 30
 	approved = PanelWait(release, approval_seconds-.015, "start")
 	approved.run()
 	require(approved.actions == ["BENCH REFERENCE"] and approved.resets == 1 and not approved.input
@@ -226,7 +226,7 @@ def panel_window(release):
 
 
 def verify(revision=20):
-	require(revision in (20, 21), "Expected DEV-20 or DEV-21")
+	require(revision in (20, 21, 22), "Expected DEV-20 through DEV-22")
 	release = f"dev-{revision}"
 	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	timing()
@@ -244,3 +244,4 @@ def verify(revision=20):
 if __name__ == "__main__":
 	verify()
 	verify(revision=21)
+	verify(revision=22)
