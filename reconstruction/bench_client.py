@@ -4,17 +4,21 @@
 # ///
 """Status and single supervised checks for a selected OpenQ5 bench build."""
 from argparse import ArgumentParser
+from pathlib import Path
 import re
 import time
 
+from grid_results import check_grid, save
 import usb_client as usb
 from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
 	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)},
-	"dev-15": ("watch", "reference", "sense", "center")}
-TWO_PASS = ("dev-13", "dev-14", "dev-15")
+	"dev-15": ("watch", "reference", "sense", "center"),
+	"dev-16": ("watch", "reference", "sense", "center", "grid")}
+CONTACT_BUILDS = ("dev-15", "dev-16")
+TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
 	"DRIVE 3 SENSOR T:1 B:1 PROBE HIGH:0",
 	"DIR INVERT XYZE 0 0 0 1",
@@ -69,15 +73,18 @@ def reference_phases(release):
 	return phases+("TRAVEL",) if release in TWO_PASS else phases
 
 
-def check_reference(rows, result, trims, release="dev-09", *, limit=None, center=False):
-	counts = []
+def phase_counts(phase, row):
+	m = re.fullmatch(phase+r" X:(\d+) Y:(\d+) Z:(\d+)", row)
+	require(m is not None, "Missing or out-of-order homing phase")
+	return tuple(map(int, m.groups()))
+
+
+def check_reference(rows, result, trims, release="dev-09", *, limit=None, center=False, grid=False):
 	phases = reference_phases(release)
-	for phase, row in zip(phases, rows):
-		m = re.fullmatch(phase+r" X:(\d+) Y:(\d+) Z:(\d+)", row)
-		require(m is not None, "Missing or out-of-order homing phase")
-		counts.append(tuple(map(int, m.groups())))
-	require(not center or release == "dev-15", "Unknown center cycle")
-	require(len(rows) == len(phases)+1+int(center) and len(counts) == len(phases), "Missing homing report")
+	counts = [phase_counts(phase, row) for phase, row in zip(phases, rows)]
+	require(not center or release in CONTACT_BUILDS, "Unknown center cycle")
+	require(not grid or (release == "dev-16" and not center), "Unknown grid cycle")
+	require(len(rows) == len(phases)+1+int(center)+6*int(grid) and len(counts) == len(phases), "Missing homing report")
 	seek, back, repeat, align = counts[:4]
 	if release in ("dev-10", "dev-11", "dev-12"):
 		# DEV-11 derives the actual stop from the saved profile. The
@@ -108,8 +115,12 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	require(align == tuple(160+n for n in trims), "Wrong release steps for saved trims")
 	groups = sum(map(max, counts))
 	z = None
+	if center or grid:
+		require(limit == 17642 and trims == (26, 18, 0), "Wrong probe travel profile")
+	if grid:
+		z, travel = check_grid(rows[len(phases):-1])
+		groups += travel
 	if center:
-		require(limit == 17642 and trims == (26, 18, 0), "Wrong center travel profile")
 		m = re.fullmatch(r"CENTER DOWN:([0-9]+) UP:([0-9]+) Z:([0-9]+)", rows[-2])
 		require(m is not None, "Missing center contact")
 		down, up, z = map(int, m.groups())
@@ -121,11 +132,14 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	if center:
 		# Three stationary contact samples and one final clear check.
 		windows += 4
+	if grid:
+		# Each contact adds four checks. Three final samples confirm the park.
+		windows += 25*4+3
 	if release in TWO_PASS:
 		# Each approach allows up to five extra samples to settle.
 		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
 		# Contact permits five more samples and a pulse suppressed by the final PA11 check.
-		extra = 16 if center else 10
+		extra = 10+6*(25 if grid else int(center))
 		require(m and windows <= int(m[1]) <= windows+extra, "Invalid repeat settling interval")
 		windows = int(m[1])
 	check_scan(rows[-1], windows)
@@ -154,6 +168,8 @@ class Session:
 				require(self.link.port.write(b".") == 1, "Heartbeat write failed")
 				self.due = self.clock()+0.04
 			block = self.link.port.read_until(b"\n", 156)
+			if self.clock() > end:
+				break
 			line.extend(block)
 			require(len(line) <= 156, "Reply too long")
 			if line.endswith(b"\n"):
@@ -201,7 +217,7 @@ class Session:
 			self.seek_limit = reference_limit(settings)
 			self.report("Maximum first approach", self.seek_limit, "steps per tower")
 		if center:
-			require(self.release == "dev-15" and tuple(settings[2:]) == CENTER_SETTINGS, "Unexpected center profile")
+			require(self.release in CONTACT_BUILDS and tuple(settings[2:]) == CENTER_SETTINGS, "Unexpected probe profile")
 			history = self.query("SWITCHES?")
 			require(len(history) == 4, "Missing switch history")
 			for name, row in zip(("X", "Y", "Z", "PROBE"), history):
@@ -242,19 +258,37 @@ class Session:
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
 		reference_time = 122 if self.release in ("dev-11", "dev-12", *TWO_PASS) else 16
-		end = self.clock()+(322 if test == "center" else reference_time if test == "reference" else 3)
+		end = self.clock()+{"grid": 1082, "center": 322, "reference": reference_time}.get(test, 3)
 		row = self.read_line(end, True)
-		if test in ("reference", "center"):
+		if test in ("reference", "center", "grid"):
 			# The first phase report comes only after the drives are locked.
-			# Stop the heartbeat now. Read the other phases and the guard.
-			self.phases = [row]
-			self.report(row)
-			for _ in range(len(reference_phases(self.release)) + (test == "center")):
-				row = self.read_line(end)
-				self.report(row)
-				self.phases.append(row)
+			# Stop the heartbeat now. Do not echo a shifted measurement row
+			# if a phase or the summary was lost on the serial link.
+			phases = reference_phases(self.release)
+			self.phases = [row, *(self.read_line(end) for _ in phases[1:])]
+			if test == "grid":
+				for name, phase in zip(phases, self.phases):
+					phase_counts(name, phase)
+				summary = self.read_line(end)
+				require(re.fullmatch(r"GRID IN:\d+ XY:\d+ DOWN:\d+ UP:\d+ OUT:\d+ COUNT:(?:0|25)", summary),
+					"Missing grid summary")
+				self.phases.append(summary)
+				if summary.endswith(" COUNT:25"):
+					self.phases.extend(self.read_line(end) for _ in range(5))
+			elif test == "center":
+				self.phases.append(self.read_line(end))
+			self.phases.append(self.read_line(end))
 			row = self.read_line(end)
-			require(row.endswith(" LOCKED RESET"), "Missing final homing lock report")
+			if test == "grid":
+				require(re.fullmatch(r"WINDOWS \d+ SINGLE \d+ MAXUS \d+ D10 \d+ GUARD [A-Z][A-Z0-9 ]*", self.phases[-1]),
+					"Missing grid guard")
+				require(re.fullmatch(r"(?:DONE|ABORT) GROUPS \d+ LOCKED RESET", row), "Missing final grid lock report")
+				for diagnostic in (*self.phases[:6], self.phases[-1]):
+					self.report(diagnostic)
+			else:
+				require(row.endswith(" LOCKED RESET"), "Missing final homing lock report")
+				for diagnostic in self.phases:
+					self.report(diagnostic)
 			return row
 		if self.release == "dev-08":
 			self.report(row)
@@ -315,8 +349,8 @@ class Session:
 			return
 		if action not in ("timer", "watch", "sense"):
 			require(self.query("RESET?") == ["IWDG FLAG SET"], "Run the locked timer check first")
-		if action in ("reference", "center"):
-			trims = self.reference_profile(center=action == "center")
+		if action in ("reference", "center", "grid"):
+			trims = self.reference_profile(center=action in ("center", "grid"))
 		timeout = self.link.port.timeout
 		try:
 			self.link.port.timeout = 0.015
@@ -330,13 +364,14 @@ class Session:
 		self.report(row)
 		t, b = self.check_reset(image)
 		z = None
-		if action in ("reference", "center"):
+		if action in ("reference", "center", "grid"):
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
 			require(row.startswith("DONE "), "Motion stopped. Check the phase counts and the guard before another request")
-			z = check_reference(self.phases, row, trims, self.release, limit=self.seek_limit, center=action == "center")
+			z = check_reference(self.phases, row, trims, self.release, limit=self.seek_limit,
+				center=action == "center", grid=action == "grid")
 			require(inputs == CLEAR, "Check the final switch states")
-			if action == "center":
+			if action in ("center", "grid"):
 				require(12 <= t <= 32 and 12 <= b <= 32 and abs(t-b) <= 5, "Check temperatures after contact")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in ("nozzle", "bed"):
@@ -346,6 +381,11 @@ class Session:
 				self.report(f"After pulse T:{t:.1f} B:{b:.1f} C")
 				require(10 <= t <= 35 and 10 <= b <= 35, "Unexpected reading. Switch off and inspect the printer")
 		self.identify(image)
+		if action == "grid":
+			self.report(f"Verified 25 cold contacts. Center {z[12]/80:.4f} mm. Range {(max(z)-min(z))/80:.4f} mm. No correction applied.")
+			for row in self.phases[-6:-1]:
+				self.report(row)
+			return z
 		if z is not None:
 			self.report(f"Center contact at Z {z/80:.4f} mm, {(z-1480)/80:+.4f} mm from saved height. No offset applied.")
 
@@ -357,9 +397,12 @@ def main():
 	parser.add_argument("action", choices=("check", "preview", *dict.fromkeys(v for a in ACTIONS.values() for v in a)))
 	parser.add_argument("--release", choices=tuple(ACTIONS), default="dev-03")
 	parser.add_argument("--port", required=True)
+	parser.add_argument("--save-grid", type=Path, help="new local CSV for a completed DEV-16 grid")
 	args = parser.parse_args()
 	if args.action not in ("check", "preview", *ACTIONS[args.release]):
 		parser.error("Action not available in the selected build")
+	if args.save_grid is not None and (args.action != "grid" or args.save_grid.exists() or not args.save_grid.parent.is_dir()):
+		parser.error("--save-grid requires the grid action and a new file in an existing folder")
 	ports = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(ports) == 1, "Q5 serial adapter unavailable")
@@ -369,7 +412,11 @@ def main():
 	with port:
 		time.sleep(4)
 		port.reset_input_buffer()
-		Session(usb.SerialLink(port), release=args.release, report=lambda *args: print(*args, flush=True)).run(args.action)
+		session = Session(usb.SerialLink(port), release=args.release, report=lambda *args: print(*args, flush=True))
+		heights = session.run(args.action)
+	if args.save_grid is not None:
+		save(args.save_grid, heights)
+		print("Saved the cold survey on the PC at", args.save_grid)
 
 
 if __name__ == "__main__":

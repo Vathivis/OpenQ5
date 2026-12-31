@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Observe one hand-operated probe contact on a cold DEV-14 or DEV-15. No bench action or motion."""
+"""Observe one hand-operated probe contact on a cold DEV-14, DEV-15 or DEV-16. No bench action or motion."""
 from argparse import ArgumentParser
 import re
 import time
@@ -38,7 +38,7 @@ def cold(session):
 
 
 def observe(session):
-	require(session.release in ("dev-14", "dev-15"), "Expected DEV-14 or DEV-15")
+	require(session.release in ("dev-14", "dev-15", "dev-16"), "Expected DEV-14, DEV-15 or DEV-16")
 	image = session.identify()
 	cold(session)
 	towers, raw, start = snapshot(session)
@@ -80,7 +80,7 @@ def main():
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("--port", required=True, help="Q5 CH340 port")
-	parser.add_argument("--release", choices=("dev-14", "dev-15"), default="dev-14")
+	parser.add_argument("--release", choices=("dev-14", "dev-15", "dev-16"), default="dev-14")
 	args = parser.parse_args()
 	found = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]

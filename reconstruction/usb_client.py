@@ -110,6 +110,11 @@ RELEASES = {
 			"A": "62c96faa48e6b7049d4843481fd0233404c57fb790dd3f47ec0481f9314c1eb8",
 			"B": "9f57b5a7992070049fc1ba38d2ba7e7003e5494cd8556f9a5338dbee5580c6c9",
 		}, 63268, {"A": 0x803d2936, "B": 0x7186b944}),
+	"dev-16": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-16",
+		Path("build/openq5-f103/dev16/OpenQ5-F103-DEV-16.zip"), {
+			"A": "9f875b2298d467938d23c10d83cfaa806847adec9f6a7805d2ac77d609ad23a3",
+			"B": "e08ef681431eee4cca0e628c80a7088f3d498254042430dd00f7a82de1a3eba6",
+		}, 67264, {"A": 0x6cd9aee2, "B": 0x82632046}),
 }
 
 
@@ -299,10 +304,10 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 	source = identify(current)
 	# If the final reply is lost after confirmation, a second install
 	# would erase the retained recovery slot. Check before entering USB1.
-	if install and release == "dev-14":
-		require(source == "dev-12", "DEV-14 install requires confirmed DEV-12. Check status before retrying.")
-	if install and release == "dev-15":
-		require(source == "dev-14", "DEV-15 install requires confirmed DEV-14. Check status before retrying.")
+	previous = {"dev-14": "dev-12", "dev-15": "dev-14", "dev-16": "dev-15"}.get(release)
+	if install and previous:
+		require(source == previous,
+			f"{release.upper()} install requires confirmed {previous.upper()}. Check status before retrying.")
 	if mode == "APP":
 		healthy(link, current)
 		monitor(link, current)

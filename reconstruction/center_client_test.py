@@ -16,8 +16,8 @@ def phases(z=1480, extra=0):
 
 
 class Contact(Transport):
-	def __init__(self, fail=""):
-		super().__init__(fail, release="dev-15")
+	def __init__(self, fail="", release="dev-15"):
+		super().__init__(fail, release=release)
 		self.reports = []
 		self.final = False
 
