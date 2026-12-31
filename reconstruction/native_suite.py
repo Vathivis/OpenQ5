@@ -13,7 +13,7 @@ TESTS = ("survey", "delta", "path", "arc", "gcode", "travel", "homing", "tempera
 
 
 def run(board=False, controller=False, timed=False, development=False, descent=False, sensing=False,
-		reference=False, park=False, full_home=False, contact=False, two_pass=False, dev14=False, dev15=False):
+		reference=False, park=False, full_home=False, contact=False, two_pass=False, dev14=False, dev15=False, dev16=False, dev17=False):
 	start = monotonic()
 	for n, name in enumerate(TESTS, 1):
 		print(f"[{n}/{len(TESTS)}] {name}", flush=True)
@@ -199,9 +199,59 @@ def run(board=False, controller=False, timed=False, development=False, descent=F
 		for name, data in candidate[1].items():
 			validate(name, data, "dev-15")
 		center_board(*candidate)
+	if dev16:
+		from bench_client_test import run as client
+		from center_client_test import verify as center_client
+		from firmware_f103 import images
+		from grid_board_test import verify as grid_board
+		from grid_client_test import verify as grid_client
+		from grid_route_test import run as routes
+		from native_grid_cycle_test import run as cycle
+		from native_prepared_level_test import run as prepared
+		from probe_client_test import faults as probe_faults
+		from usb_client import validate
+		if not dev15:
+			client()
+			center_client()
+		grid_client()
+		probe_faults("dev-16")
+		routes()
+		prepared()
+		cycle()
+		candidate = images(True, revision=16)
+		for name, data in candidate[1].items():
+			validate(name, data, "dev-16")
+		grid_board(*candidate)
+	if dev17:
+		from bench_client_test import run as client
+		from firmware_f103 import images
+		from grid_board_test import HEIGHTS_10, verify_ten
+		from grid_client_test import replay, verify as grid_client
+		from grid_route_test import run as routes
+		from native_repeat_grid_test import run as repeat_grid
+		from probe_client_test import faults as probe_faults
+		from repeat_center_board_test import verify as repeat_board
+		from repeat_client_test import replay_center, verify as repeat_client
+		from repeat_probe_test import run as repeat_probe
+		from usb_client import validate
+		if not dev15 and not dev16:
+			client()
+		if not dev16:
+			grid_client()
+			routes()
+		repeat_probe()
+		repeat_grid()
+		repeat_client()
+		probe_faults("dev-17")
+		candidate = images(True, revision=17)
+		for name, data in candidate[1].items():
+			validate(name, data, "dev-17")
+		replay_center(repeat_board(*candidate))
+		replay(verify_ten(*candidate), tuple(HEIGHTS_10))
 	print(f"PASS {len(TESTS)} native groups, DEV-03 {board}, DEV-04 {controller}, DEV-05 {timed}, "
 		f"DEV-06 {development}, DEV-07 {descent}, DEV-08 {sensing}, DEV-09 {reference}, DEV-10 {park}, "
-		f"DEV-11 {full_home}, DEV-12 {contact}, DEV-13 {two_pass}, DEV-14 {dev14}, DEV-15 {dev15}, {monotonic()-start:.1f} s")
+		f"DEV-11 {full_home}, DEV-12 {contact}, DEV-13 {two_pass}, DEV-14 {dev14}, DEV-15 {dev15}, DEV-16 {dev16}, "
+		f"DEV-17 {dev17}, {monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":
@@ -219,5 +269,7 @@ if __name__ == "__main__":
 	parser.add_argument("--two-pass", action="store_true", help="check the DEV-13 origin and the first planned line")
 	parser.add_argument("--dev14", action="store_true", help="check DEV-14 card checks, panel deadlines, homing, timer events and saved grids in the emulator")
 	parser.add_argument("--dev15", action="store_true", help="check the DEV-15 center contact and the PC client without hardware")
+	parser.add_argument("--dev16", action="store_true", help="check the DEV-16 route, complete cold grid and PC receiver without hardware")
+	parser.add_argument("--dev17", action="store_true", help="check the two-contact center and 100-point grid without hardware")
 	args = parser.parse_args()
-	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact, args.two_pass, args.dev14, args.dev15)
+	run(args.board, args.controller, args.timed, args.development, args.descent, args.sensing, args.reference, args.park, args.full_home, args.contact, args.two_pass, args.dev14, args.dev15, args.dev16, args.dev17)

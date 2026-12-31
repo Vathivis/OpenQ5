@@ -1,4 +1,4 @@
-"""Exercise DEV-16 grid acceptance on a scripted USB link. Never open a serial port."""
+"""Exercise cold grid acceptance on a scripted USB link. Never open a serial port."""
 import csv
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,8 +23,8 @@ def survey(values=HEIGHTS, extra=0):
 
 
 class Grid(Contact):
-	def __init__(self, fail=""):
-		super().__init__(fail, release="dev-16")
+	def __init__(self, fail="", release="dev-16"):
+		super().__init__(fail, release=release)
 
 	def send(self, line):
 		if line != "BENCH GRID":
@@ -69,6 +69,46 @@ class Grid(Contact):
 	def grid(self):
 		return Session(self, release=self.release, clock=lambda: self.now, pause=self.advance,
 			report=lambda *args: self.reports.append(" ".join(map(str, args)))).run("grid")
+
+
+class Transcript(Grid):
+	"""Replay a complete motion report followed by a modeled startup."""
+
+	def __init__(self, rows, release):
+		super().__init__(release=release)
+		self.rows = rows
+
+	def send(self, line):
+		if line != "BENCH GRID":
+			return super().send(line)
+		self.actions.append(line)
+		# Queue the startup independently of the motion reply. A dropped
+		# terminal line must expose the boot greeting to the parser.
+		self.start()
+		self.input.extendleft((row+"\r\n").encode("ascii") for row in reversed(self.rows))
+
+
+def replay(rows, expected):
+	require(len(expected) in (25, 100), "Wrong grid size")
+	release, count = ("dev-16", 19) if len(expected) == 25 else ("dev-17", 24)
+	require(len(rows) == count and rows[5] == "START", "Unexpected grid transcript")
+	wire = Transcript(rows, release)
+	require(wire.grid() == tuple(expected) and wire.final and not wire.input, "Wrong grid result after reset")
+	require(wire.actions == ["BENCH GRID"] and wire.resets == 1, "Repeated grid action")
+	tested = 0
+	for i in range(6, len(rows)):
+		for bad in (rows[:i]+rows[i+1:], rows[:i+1]+rows[i:]):
+			wire = Transcript(bad, release)
+			try:
+				wire.grid()
+			except (UpdateError, TimeoutError):
+				require(wire.actions == ["BENCH GRID"] and wire.timeout == .25, "Retry or timeout change")
+				require(not any(line.startswith(("Verified ", "ROW ")) for line in wire.reports),
+					"Unverified measurement was displayed")
+				tested += 1
+			else:
+				raise AssertionError(("Accepted damaged transcript", i))
+	print("PASS complete motion reply, modeled restart, and", tested, "single dropped or duplicated lines")
 
 
 def reports():
@@ -126,8 +166,65 @@ def csv_check(heights):
 	print("PASS 25 row-major CSV coordinates, heights, relative values and new-file protection")
 
 
+def ten_rows(heights, extra=0):
+	down = sum(2040-z for z in heights)
+	groups = 18790+149898+29604+2*down
+	return [
+		"CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL", "TOOL 20.1 C", "BED 19.9 C", "START",
+		*phases()[:5],
+		f"GRID IN:14802 XY:149898 DOWN:{down} UP:{down} OUT:14802 COUNT:100",
+		*(f"ROW {r} Z:"+" ".join(map(str, heights[r*10:r*10+10])) for r in range(10)),
+		f"WINDOWS {groups+818+extra} SINGLE 301 MAXUS 2901 D10 34 GUARD OK",
+		f"DONE GROUPS {groups} LOCKED RESET",
+	]
+
+
+def ten_points():
+	from native_survey_test import point as expected
+	values = tuple(1440+(i*53)%201 for i in range(100))
+	replay(ten_rows(values), values)
+	wire = Transcript(ten_rows(values, 1410), "dev-17")
+	require(wire.grid() == values and not wire.input and wire.final, "Longest allowed settling interval")
+	require(any("Mean of four inner points" in row for row in wire.reports), "Missing inner average")
+	require(not any("Center " in row for row in wire.reports), "Even grid has no center measurement")
+	corrupt = [ten_rows(values, -1), ten_rows(values, 1411), ten_rows((1439,)*100), ten_rows((1641,)*100)]
+	for at, old, new in ((11, "149898", "84623"), (11, "COUNT:100", "COUNT:25"),
+			(17, "ROW 5", "ROW 4"), (21, "ROW 9", "ROW 0"), (12, "1440", "1441")):
+		rows = ten_rows(values)
+		require(old in rows[at], "Invalid mutation")
+		rows[at] = rows[at].replace(old, new)
+		corrupt.append(rows)
+	for rows in corrupt:
+		wire = Transcript(rows, "dev-17")
+		try:
+			wire.grid()
+		except (UpdateError, TimeoutError):
+			require(not any(r.startswith(("ROW ", "Verified ")) for r in wire.reports), "Bad grid escaped")
+		else:
+			raise AssertionError(rows)
+	with TemporaryDirectory() as directory:
+		path = Path(directory)/"ten.csv"
+		save(path, values)
+		with path.open(encoding="utf-8", newline="") as src:
+			survey_rows = list(csv.DictReader(src))
+		require(len(survey_rows) == 100, "Incomplete grid export")
+		datum = sum(values[i] for i in (44, 45, 54, 55))
+		for order in range(100):
+			x, y, index = expected(10, 0, order)
+			row, col = divmod(index, 10)
+			require(point(row, col, 10) == (x, y) and (x or y), "Wrong projected point")
+			data = survey_rows[index]
+			require((data["x_mm"], data["y_mm"]) == (f"{x/80:.4f}", f"{y/80:.4f}"), "Misplaced contact")
+			require(int(data["contact_steps"]) == values[index] and "from_center_mm" not in data, "Wrong height")
+			require(data["from_inner_mean_mm"] == f"{(4*values[index]-datum)/320:.6f}", "Wrong inner mean")
+	print("PASS DEV-17 serial, nine rejected reports and all 100 CSV heights at measured coordinates")
+
+
 def verify():
 	reports()
+	ten_points()
+	replay(["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL", "TOOL 20.1 C", "BED 19.9 C", "START",
+		*survey()], HEIGHTS)
 	# The read started in time but its last byte arrived after the deadline.
 	wire = Grid()
 	wire.input.append(b"START\r\n")

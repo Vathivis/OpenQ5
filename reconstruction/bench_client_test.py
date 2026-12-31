@@ -72,7 +72,7 @@ class Transport:
 			rows = ["IWDG FLAG CLEAR" if self.fail == "flag" else "IWDG FLAG SET", "ok"]
 		elif line == "PATH?":
 			rows = ["CHECKING LOCKED", "SIM ONLY NODES:100", SUCCESS, "ok"]
-		elif self.release in ("dev-09", "dev-10", "dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16") and line == "M119":
+		elif self.release in ("dev-09", "dev-10", "dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16", "dev-17") and line == "M119":
 			blocked = self.fail == "switch" or (self.fail == "last-switch" and self.resets)
 			rows = [*CLEAR, "ok"]
 			if blocked:
@@ -80,7 +80,7 @@ class Transport:
 		elif line == "SETTINGS?":
 			rows = ["EEPROM CHECKING", "EEPROM 16 CHECKSUM OK READ ONLY", *(["FIELD"]*13),
 				"ENDSTOP STEPS XYZ 26 18 0", "ok"]
-			if self.release in ("dev-13", "dev-14", "dev-15", "dev-16"):
+			if self.release in ("dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 				rows[8] = "LENGTH XYZ 105.000 105.000 218.529"
 				rows[11] = "ROD 214.100 RADIUS 106.900 PRINTABLE 105.000 LIFT 0.000"
 				if self.fail == "lift":
@@ -160,7 +160,7 @@ class Transport:
 							bad["settle"] = (-2, rows[-2].replace("18449", "18455"))
 							if self.fail == "bounce":
 								rows[-2] = rows[-2].replace("18449", "18454")
-						if self.release in ("dev-13", "dev-14", "dev-15", "dev-16"):
+						if self.release in ("dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 							rows[-6:] = ["SEEK X:17580 Y:17642 Z:264", "BACK X:160 Y:160 Z:160",
 								"REPEAT X:159 Y:162 Z:160", "ALIGN X:186 Y:178 Z:160", "TRAVEL X:640 Y:640 Z:640",
 								"WINDOWS 18805 SINGLE 182 MAXUS 2865 D10 28 GUARD OK", "DONE GROUPS 18790 LOCKED RESET"]
@@ -186,12 +186,12 @@ class Transport:
 							index, content = bad[self.fail]
 							rows[index] = content
 						if self.fail == "limit":
-							if self.release in ("dev-13", "dev-14", "dev-15", "dev-16"):
+							if self.release in ("dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 								del rows[-7]
 							rows[-6:] = ["SEEK X:640 Y:640 Z:640", "BACK X:0 Y:0 Z:0", "REPEAT X:0 Y:0 Z:0",
 								"ALIGN X:0 Y:0 Z:0", "WINDOWS 644 SINGLE 8 MAXUS 2863 D10 3 GUARD NO CONTACT",
 								"ABORT GROUPS 640 LOCKED RESET"]
-							if self.release in ("dev-13", "dev-14", "dev-15", "dev-16"):
+							if self.release in ("dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 								rows.insert(-2, "TRAVEL X:0 Y:0 Z:0")
 					elif line in ("BENCH LOWER", "BENCH DESCEND"):
 						count = 160 if line == "BENCH DESCEND" else 40
@@ -208,8 +208,8 @@ class Transport:
 					rows = rows[:rows.index("WAIT PANEL")+1]+["Error:Bench blocked CANCELLED"]
 		for row in rows:
 			self.input.extend([row[:1].encode(), b"", (row[1:]+"\r\n").encode()])
-			if row == "START" and self.release in ("dev-09", "dev-10", "dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16"):
-				self.input.extend([b""]*(7000 if self.release in ("dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16") else 810))
+			if row == "START" and self.release in ("dev-09", "dev-10", "dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
+				self.input.extend([b""]*(7000 if self.release in ("dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16", "dev-17") else 810))
 
 		if rows[-1].endswith(" LOCKED RESET") and self.fail != "short":
 			self.input.append(None)
@@ -316,7 +316,7 @@ def run():
 			else:
 				raise AssertionError(fail)
 	checked = 0
-	for release in ("dev-09", "dev-10", "dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16"):
+	for release in ("dev-09", "dev-10", "dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 		for action in ("check", "preview", "watch", "reference", "sense"):
 			wire = Transport(release=release)
 			wire.run(action)
@@ -324,15 +324,15 @@ def run():
 			require(bool(wire.pulses) == (action == "reference"), action)
 			require(wire.resets == int(action in ("watch", "reference")) and not wire.input, action)
 			if action == "reference":
-				require(len(wire.actions) == 1 and wire.pulses[-1]-wire.pulses[0] >= (104 if release in ("dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16") else 12),
+				require(len(wire.actions) == 1 and wire.pulses[-1]-wire.pulses[0] >= (104 if release in ("dev-11", "dev-12", "dev-13", "dev-14", "dev-15", "dev-16", "dev-17") else 12),
 					"Homing heartbeat stopped early")
 				require(max(b-a for a, b in zip(wire.pulses, wire.pulses[1:])) < .1, "Excessive heartbeat gap")
 		reference_faults = failures+("skip-scan", "range", "retract", "repeat", "order", "align",
 			"intervals", "late", "wrong-scan", "groups", "limit", "trim", "settings", "switch", "last-switch")
 		reference_faults += ("skew",) if release == "dev-09" else ("range-y", "range-z", "zero-seek")
-		if release in ("dev-13", "dev-14", "dev-15", "dev-16"):
+		if release in ("dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 			reference_faults += ("travel", "length", "space", "lift")
-		if release in ("dev-12", "dev-13", "dev-14", "dev-15", "dev-16"):
+		if release in ("dev-12", "dev-13", "dev-14", "dev-15", "dev-16", "dev-17"):
 			Transport("bounce", release).run("reference")
 			reference_faults += ("settle",)
 		checked += len(reference_faults)

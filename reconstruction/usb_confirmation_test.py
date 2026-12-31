@@ -68,12 +68,13 @@ def interrupted(cause, raw, old, slots, names, active, *, backup=None, seq=14):
 	other = "B" if active == "A" else "A"
 	base = installed(raw, old, old if backup is None else backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
+	release = client.identify(destination)
 	b = MarkerBoard(base, names, 0x8552)
 	b.protected = SLOTS[active]
 	check(b.transact() and b.auto() and client.info(b) == ("APP", prior, "OK"))
 	wire = Interrupted(b, names, cause)
 	link = wire.client()
-	check(client.update(link, slots, install=True, release=client.identify(destination)) == destination)
+	check(client.update(link, slots, install=True, release=release) == destination)
 	check(client.info(wire.board) == ("APP", destination, "OK"))
 	check(sum(line.startswith(b"!K") for line in wire.records) == 1)
 	check(wire.records[-4:] == [b"Q5RUN\n", b"Q5?\n", b"M115\n", b"STATUS\n"])
@@ -90,10 +91,20 @@ def interrupted(cause, raw, old, slots, names, active, *, backup=None, seq=14):
 		cold = TwoPassBoard(data, names, 0x8552)
 		cold.protected = SLOTS[selected.slot]
 		check(client.decode(cold.transact()[-1]) == ("BOOT", selected, "OK"))
-		check(cold.auto() and client.info(cold) == ("APP", selected, "OK"))
+		repeat_install = release in ("dev-16", "dev-17") and selected == destination
+		if repeat_install:
+			# The selector has the confirmation word even when the host never
+			# received it. A retry in the monitor must leave DEV-15 intact.
+			retry = Cable(cold)
+			message = rejected(client.update, retry.client(), slots, install=True, release=release)
+			check("requires confirmed DEV-15" in message and retry.records == [b"Q5?\n"])
+			check(cold.cold_image() == data and not cold.program and not cold.erase)
+		# USB1 extends its idle window to 12 seconds after any received byte.
+		rows = cold.auto(12000001) if repeat_install else cold.auto()
+		check(rows and client.info(cold) == ("APP", selected, "OK"), rows)
 		client.healthy(cold, selected)
 		check(not cold.program and not cold.erase)
-	print("PASS", client.identify(destination), cause, active, seq, "then", other, seq+1, "one confirmation and both cold defaults", flush=True)
+	print("PASS", release, cause, active, seq, "then", other, seq+1, "one confirmation and both cold defaults", flush=True)
 
 
 def rejected_replies(slots):

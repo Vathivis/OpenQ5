@@ -16,12 +16,17 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 15
+LATEST = 17
+
+# Active slot and confirmed sequence before the recorded installation.
+INSTALL_START = {4: ("A", 5), 5: ("B", 6), 6: ("A", 7), 7: ("B", 8), 8: ("A", 9),
+	9: ("B", 10), 10: ("A", 11), 11: ("B", 12), 12: ("A", 13), 13: ("B", 14),
+	14: ("B", 14), 15: ("A", 15), 16: ("B", 16), 17: ("B", 16)}
 
 
 def previous(revision):
-	# DEV-13 stayed offline. Both two-pass builds start from DEV-12.
-	return 12 if revision == 14 else revision-1
+	# DEV-14 and DEV-17 start from the confirmed build on the printer.
+	return {14: 12, 17: 15}.get(revision, revision-1)
 
 
 class Trial(Cable):
@@ -59,9 +64,11 @@ class Trial(Cable):
 			if self.revision >= 9:
 				b.expect("BENCH DESCEND", "Error:Command disabled")
 				b.expect("SIM MAP ON", "Error:No completed model grid")
-			if self.revision == 15:
+			if self.revision >= 15:
 				b.expect("BENCH CENTER", "Error:Trial active")
 				b.expect("G28", "Error:Command disabled")
+				if self.revision >= 16:
+					b.expect("BENCH GRID", "Error:Trial active")
 				b.guard.check_idle()
 			if b.panel.identifier == 0x8552 and not b.sensors.stall:
 				touch(b, 223, 222)
@@ -93,7 +100,7 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	from two_pass_test import PrehomeBoard, TwoPassBoard
 	models = {3: Native, 4: Controller, 5: Timed, 6: Development, 7: Descent, 8: Sensing, 9: ReferenceBoard,
 		10: ParkBoard, 11: FullHomeBoard, 12: ContactBoard, 13: TwoPassBoard, 14: PrehomeBoard}
-	if revision == 15:
+	if revision >= 15:
 		from firmware_f103 import CENTER
 
 		class CenterBoard(PrehomeBoard):
@@ -101,11 +108,15 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 			output = CENTER
 
 		models[15] = CenterBoard
+	if revision >= 16:
+		class GridBoard(PrehomeBoard):
+			identity = client.RELEASES[f"dev-{revision:02}"].identity
+			output = TARGETS[revision][0]
+
+		models[revision] = GridBoard
 	model, previous_model = models[revision], models[previous(revision)]
-	# Start from the Q5 installation recorded for each upgrade.
-	active, other, seq = {4: ("A", "B", 5), 5: ("B", "A", 6), 6: ("A", "B", 7), 7: ("B", "A", 8), 8: ("A", "B", 9),
-		9: ("B", "A", 10), 10: ("A", "B", 11), 11: ("B", "A", 12), 12: ("A", "B", 13), 13: ("B", "A", 14),
-		14: ("B", "A", 14), 15: ("A", "B", 15)}[revision]
+	active, seq = INSTALL_START[revision]
+	other = "B" if active == "A" else "A"
 	release, earlier = f"dev-{revision:02}", f"dev-{previous(revision):02}"
 	ab = installed(raw, old, backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
@@ -119,6 +130,11 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		check(target(backup, other, seq-1) == client.Image("B", 14, 60744, 0xcf8fbc28))
 		check(client.identify(destination) == release)
 		print("PASS initial DEV-14 A15 and DEV-12 B14, target DEV-15 B16", flush=True)
+	if revision >= 16:
+		check(prior == client.Image("B", 16, 63268, 0x7186b944))
+		check(target(backup, other, seq-1) == client.Image("A", 15, 61864, 0x557be844))
+		check(client.identify(destination) == release)
+		print(f"PASS initial DEV-15 B16 and DEV-14 A15, target {release.upper()} A17", flush=True)
 
 	def preserved(board):
 		offset = usb.SLOTS[active]-ORIGIN
@@ -157,7 +173,7 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		check(b.cold_image() == ab)
 		print("PASS stopped DEV-08 refuses install, verified selector restart preserves both slots", flush=True)
 	check(client.update(link, slots, release=release) == prior and b.cold_image() == ab)
-	if revision == 15:
+	if revision >= 15:
 		check(not b.erase and not b.program)
 	cable.reject_once = {b"!D00000000", b"!K"}
 	cable.lose_request = True
@@ -168,14 +184,14 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	b = model(b.cold_image(), names).boot(other)
 	client.healthy(b, destination)
 	b.expect("M105", ROOM)
-	if revision == 15:
+	if revision >= 15:
 		for command in ("BENCH NOZZLE", "BENCH BED", "G28"):
 			b.expect(command, "Error:Command disabled")
 	b.expect("SIM DEMO", QUEUED, "ok")
 	b.expect("SIM CANCEL", "ok")
 	b.idle()
 	print(f"PASS {earlier} {active} to {release} {other}, trial restrictions, confirmation retry and cold restart", flush=True)
-	if revision in (14, 15):
+	if revision >= 14:
 		refuse_repeat(b)
 		preserved(b)
 		print(f"PASS repeated {release.upper()} install stopped before monitor entry, both slots unchanged", flush=True)
@@ -183,18 +199,18 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		# the recovery slot of the installation just checked.
 		b = model(installed(raw, old, backup, other, seq+1), names, 0x8552)
 		b.protected = usb.SLOTS[other]
-		if revision == 15:
+		if revision >= 15:
 			check(b.transact() and client.info(b) == ("BOOT", target(old, other, seq+1), "OK"))
 		else:
 			check(b.transact() and b.auto() and client.info(b) == ("APP", target(old, other, seq+1), "OK"))
 	selected = b.flash_snapshot(other)
-	cable = Trial(b, release) if revision == 15 else Cable(b)
+	cable = Trial(b, release) if revision >= 15 else Cable(b)
 	cable.lose_confirmation = True
 	check(client.update(cable.client(), slots, install=True, release=release) == target(slots, active, seq+2))
 	check(selected == b.flash_snapshot(other) and not cable.lose_confirmation)
 	b = model(b.cold_image(), names, 0x9341).boot(active)
 	b.expect("M105", ROOM)
-	if revision == 15:
+	if revision >= 15:
 		client.healthy(b, target(slots, active, seq+2))
 		refuse_repeat(b)
 		check(selected == b.flash_snapshot(other))
@@ -220,6 +236,18 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	print(f"PASS failed LCD or ADC trial leaves old {active} selected on recovery and reset", flush=True)
 
 
+def verify_upgrade(raw, slots, names, old, backup, *, revision):
+	"""Verify USB against linked images independently of the board behavior suite."""
+	upgrades(raw, slots, names, old, backup, revision=revision)
+	if revision >= 14:
+		from usb_confirmation_test import interrupted, refused_sources
+		release, earlier = f"dev-{revision:02}", f"dev-{previous(revision):02}"
+		if revision >= 15:
+			refused_sources(slots, release=release, source=earlier)
+		active, seq = INSTALL_START[revision]
+		interrupted("greeting", raw, old, slots, names, active, backup=backup, seq=seq)
+
+
 def package(with_previous=False, *, revision=FIRST):
 	from timing_test import verify as timing_tests
 	from development_test import verify as development_tests
@@ -235,15 +263,24 @@ def package(with_previous=False, *, revision=FIRST):
 	if revision == 15:
 		from center_board_test import verify as center_tests
 		tests[15] = center_tests
+	if revision == 16:
+		from grid_board_test import verify as grid_tests
+		tests[16] = grid_tests
+	if revision == 17:
+		from grid_board_test import HEIGHTS_10, verify_ten as grid_ten_tests
+		from grid_client_test import replay
+		from repeat_center_board_test import verify as repeat_center_tests
+		from repeat_client_test import replay_center
+		tests[17] = grid_ten_tests
 	check(revision in tests)
-	backup_revision = {14: 11, 15: 12}.get(revision, previous(revision)-1)
+	backup_revision = {14: 11, 15: 12, 16: 14}.get(revision, previous(revision)-1)
 	release, earlier, backup_id = (f"dev-{v:02}" for v in (revision, previous(revision), backup_revision))
 	_, old, _ = images(True, revision=previous(revision))
 	for name, payload in old.items():
 		client.validate(name, payload, earlier)
 	if with_previous:
 		backup = client.load_bundle(release=backup_id)
-	elif revision in (14, 15):
+	elif revision >= 14:
 		_, backup, _ = images(True, revision=backup_revision)
 		for name, payload in backup.items():
 			client.validate(name, payload, backup_id)
@@ -261,15 +298,12 @@ def package(with_previous=False, *, revision=FIRST):
 		from sensing_test import single_pair
 		source, _, symbols = images(revision=7)
 		single_pair(source, symbols)
-	tests[revision](raw, slots, names)
-	upgrades(raw, slots, names, old, backup, revision=revision)
-	if revision in (14, 15):
-		from usb_confirmation_test import interrupted, refused_sources
-		if revision == 15:
-			refused_sources(slots, release=release, source=earlier)
-			interrupted("greeting", raw, old, slots, names, "A", backup=backup, seq=15)
-		else:
-			interrupted("greeting", raw, old, slots, names, "B", backup=backup)
+	board_rows = tests[revision](raw, slots, names)
+	if revision == 17:
+		center_rows = repeat_center_tests(raw, slots, names)
+		replay(board_rows, tuple(HEIGHTS_10))
+		replay_center(center_rows)
+	verify_upgrade(raw, slots, names, old, backup, revision=revision)
 	check(images(revision=revision) == (raw, slots, names), "ELF changed during tests")
 	payload = archive({name+".slot": data for name, data in slots.items()})
 	check(client.load_bundle(BytesIO(payload), release=release) == slots)

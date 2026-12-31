@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import time
 
-from grid_results import check_grid, save
+from grid_results import GRIDS, check_grid, inner_mean, save
 import usb_client as usb
 from usb_client import UpdateError, require
 
@@ -16,8 +16,8 @@ TOOLS = ("timer", "lower", "nozzle", "bed")
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
 	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)},
 	"dev-15": ("watch", "reference", "sense", "center"),
-	"dev-16": ("watch", "reference", "sense", "center", "grid")}
-CONTACT_BUILDS = ("dev-15", "dev-16")
+	**{release: ("watch", "reference", "sense", "center", "grid") for release in GRIDS}}
+CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
 	"DRIVE 3 SENSOR T:1 B:1 PROBE HIGH:0",
@@ -79,12 +79,30 @@ def phase_counts(phase, row):
 	return tuple(map(int, m.groups()))
 
 
+def center_counts(row, release):
+	if release == "dev-17":
+		m = re.fullmatch(r"CENTER DOWN:([0-9]+) UP:([0-9]+) FIRST:([0-9]+) Z:([0-9]+)", row)
+		require(m is not None, "Missing first or second center contact")
+		down, up, first, z = map(int, m.groups())
+		require(1440 <= first <= 1640 and abs(first-z) <= 20, "Center contacts disagree")
+		# The fast stroke cancels out. Total descent includes the 2 mm backoff.
+		extra = 160
+	else:
+		m = re.fullmatch(r"CENTER DOWN:([0-9]+) UP:([0-9]+) Z:([0-9]+)", row)
+		require(m is not None, "Missing center contact")
+		down, up, z = map(int, m.groups())
+		first, extra = None, 0
+	require(0 < down == up and 1440 <= z <= 1640 and down+z == 16682+extra, "Invalid center contact or return")
+	return down, up, first, z
+
+
 def check_reference(rows, result, trims, release="dev-09", *, limit=None, center=False, grid=False):
 	phases = reference_phases(release)
 	counts = [phase_counts(phase, row) for phase, row in zip(phases, rows)]
 	require(not center or release in CONTACT_BUILDS, "Unknown center cycle")
-	require(not grid or (release == "dev-16" and not center), "Unknown grid cycle")
-	require(len(rows) == len(phases)+1+int(center)+6*int(grid) and len(counts) == len(phases), "Missing homing report")
+	require(not grid or (release in GRIDS and not center), "Unknown grid cycle")
+	size = GRIDS[release][0] if grid else 0
+	require(len(rows) == len(phases)+1+int(center)+int(grid)+size and len(counts) == len(phases), "Missing homing report")
 	seek, back, repeat, align = counts[:4]
 	if release in ("dev-10", "dev-11", "dev-12"):
 		# DEV-11 derives the actual stop from the saved profile. The
@@ -118,28 +136,25 @@ def check_reference(rows, result, trims, release="dev-09", *, limit=None, center
 	if center or grid:
 		require(limit == 17642 and trims == (26, 18, 0), "Wrong probe travel profile")
 	if grid:
-		z, travel = check_grid(rows[len(phases):-1])
+		z, travel = check_grid(rows[len(phases):-1], release)
 		groups += travel
 	if center:
-		m = re.fullmatch(r"CENTER DOWN:([0-9]+) UP:([0-9]+) Z:([0-9]+)", rows[-2])
-		require(m is not None, "Missing center contact")
-		down, up, z = map(int, m.groups())
-		require(0 < down == up and 1440 <= z <= 1640 and down+z == 16682, "Invalid center contact or return")
+		down, up, _, z = center_counts(rows[-2], release)
 		groups += down+up
 	require(result == f"DONE GROUPS {groups} LOCKED RESET", "Unexpected pulse group count")
 	# Three no-step samples in each of CHECK, SEEK, BACK, REPEAT and ALIGN.
-	windows = groups+15
-	if center:
-		# Three stationary contact samples and one final clear check.
-		windows += 4
-	if grid:
-		# Each contact adds four checks. Three final samples confirm the park.
-		windows += 25*4+3
+	# Each contact adds three stationary samples and a release check.
+	# DEV-17 makes two contacts per point. The grid ends with three
+	# more samples at the return point before the final lift.
+	points = size*size if grid else int(center)
+	paired = release == "dev-17"
+	windows = groups+15+points*(8 if paired else 4)+3*int(grid)
 	if release in TWO_PASS:
-		# Each approach allows up to five extra samples to settle.
 		m = re.match(r"WINDOWS ([0-9]+) ", rows[-1])
-		# Contact permits five more samples and a pulse suppressed by the final PA11 check.
-		extra = 10+6*(25 if grid else int(center))
+		# Homing allows 10 extra samples. Each contact permits five
+		# extra samples and a suppressed pulse. A late release at the
+		# end of the first backoff can add two more stationary samples.
+		extra = 10+points*(14 if paired else 6)
 		require(m and windows <= int(m[1]) <= windows+extra, "Invalid repeat settling interval")
 		windows = int(m[1])
 	check_scan(rows[-1], windows)
@@ -258,7 +273,11 @@ class Session:
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
 		reference_time = 122 if self.release in ("dev-11", "dev-12", *TWO_PASS) else 16
-		end = self.clock()+{"grid": 1082, "center": 322, "reference": reference_time}.get(test, 3)
+		duration = {"center": 322, "reference": reference_time}.get(test, 3)
+		if test == "grid":
+			size, _, budget = GRIDS[self.release]
+			duration = reference_time+budget
+		end = self.clock()+duration
 		row = self.read_line(end, True)
 		if test in ("reference", "center", "grid"):
 			# The first phase report comes only after the drives are locked.
@@ -266,24 +285,31 @@ class Session:
 			# if a phase or the summary was lost on the serial link.
 			phases = reference_phases(self.release)
 			self.phases = [row, *(self.read_line(end) for _ in phases[1:])]
-			if test == "grid":
+			paired_center = test == "center" and self.release == "dev-17"
+			if test == "grid" or paired_center:
 				for name, phase in zip(phases, self.phases):
 					phase_counts(name, phase)
+			if test == "grid":
 				summary = self.read_line(end)
-				require(re.fullmatch(r"GRID IN:\d+ XY:\d+ DOWN:\d+ UP:\d+ OUT:\d+ COUNT:(?:0|25)", summary),
+				require(re.fullmatch(rf"GRID IN:\d+ XY:\d+ DOWN:\d+ UP:\d+ OUT:\d+ COUNT:(?:0|{size*size})", summary),
 					"Missing grid summary")
 				self.phases.append(summary)
-				if summary.endswith(" COUNT:25"):
-					self.phases.extend(self.read_line(end) for _ in range(5))
+				if summary.endswith(f" COUNT:{size*size}"):
+					self.phases.extend(self.read_line(end) for _ in range(size))
 			elif test == "center":
 				self.phases.append(self.read_line(end))
+				if paired_center:
+					require(re.fullmatch(r"CENTER DOWN:\d+ UP:\d+ FIRST:\d+ Z:\d+", self.phases[-1]),
+						"Missing two-stage center summary")
 			self.phases.append(self.read_line(end))
 			row = self.read_line(end)
-			if test == "grid":
+			if test == "grid" or paired_center:
 				require(re.fullmatch(r"WINDOWS \d+ SINGLE \d+ MAXUS \d+ D10 \d+ GUARD [A-Z][A-Z0-9 ]*", self.phases[-1]),
-					"Missing grid guard")
-				require(re.fullmatch(r"(?:DONE|ABORT) GROUPS \d+ LOCKED RESET", row), "Missing final grid lock report")
-				for diagnostic in (*self.phases[:6], self.phases[-1]):
+					"Missing contact guard")
+				require(re.fullmatch(r"(?:DONE|ABORT) GROUPS \d+ LOCKED RESET", row), "Missing final contact lock report")
+				# Keep both center heights and all map rows private until the
+				# restart and independent travel checks have also succeeded.
+				for diagnostic in (*self.phases[:5 if paired_center else 6], self.phases[-1]):
 					self.report(diagnostic)
 			else:
 				require(row.endswith(" LOCKED RESET"), "Missing final homing lock report")
@@ -382,11 +408,16 @@ class Session:
 				require(10 <= t <= 35 and 10 <= b <= 35, "Unexpected reading. Switch off and inspect the printer")
 		self.identify(image)
 		if action == "grid":
-			self.report(f"Verified 25 cold contacts. Center {z[12]/80:.4f} mm. Range {(max(z)-min(z))/80:.4f} mm. No correction applied.")
-			for row in self.phases[-6:-1]:
+			datum = f"Center {inner_mean(z)/80:.4f}" if len(z) == 25 else f"Mean of four inner points {inner_mean(z)/80:.6f}"
+			self.report(f"Verified {len(z)} cold measurements. {datum} mm. Range {(max(z)-min(z))/80:.4f} mm. No correction applied.")
+			for row in self.phases[6:-1]:
 				self.report(row)
 			return z
 		if z is not None:
+			if self.release == "dev-17":
+				_, _, first, _ = center_counts(self.phases[-2], self.release)
+				self.report(self.phases[-2])
+				self.report(f"Fast contact at Z {first/80:.4f} mm. Slow contact difference {(z-first)/80:+.4f} mm.")
 			self.report(f"Center contact at Z {z/80:.4f} mm, {(z-1480)/80:+.4f} mm from saved height. No offset applied.")
 
 
@@ -397,7 +428,7 @@ def main():
 	parser.add_argument("action", choices=("check", "preview", *dict.fromkeys(v for a in ACTIONS.values() for v in a)))
 	parser.add_argument("--release", choices=tuple(ACTIONS), default="dev-03")
 	parser.add_argument("--port", required=True)
-	parser.add_argument("--save-grid", type=Path, help="new local CSV for a completed DEV-16 grid")
+	parser.add_argument("--save-grid", type=Path, help="new local CSV for a completed cold grid")
 	args = parser.parse_args()
 	if args.action not in ("check", "preview", *ACTIONS[args.release]):
 		parser.error("Action not available in the selected build")
