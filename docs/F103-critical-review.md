@@ -1,6 +1,6 @@
 # OpenQ5 F103 critical paths
 
-**[DEV-14 runs on the Q5](F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, cold sensor scan and watchdog reset passed. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks on the printer. DEV-13 stayed offline.
+**[DEV-15 runs on the Q5](F103-center.md#dev-15-on-the-q5).** The USB transfer, trial, cold sensor scan and watchdog reset passed. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
 
 This review covers 20 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 

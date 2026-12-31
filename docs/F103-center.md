@@ -52,3 +52,11 @@ For the nominal contact, the controller sent 15,202 groups down and 15,202 up. T
 Nine preflight checks and nine faults during motion passed. The faults include a probe that closes just before a pulse, an open input at the lower limit, switch bounce, a stuck probe, recontact, a tower closure, a sensor failure and a serial stop. The original home command still stops after its 640-step final move.
 
 The physical installer checks for the exact confirmed DEV-14 A15 start. The general USB client also supports the opposite slot order. The installer rejected DEV-14 in B15, A14 and A16 before requesting the monitor. The simulated installation from A15 selected DEV-15 in B16. The PC accepted the saved settings, cold readings and locked outputs after restart.
+
+## DEV-15 on the Q5
+
+On 31 December 2026, the Q5 reported confirmed DEV-14 in slot A at sequence 15. All switches were open. The PC checked the 14 saved settings rows, the SD card and the output locks. It transferred 63,268 bytes to RAM and then to slot B. The trial passed. The board started confirmed DEV-15 in B at sequence 16 with CRC `7186B944`. DEV-14 remained in slot A.
+
+The locked sensor check completed 160 windows. The longest took 2,862 microseconds. In 19 windows, the first pair alone would have failed the temperature or difference check. All individual conversions stayed within their raw limits. All 16-pair averages passed. The largest difference between the two averaged temperatures was 2.1 °C. The independent watchdog restarted the same image. All four inputs were open. The final status showed 21.2 °C at the nozzle, 20.8 °C at the bed and zero serial errors or dropped bytes. Both heater targets and power readings were zero. The card profile was the default 10 × 10 with rim 0.
+
+The update and these checks did not move the carriages or heat the printer. The two manual probe contacts recorded in DEV-14 were cleared on restart. A new manual contact is required in DEV-15.
