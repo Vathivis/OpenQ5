@@ -1,11 +1,10 @@
-"""Check the DEV-23 WATCH clock readback and existing commands offline."""
+"""Check the 72 MHz WATCH and DEV-24 panel approval offline."""
 from bench_client import ACTIONS, require
 from fast_client_test import FAST_SEEK, no_contacts, refused
-from relaxed_client_test import RelaxedBench, scan
+from relaxed_client_test import PanelWait, RelaxedBench, scan
 from rings_client_test import HEIGHTS, hidden_on_failure, ring_rows
 import usb_client as usb
 
-RELEASE = "dev-23"
 PRIOR = "dev-22"
 CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 LOCKED = "CHECKING LOCKED"
@@ -18,10 +17,10 @@ def stopped_watch(wire):
 		not any(row.startswith("After restart") for row in wire.reports), "Refused WATCH reached completion")
 
 
-def watch():
+def watch(release):
 	sampling = scan(elapsed=525, slow=0)
 	rows = [LOCKED, CLOCK, sampling, DONE]
-	wire = RelaxedBench("watch", rows, release=RELEASE)
+	wire = RelaxedBench("watch", rows, release=release)
 	wire.run()
 	require(wire.actions == ["BENCH WATCH"] and wire.resets == 1 and not wire.input and not wire.pulses,
 		"Wrong WATCH request, restart or heartbeat count")
@@ -33,7 +32,7 @@ def watch():
 			CLOCK.removesuffix(" TICKS:9"), CLOCK.replace("CFGR:1934858 ", ""), CLOCK.replace("PLL9 ", ""),
 			CLOCK.replace("HSE ", ""), CLOCK.replace("1934858", "01934858"), CLOCK+" ", " "+CLOCK,
 			CLOCK+" EXTRA", "CLOCK HSE PLL9 BRR:78 CFGR:1934858 TICKS:9"):
-		bad = RelaxedBench("watch", [LOCKED, readback, sampling, DONE], release=RELEASE)
+		bad = RelaxedBench("watch", [LOCKED, readback, sampling, DONE], release=release)
 		no_contacts(bad, error="72 MHz clock readback")
 		require(readback not in bad.reports, "Invalid CLOCK was reported as a successful WATCH")
 		stopped_watch(bad)
@@ -45,7 +44,7 @@ def watch():
 			([LOCKED, "Error:Bench blocked CLOCK"], "Error:Bench blocked CLOCK"),
 			([LOCKED, CLOCK, scan(guard="ADC TIMEOUT"), DONE], "ADC TIMEOUT"),
 			([LOCKED, CLOCK, sampling, ABORT], "Timer did not start")):
-		bad = RelaxedBench("watch", damaged, release=RELEASE)
+		bad = RelaxedBench("watch", damaged, release=release)
 		no_contacts(bad, error=error)
 		stopped_watch(bad)
 
@@ -54,22 +53,22 @@ def watch():
 	require(legacy.resets == 1 and legacy.actions == ["BENCH WATCH"] and sampling in legacy.reports,
 		"DEV-22 WATCH protocol changed")
 	no_contacts(RelaxedBench("watch", rows, release=PRIOR), error="Cold input check failed or incomplete")
-	print("PASS DEV-23 exact WATCH readback, malformed and missing fields, refusal, and DEV-22 WATCH")
+	print(f"PASS {release.upper()} exact WATCH readback, malformed and missing fields, refusal, and DEV-22 WATCH")
 
 
-def watch_aborts():
+def watch_aborts(release):
 	for reason in ("CLOCK", "ADC DMA", "PANEL"):
 		guard = scan(windows=0, single=0, elapsed=0, diff=0, slow=0, guard=reason)
-		wire = RelaxedBench("watch", [LOCKED, guard, ABORT], release=RELEASE)
+		wire = RelaxedBench("watch", [LOCKED, guard, ABORT], release=release)
 		no_contacts(wire, error=f"Cold input guard failed. {reason}")
 		require(wire.reports[-2:] == [guard, ABORT] and CLOCK not in wire.reports,
-			"Lost the DEV-23 WATCH guard or final lock report")
+			"Lost the WATCH guard or final lock report")
 		stopped_watch(wire)
-	broken = RelaxedBench("watch", [LOCKED, guard, DONE], release=RELEASE)
+	broken = RelaxedBench("watch", [LOCKED, guard, DONE], release=release)
 	no_contacts(broken, error="Missing WATCH abort report")
 	require(broken.reports[-1] == guard and ABORT not in broken.reports, "Invalid WATCH abort report was shown")
 	stopped_watch(broken)
-	print("PASS DEV-23 post-watchdog clock, DMA and panel abort reports without a retry")
+	print(f"PASS {release.upper()} post-watchdog clock, DMA and panel abort reports without a retry")
 
 
 class DmaBench(RelaxedBench):
@@ -79,41 +78,65 @@ class DmaBench(RelaxedBench):
 		self.input.extend((row+"\r\n").encode("ascii") for row in [*self.rows, "ok"])
 
 
-def retained_actions():
-	require(ACTIONS[RELEASE] == ACTIONS[PRIOR], "DEV-23 bench actions differ from DEV-22")
+def retained_actions(release):
+	require(ACTIONS[release] == ACTIONS[PRIOR], "Bench actions differ from DEV-22")
 	rows = ring_rows()
-	wire = RelaxedBench("rings", rows, release=RELEASE, cold=(23.9, 18.8))
+	wire = RelaxedBench("rings", rows, release=release, cold=(23.9, 18.8))
 	require(wire.run() == HEIGHTS and wire.actions == ["BENCH RINGS"] and wire.resets == 1 and not wire.input,
-		"DEV-23 ring survey did not return 208 samples")
+		"Ring survey did not return 208 samples")
 	require([row for row in wire.reports if row.startswith(("ROW ", "RING "))] == rows[12:-3],
-		"DEV-23 ring survey reports are out of order")
+		"Ring survey reports are out of order")
 	bad = rows.copy()
 	bad[11] = bad[11].replace("XY:191217", "XY:191218")
-	hidden_on_failure(RelaxedBench("rings", bad, release=RELEASE), error="Unexpected grid approach, path or return")
+	hidden_on_failure(RelaxedBench("rings", bad, release=release), error="Unexpected grid approach, path or return")
 	abort = [*rows[:11], "RINGS IN:14802 XY:1 DOWN:0 UP:0 OUT:0 COUNT:0", FAST_SEEK,
 		scan(windows=39000, guard="GRID INPUT"), "ABORT GROUPS 38568 LOCKED RESET"]
-	wire = RelaxedBench("rings", abort, release=RELEASE)
+	wire = RelaxedBench("rings", abort, release=release)
 	hidden_on_failure(wire, error="Motion stopped")
 	require(wire.resets == 1 and abort[-2] in wire.reports and abort[-1] in wire.reports, "Missing guarded abort")
 	good = "DMA PAIRS:16 TOOL:3936 BED:3944"
-	wire = DmaBench("dma", [good], release=RELEASE)
+	wire = DmaBench("dma", [good], release=release)
 	require(wire.run() == (3936, 3944) and wire.actions == ["ADC DMA?"] and not wire.input and not wire.resets,
-		"Wrong DEV-23 locked DMA reply")
+		"Wrong locked DMA reply")
 	for malformed in ([], [good, good], [good.replace("16", "8")], [good.replace("3936", "3")], [good+" EXTRA"]):
-		wire = DmaBench("dma", malformed, release=RELEASE)
+		wire = DmaBench("dma", malformed, release=release)
 		refused(wire.run, "Invalid DMA sensor report")
 		require(wire.actions == ["ADC DMA?"] and not wire.resets, "Repeated or missing DMA query")
-	print("PASS DEV-23 retained actions, 208-point ring survey, guarded abort and locked DMA")
+	print(f"PASS {release.upper()} retained actions, 208-point ring survey, guarded abort and locked DMA")
 
 
-def verify():
-	identity = "FIRMWARE_NAME:OpenQ5 F103 DEV-23"
-	meta = usb.RELEASES.get(RELEASE)
-	require(meta is not None, "Missing pinned DEV-23 release")
-	require(meta.identity == identity, "Wrong DEV-23 firmware identity")
-	watch()
-	watch_aborts()
-	retained_actions()
+def panel_approval(release):
+	# A short press, an out-of-area touch and a retouch reset the hold
+	# on the panel. None emits a serial row or a second WAIT PANEL.
+	approved = PanelWait(release, 59.985, "start")
+	approved.run()
+	require(approved.resets == 1 and approved.final and not approved.input, "Late approval did not complete")
+	cancelled = PanelWait(release, 18.5, "cancel")
+	no_contacts(cancelled, error="Error:Bench blocked PANEL CANCEL")
+	require(not cancelled.resets and not cancelled.input and
+		not any(row.startswith("Before TOOL ") for row in cancelled.reports), "Panel cancel started motion")
+	for wire, duration in ((approved, 59.985), (cancelled, 18.5)):
+		require(wire.actions == ["BENCH REFERENCE"] and
+			sum(row.startswith("Waiting for the local hold and release.") for row in wire.reports) == 1,
+			"Expected exactly one request and one approval prompt")
+		require(wire.pulses and abs(wire.pulses[-1]-wire.pulses[0]-duration) <= .075,
+			"Heartbeat did not cover the expected approval wait")
+		require(max(b-a for a, b in zip(wire.pulses, wire.pulses[1:])) < .1, "Panel heartbeat gap")
+	print("PASS DEV-24 single prompt, late approval and explicit cancel without a retry")
+
+
+def verify(revision=23):
+	require(revision in (23, 24), "Expected DEV-23 or DEV-24")
+	release = f"dev-{revision}"
+	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
+	meta = usb.RELEASES.get(release)
+	require(meta is not None, f"Missing pinned DEV-{revision} release")
+	require(meta.identity == identity, f"Wrong DEV-{revision} firmware identity")
+	watch(release)
+	watch_aborts(release)
+	retained_actions(release)
+	if revision == 24:
+		panel_approval(release)
 
 
 if __name__ == "__main__":

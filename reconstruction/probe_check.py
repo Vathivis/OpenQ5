@@ -13,22 +13,23 @@ import repeat_client_test
 import repeat_probe_test
 
 
-def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev23=False):
+def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev23=False, dev24=False):
 	start = monotonic()
-	if dev22 or dev23:
+	if dev22 or dev23 or dev24:
 		import relaxed_client_test
 		import rings_client_test
 		import rings_route_test
 
-		rings_route_test.run(revision=23 if dev23 else 22)
+		revision = 24 if dev24 else 23 if dev23 else 22
+		rings_route_test.run(revision=revision)
 		probe_client_test.faults("dev-22")
 		relaxed_client_test.verify(revision=22)
 		rings_client_test.verify()
-		if dev23:
+		if revision >= 23:
 			import clock72_client_test
 
-			relaxed_client_test.verify(revision=23)
-			clock72_client_test.verify()
+			relaxed_client_test.verify(revision=revision)
+			clock72_client_test.verify(revision=revision)
 	elif dev20 or dev21:
 		revision = 21 if dev21 else 20
 		import fast_route_test
@@ -74,4 +75,5 @@ if __name__ == "__main__":
 	version.add_argument("--dev21", action="store_true", help="Check DEV-21 motion and one-minute PC approval")
 	version.add_argument("--dev22", action="store_true", help="Check both survey routes, DMA replies and the 208-point export")
 	version.add_argument("--dev23", action="store_true", help="Check the 72 MHz WATCH readback and retained surveys and DMA")
+	version.add_argument("--dev24", action="store_true", help="Check the DEV-24 panel approval, surveys, DMA and WATCH")
 	run(**vars(parser.parse_args()))

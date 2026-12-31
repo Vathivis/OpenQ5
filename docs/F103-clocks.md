@@ -1,6 +1,6 @@
 # Q5 CPU and timer clocks
 
-**OpenQ5 starts at 8 MHz. DEV-23 selects [72 MHz](#dev-23-at-72-mhz) during fast bench tests. DEV-18 through DEV-22 use [64 MHz](#dev-18-fast-clock) for those tests.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
+**OpenQ5 starts at 8 MHz. DEV-23 and DEV-24 select [72 MHz](#dev-23-at-72-mhz) during fast bench tests. DEV-18 through DEV-22 use [64 MHz](#dev-18-fast-clock) for those tests.** The reconstructed stock Q5 startup normally selects 72 MHz. The internal oscillator and CPU frequency limit are specified in the [STM32F103xE datasheet](https://www.st.com/resource/en/datasheet/cd00191185.pdf#page=1). All rates here are nominal.
 
 ## What runs today
 

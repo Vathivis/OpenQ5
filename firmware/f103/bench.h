@@ -23,6 +23,11 @@ void q5_bench_report_time(void);
 int q5_open_inputs(void);
 int q5_cold(const Q5State *app);
 int q5_bench_panel(void);
+#if OPENQ5_REVISION >= 24
+enum Q5PanelTouch {
+	Q5_PANEL_FAULT = -2, Q5_PANEL_CANCEL = -1, Q5_PANEL_CLEAR, Q5_PANEL_HOLD, Q5_PANEL_OTHER
+};
+#endif
 int q5_bench_touch(const DiagReadings *r);
 void q5_bench_screen(enum Q5Check which);
 void q5_bench_prompt(int release);

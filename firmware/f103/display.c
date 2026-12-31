@@ -664,17 +664,37 @@ int q5_bench_panel(void) {
 	return display == 0x8552 && !calibrating;
 }
 
+// Use the painted button bounds for both drawing and touch recognition.
+enum {
+	CANCEL_X = 9, HOLD_X = 164, BUTTON_Y = 155, BUTTON_WIDTH = 147, BUTTON_HEIGHT = 48
+};
+
 int q5_bench_touch(const DiagReadings *r) {
+#if OPENQ5_REVISION >= 24
+	if (r->touch_error)
+		return Q5_PANEL_FAULT;
+	if (!r->x && !r->y)
+		return Q5_PANEL_CLEAR;
+	Point p = convert(&current, (Point){r->x, r->y});
+	if (p.y >= BUTTON_Y && p.y < BUTTON_Y+BUTTON_HEIGHT) {
+		if (p.x >= CANCEL_X && p.x < CANCEL_X+BUTTON_WIDTH)
+			return Q5_PANEL_CANCEL;
+		if (p.x >= HOLD_X && p.x < HOLD_X+BUTTON_WIDTH)
+			return Q5_PANEL_HOLD;
+	}
+	return Q5_PANEL_OTHER;
+#else
 	if (r->touch_error)
 		return -1;
 	if (!r->x && !r->y)
 		return 0;
 	Point p = convert(&current, (Point){r->x, r->y});
 	return p.x >= 164 && p.x < 311 && p.y >= 155 && p.y < 203 ? 1 : -1;
+#endif
 }
 
 void q5_bench_prompt(int release) {
-	box(164, 155, 147, 48, release ? MINT : AMBER);
+	box(HOLD_X, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, release ? MINT : AMBER);
 	label(185, 172, 2, release ? "RELEASE" : "HOLD 1 S", BACKGROUND, release ? MINT : AMBER);
 }
 
@@ -736,7 +756,7 @@ void q5_bench_screen(enum Q5Check which) {
 	label(12, 84, 1, "KEEP CLEAR. STAY AT THE POWER SWITCH.", WHITE, BACKGROUND);
 	label(12, 104, 1, "HOLD UNTIL GREEN. RELEASE TO START.", WHITE, BACKGROUND);
 	label(12, 124, 1, "TOUCH AGAIN TO STOP. RESET FOLLOWS.", MUTED, BACKGROUND);
-	box(9, 155, 147, 48, HEADER);
+	box(CANCEL_X, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, HEADER);
 	label(44, 172, 2, "CANCEL", WHITE, HEADER);
 	q5_bench_prompt(0);
 	label(12, 220, 1, "ONE TEST ONLY    /    NO PRINTING", ACCENT, BACKGROUND);

@@ -7,7 +7,7 @@ from usb_client import require
 
 # Release, fixed grid width, XY pulse groups and survey time budget.
 RINGS_RELEASE = "dev-22"
-RINGS_RELEASES = (RINGS_RELEASE, "dev-23")
+RINGS_RELEASES = (RINGS_RELEASE, "dev-23", "dev-24")
 PAIRED_PROBE_RELEASES = ("dev-17", "dev-18", "dev-19", "dev-20", "dev-21", *RINGS_RELEASES)
 GRIDS = {"dev-16": (5, 84623, 960), **dict.fromkeys(PAIRED_PROBE_RELEASES, (10, 149898, 1920))}
 RINGS_RADII = (83, 89, 95)

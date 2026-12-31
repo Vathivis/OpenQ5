@@ -4,6 +4,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[DEV-24 changes the approval screen](docs/F103-bed-grid.md#dev-24-panel-controls).** Only **Cancel** cancels a pending test by touch. You can try another hold on the same screen after a short tap or a missed button. The one-minute timer continues. During movement, touch anywhere to stop.
+
 **[DEV-23 passed the 72 MHz check on the Q5](docs/F103-clocks.md#dev-23-hardware-result).** All 160 fast sensor checks passed with the motors and heaters locked. The longest took 243 µs, down from 274 µs at 64 MHz with DMA. The watchdog restarted the controller at 8 MHz. The Q5 confirmed [DEV-23 in slot A](docs/F103-bed-grid.md#dev-23-on-the-q5) and kept DEV-22 in B.
 
 **[DEV-22 adds ADC transfers by DMA](docs/F103-clocks.md#dev-22-adc-transfers) and a [208-point cold survey](docs/F103-bed-grid.md#dev-22-three-ring-survey).** The [locked DMA test](docs/F103-clocks.md#dma-results-on-the-q5) reduced the longest fast sensor check from 398 to 274 µs at 64 MHz. The new pattern adds 36 points on each of three rings to 100 inner points. [View the plan](tools/q5-survey.html) locally. The 100-point test remains available. The ARM model completed both routes. A physical 208-point measurement is still pending.
@@ -12,7 +14,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **[The fast center check](docs/F103-bed-grid.md#fast-center-check) measured 19.3500 mm on the second contact.** The result was one step above the [DEV-17 reading](docs/F103-bed-grid.md#two-stage-center-result). The mean of the four innermost grid readings was 19.334375 mm. These measurements do not establish the nozzle gap.
 
-**[The fast home from the rear edge](docs/F103-bed-grid.md#fast-home-from-the-rear-edge) passed.** The pulse rate during the first approach was equivalent to 18.334 mm/s at a 20 mm/s target. [Panel approval](docs/F103-bed-grid.md#dev-21-panel-window) now allows one minute. See the [32 critical path reviews](docs/F103-critical-review.md) and [offline survey checks](docs/F103-bed-grid.md#fast-checks).
+**[The fast home from the rear edge](docs/F103-bed-grid.md#fast-home-from-the-rear-edge) passed.** The pulse rate during the first approach was equivalent to 18.334 mm/s at a 20 mm/s target. [Panel approval](docs/F103-bed-grid.md#dev-21-panel-window) now allows one minute. See the [33 critical path reviews](docs/F103-critical-review.md) and [offline survey checks](docs/F103-bed-grid.md#fast-checks).
 
 **[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. [DEV-14 calculated 81 virtual contacts](docs/F103-grid-editor.md#dev-14-temporary-grid-on-the-q5) from the example profile on the Q5. The card profile stayed at its 10 × 10 default.
 

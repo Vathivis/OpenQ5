@@ -212,7 +212,7 @@ enum { PANEL_WINDOW_US = 30000000 };
 #endif
 
 // Require an untouched panel, a new hold inside the marked rectangle
-// and a release. Touching anywhere else cancels. No output is active.
+// and a release. No output is active while the prompt is open.
 static int permission(Q5State *app, unsigned *heartbeat) {
 	unsigned prior = micros(), elapsed = 0, touched = 0, clear = 0, release = 0;
 	unsigned sample = 0, next_sensor = 0;
@@ -248,6 +248,28 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 		sample = elapsed+40000;
 		diag_touch(&app->io);
 		int finger = q5_bench_touch(&app->io);
+#if OPENQ5_REVISION >= 24
+		if (finger == Q5_PANEL_FAULT)
+			return cancelled("PANEL READ");
+		if (finger == Q5_PANEL_CANCEL)
+			return cancelled("PANEL CANCEL");
+		if (finger == Q5_PANEL_HOLD && clear == 3 && !release) {
+			if (touched < 26 && ++touched == 26)
+				q5_bench_prompt(1);
+		} else if (finger != Q5_PANEL_CLEAR) {
+			// A drag, stray touch or interrupted release cannot start a
+			// move. Wait for a new press without restarting the minute.
+			if (touched == 26)
+				q5_bench_prompt(0);
+			clear = touched = release = 0;
+		} else if (touched < 26) {
+			// A short tap ends only the hold. Count this first clear read.
+			if (touched)
+				clear = touched = 0;
+			if (clear < 3)
+				++clear;
+		} else {
+#else
 		if (finger < 0)
 			return cancelled(app->io.touch_error ? "PANEL READ" : "PANEL CANCEL");
 		if (clear < 3) {
@@ -262,6 +284,7 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 		} else if (touched) {
 			if (touched < 26)
 				return cancelled("PANEL SHORT HOLD");
+#endif
 			if (++release == 3) {
 #if OPENQ5_REVISION >= 14
 				// Check both limits at the end of the last touch read.

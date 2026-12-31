@@ -1,6 +1,6 @@
 # Cold bed survey
 
-DEV-17 through DEV-23 can measure 100 switch positions on the FLSUN Q5. DEV-22 and DEV-23 also have a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+DEV-17 through DEV-24 can measure 100 switch positions on the FLSUN Q5. DEV-22 through DEV-24 also have a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
 [DEV-23 passed the 72 MHz test](#dev-23-on-the-q5) in slot A. [DEV-22](#dev-22-on-the-q5) remains in B. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
@@ -34,6 +34,12 @@ First check the [center contact and return](F103-center.md) on this printer. A h
 The test uses the saved Q5 geometry, an original removable probe at the nozzle and a clear bed. The probe lead must stay clear of all three arms throughout the trip to the edge of the bed. The controller checks the saved profile and inputs. It cannot verify the probe mount or cable routing. Follow the [center test conditions](F103-center.md#conditions-for-a-run) for installation, the cold watchdog check and a fresh manual press and release. A reset clears the contact counts.
 
 The operator must stay at the printer. The local screen reads `PROBE 10 X 10` for the grid or `PROBE 208 POINTS` for the three rings. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
+
+## DEV-24 panel controls
+
+Only **Cancel** cancels a pending test by touch. If you tap yellow too briefly or touch the space between buttons, lift your finger and try again. Hold yellow until it turns green. Then release it to start. You still have [one minute](#dev-21-panel-window) from the original prompt. Once the test starts, a touch anywhere stops it.
+
+The [display code](../firmware/f103/display.c) uses the same bounds to draw and check both buttons. A touch outside both buttons clears any hold in progress. Sliding off yellow or touching again during release changes green back to yellow. The [controller](../firmware/f103/bench.c) requires three clear samples, 26 samples on yellow and three clear samples after release. Samples are at least 40 ms apart. A failed touch read, an active switch or a lost USB link still blocks the test.
 
 ## DEV-21 panel window
 
@@ -190,6 +196,15 @@ Open [the survey viewer](../tools/q5-survey.html) locally and select **Open surv
 
 ## Fast checks
 
+For DEV-24, the first command checks the PC client and both survey routes. The second builds both slots, checks the [panel controls](../reconstruction/panel_buttons_test.py) on the linked firmware and tests USB installation and recovery in the emulator. Both commands run offline.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev24
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 24
+```
+
+### DEV-23 checks
+
 For DEV-23, the first command checks the 208-point route, the original grid and the PC reports. The second runs the [locked clock tests](../reconstruction/clock72_board_test.py), including the failure cases, and checks both USB images. Both commands run offline.
 
 ```powershell
@@ -272,6 +287,8 @@ The [linked grid test](../reconstruction/grid_board_test.py) derives both probe 
 On 31 December 2026 the USB monitor received the 73,828-byte image in RAM and wrote it to A. Confirmation took 3.475 seconds. The monitor and application both selected A, sequence 23, CRC `2021A007`. Slot B retained DEV-22. The saved endstop trims were 26, 18 and 0 steps. The saved home, XY and probe speeds remained 30, 15 and 2 mm/s.
 
 The [locked 72 MHz test](F103-clocks.md#dev-23-hardware-result) passed. The controller returned to 8 MHz with all four inputs open. The SD profile still specified grid 10 and rim 0. No heater or motor command was sent in the clock test.
+
+Two requests for the 208-point survey stopped before `START`. The first timed out. The second reported `PANEL CANCEL` after the operator tapped yellow. DEV-23 treated any touch outside yellow as Cancel. It did not report the touch coordinates, so the exact location is unknown. Neither request moved the printer. See the [DEV-24 change](#dev-24-panel-controls).
 
 ## DEV-22 on the Q5
 

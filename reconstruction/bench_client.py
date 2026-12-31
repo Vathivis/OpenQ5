@@ -51,6 +51,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -373,7 +374,7 @@ class Session:
 		row = self.read_line(end)
 		if test in ("timer", "watch"):
 			if test == "watch" and self.release in FAST_PROBE_RELEASES:
-				if self.release == "dev-23":
+				if self.release in WATCH_CLOCK_RELEASES:
 					if row != WATCH_CLOCK:
 						# An armed WATCH can fail before clock readback. The
 						# failure still has a guard and a final lock report.

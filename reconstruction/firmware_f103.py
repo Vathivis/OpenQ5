@@ -35,6 +35,7 @@ RELAXED = OUT/"dev20"
 MINUTE = OUT/"dev21"
 RINGS = OUT/"dev22"
 FULL_SPEED = OUT/"dev23"
+BUTTONS = OUT/"dev24"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -83,6 +84,7 @@ TARGETS[20] = (RELAXED, TARGETS[19][1])
 TARGETS[21] = (MINUTE, TARGETS[20][1])
 TARGETS[22] = (RINGS, TARGETS[21][1]+(NATIVE/"rings.c", NATIVE/"adc_dma.c"))
 TARGETS[23] = (FULL_SPEED, TARGETS[22][1])
+TARGETS[24] = (BUTTONS, TARGETS[23][1])
 
 
 def application(revision):
@@ -164,6 +166,10 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 						check((label in data) == (revision >= 22), "Unexpected DMA or ring label", label)
 					check(("q5_bench_report_clock" in syms) == (revision >= 23), "Unexpected clock report")
 					check((b"CLOCK HSE PLL9 CFGR:\0" in data) == (revision >= 23), "Unexpected clock label")
+					if revision >= 24:
+						check(b"PANEL CANCEL\0" in data and b"PANEL READ\0" in data, "Missing panel stop")
+						check(not any(s in data for s in (b"PANEL HELD\0", b"PANEL SHORT HOLD\0", b"PANEL RETOUCH\0")),
+							"Stray panel input can still end the prompt")
 					if revision >= 20:
 						failure = b"ADC DMA\0" if revision >= 22 else b"ADC TIMEOUT\0"
 						check(b"ADC RAIL\0" in data and failure in data

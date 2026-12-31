@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise the locked DEV-23 HSE clock switch on both linked ARM slots."""
+"""Exercise the locked 72 MHz HSE clock switch on both linked ARM slots."""
 from unittest.mock import patch
 
 from diagnostic_devices import ADC
@@ -12,7 +12,7 @@ from diagnostic_test import USART
 import dma_board_test as dma
 import fast_board_test as fast
 from firmware_bench_test import COUNTER, WATCHDOG
-from firmware_f103 import FULL_SPEED, images
+from firmware_f103 import BUTTONS, FULL_SPEED, images
 from relaxed_board_test import heartbeat, home
 from rings_board_test import admission, report
 import rings_route_test
@@ -131,6 +131,11 @@ class Board(dma.Board):
 			self.guard.check_idle()
 
 
+class ButtonBoard(Board):
+	release_id = "dev-24"
+	output = BUTTONS
+
+
 def clock_refusals(image):
 	failed_watch = ["CHECKING LOCKED", "WINDOWS 0 SINGLE 0 MAXUS 0 D10 0 SLOW 0 LATE 0 LAGUS 0 GUARD CLOCK",
 		"ABORT TIMER 0 LOCKED RESET"]
@@ -167,11 +172,13 @@ def clock_refusals(image):
 	print("PASS UART busy, HSE bypass, clock failures and ADC calibration stalls keep outputs locked", flush=True)
 
 
-def verify(image):
-	completed = rings_route_test.run(revision=23)
-	with patch.object(fast, "Fast", Board), patch.object(fast, "IDENTITY", IDENTITY):
+def verify(image, *, revision=23):
+	board = {23: Board, 24: ButtonBoard}[revision]
+	completed = rings_route_test.run(revision=revision)
+	identity = IDENTITY if revision == 23 else "FIRMWARE_NAME:OpenQ5 F103 DEV-24"
+	with patch.object(fast, "Fast", board), patch.object(fast, "IDENTITY", identity):
 		for slot, data in image[1].items():
-			heartbeat(slot, data, FULL_SPEED, fast_ticks=Board.ticks_per_us)
+			heartbeat(slot, data, board.output, fast_ticks=board.ticks_per_us)
 			dma.locked(image, slot)
 			report(image, slot, completed)
 		clock_refusals(image)
