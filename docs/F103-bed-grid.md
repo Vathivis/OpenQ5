@@ -2,7 +2,7 @@
 
 DEV-17 through DEV-23 can measure 100 switch positions on the FLSUN Q5. DEV-22 and DEV-23 also have a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-22 passed the locked DMA checks](#dev-22-on-the-q5) in slot B. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-23 passed the 72 MHz test](#dev-23-on-the-q5) in slot A. [DEV-22](#dev-22-on-the-q5) remains in B. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## DEV-22 three-ring survey
 
@@ -266,6 +266,12 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-23 on the Q5
+
+On 31 December 2026 the USB monitor received the 73,828-byte image in RAM and wrote it to A. Confirmation took 3.475 seconds. The monitor and application both selected A, sequence 23, CRC `2021A007`. Slot B retained DEV-22. The saved endstop trims were 26, 18 and 0 steps. The saved home, XY and probe speeds remained 30, 15 and 2 mm/s.
+
+The [locked 72 MHz test](F103-clocks.md#dev-23-hardware-result) passed. The controller returned to 8 MHz with all four inputs open. The SD profile still specified grid 10 and rim 0. No heater or motor command was sent in the clock test.
 
 ## DEV-22 on the Q5
 

@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-23 tests a 72 MHz bench clock](docs/F103-clocks.md#dev-23-at-72-mhz).** Normal startup, the USB updater, SD access and the approval screen stay at 8 MHz. The fast test checks 160 sensor windows with all motors and heaters locked. The PC checks the clock report and the watchdog restart.
+**[DEV-23 passed the 72 MHz check on the Q5](docs/F103-clocks.md#dev-23-hardware-result).** All 160 fast sensor checks passed with the motors and heaters locked. The longest took 243 µs, down from 274 µs at 64 MHz with DMA. The watchdog restarted the controller at 8 MHz. The Q5 confirmed [DEV-23 in slot A](docs/F103-bed-grid.md#dev-23-on-the-q5) and kept DEV-22 in B.
 
 **[DEV-22 adds ADC transfers by DMA](docs/F103-clocks.md#dev-22-adc-transfers) and a [208-point cold survey](docs/F103-bed-grid.md#dev-22-three-ring-survey).** The [locked DMA test](docs/F103-clocks.md#dma-results-on-the-q5) reduced the longest fast sensor check from 398 to 274 µs at 64 MHz. The new pattern adds 36 points on each of three rings to 100 inner points. [View the plan](tools/q5-survey.html) locally. The 100-point test remains available. The ARM model completed both routes. A physical 208-point measurement is still pending.
 

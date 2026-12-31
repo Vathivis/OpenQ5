@@ -99,6 +99,20 @@ The firmware still schedules a minimum of 625 µs between step groups. The [PC c
 
 A failed clock switch or ADC calibration stops the test. The PC reports a guard and locked abort when the serial link can carry them. It sends no retry. Startup, the USB1 monitor, idle commands, the SD check and the panel prompt always use the original clock.
 
+### DEV-23 hardware result
+
+The [Q5 in slot A](F103-bed-grid.md#dev-23-on-the-q5) reported `HSI 8MHZ  00000000` before and after the watchdog test. The PC received these lines during the fast test at 115,200 baud.
+
+```text
+CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9
+WINDOWS 160 SINGLE 0 MAXUS 243 D10 25 SLOW 0 LATE 0 LAGUS 0 GUARD OK
+DONE TIMER 0 LOCKED RESET
+```
+
+All 160 checks at each speed passed. The longest window took 2,413 µs at idle and **243 µs at 72 MHz**. The fast maximum decreased by 11.3% from DEV-22 with DMA and by 38.9% from DEV-21 with polling. These are maximum times for a complete sensor and touch check. They do not predict the duration of a survey.
+
+The controller reported the independent watchdog reset. The serial port reported zero errors and zero dropped bytes. Both heater targets and power readings stayed at zero. The test did not move the printer.
+
 ## Why the idle settings stay separate
 
 The original idle clock settings would give a 9 MHz SysTick source and a 9 MHz TIM2 counter at 72 MHz. The stock application uses other divisors. The native TIM2 simulation still requires the 8 MHz idle configuration.
