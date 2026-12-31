@@ -1,8 +1,8 @@
 # Cold bed survey
 
-The full DEV-17 survey will measure 100 switch positions on the FLSUN Q5. It returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+The DEV-17 survey measures 100 switch positions on the FLSUN Q5. It returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-**Hardware status.** [DEV-15 is installed](F103-center.md#dev-15-on-the-q5). It completed [two separate center runs](F103-center.md#physical-center-results). DEV-16 and DEV-17 have not run on the Q5. The grid results below use modeled switches and positions.
+[DEV-17 is installed](#dev-17-on-the-q5) in slot A. It completed a [two-stage center test](#two-stage-center-result) on the Q5. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results) and remains in slot B. DEV-16 stayed offline.
 
 ## Two contacts per point
 
@@ -18,19 +18,109 @@ The test uses the saved Q5 geometry, an original removable probe at the nozzle a
 
 The operator must stay at the printer. The local screen reads `PROBE 10 X 10` in DEV-17. It requires a new hold and release. An unexpected movement, a trapped lead or a probe that continues to press into the bed requires power off. A stop releases the motors and can leave the probe close to the bed. Check the actual position before another request. There is no automatic retry or recovery move.
 
+## DEV-17 movements
+
+The [route planner](../firmware/f103/grid_route.c) checks all 101 XY legs before the operator can start motion. The survey uses the saved tower trims and the fixed 10 × 10 pattern. The size and rim in `Q5.CFG` continue to control the simulation. They cannot change this physical test.
+
+| Stage | Action | Scheduled interval |
+| --- | --- | ---: |
+| [Home](../firmware/f103/homing.c) | Each tower stops at its upper switch. Back off 2 mm. Approach again, use the second contact, apply the saved trims and finish at X0 Y0 Z208.5250 mm. | 5 ms on the first approach, 15 ms on the second |
+| Approach | Lower all three towers by 14,802 steps to Z23.5000 mm. | 4 ms |
+| XY travel | Visit the points in the order shown below. Return to the center. All legs together use 149,898 groups. | 5 ms |
+| First contact | Lower the probe from Z23.5000 mm until the switch closes. Hold at the contact. | 4 ms |
+| Backoff | Raise all three towers 160 steps. Confirm release. | 4 ms |
+| Second contact | Lower again until the switch closes. Use this Z for the measurement. | 12 ms |
+| Retract | Return to Z23.5000 mm and verify clearance before the next XY move. | 4 ms |
+| Final lift | After three open samples at the center, lift 14,802 steps. Check the tower counts and lock the outputs. | 4 ms |
+
+A group can move one, two or three towers. A lateral group can move different towers in opposite directions. The [board driver](../firmware/f103/reference.c) holds the step pins low when it changes direction. It checks the inputs again and reads the timer before each grid pulse. A pulse more than 1 ms late stops the test. The intervals in the table exclude computation time. They are not measurements of actual speed.
+
+The table shows the **visit number** at each row and column. Row 0 has negative Y. Column 0 has negative X. The outer points lie on a circle. Use the actual X and Y in the CSV file for distances. The four bold entries supply the inner mean.
+
+| Row | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 100 | 99 | 98 | 97 | 96 | 95 | 94 | 93 | 92 | 91 |
+| 8 | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 |
+| 7 | 80 | 79 | 78 | 77 | 76 | 75 | 74 | 73 | 72 | 71 |
+| 6 | 61 | 62 | 63 | 64 | 65 | 66 | 67 | 68 | 69 | 70 |
+| 5 | 60 | 59 | 58 | 57 | **56** | **55** | 54 | 53 | 52 | 51 |
+| 4 | 41 | 42 | 43 | 44 | **45** | **46** | 47 | 48 | 49 | 50 |
+| 3 | 40 | 39 | 38 | 37 | 36 | 35 | 34 | 33 | 32 | 31 |
+| 2 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 |
+| 1 | 20 | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 |
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+
+## When a result is valid
+
+The [probe code](../firmware/f103/center.c) latches the first observed closure on each descent. Even a short closure inhibits another downward pulse. Three consecutive closed samples must occur within eight scheduled checks. The switch must open by the 160th step of each lift. An input that closes again after three open samples stops the test. If the switch opens at the end of the backoff, the controller waits at rest for the remaining open samples.
+
+Both contacts must be between Z18.0000 and Z20.5000 mm. The slow contact must be within 20 steps (0.25 mm) of the fast contact. A second approach can therefore use 140 through 180 steps. A missing contact at a limit ends the test before the next pulse. Only the second height goes into the private map. The [grid cycle](../firmware/f103/grid_cycle.c) checks the commanded tower positions and the final lift. A stopped scan returns `COUNT:0` with no height rows. The controller does not reuse a partial map.
+
+The [PC receiver](../reconstruction/bench_client.py) checks five homing phases, the motion totals, all ten rows, the sensor report and the final lock. It waits for the watchdog restart, the confirmed image, locked outputs, open inputs and cold readings before it presents the heights. A successful center test shows both contacts. For a grid the controller reports only the slow heights. The PC cannot check the first-to-second difference on each grid point independently.
+
+For a center reading in steps, total descent and ascent must each equal 16,682 + 160 − Z. For a grid, each point contributes 1,880 + 160 − Z to the count in each direction. The 100 backoffs contribute 16,000 steps. The first contact cancels out of this sum. The aggregate check cannot detect two opposite height errors that cancel. Commanded steps do not detect a slipping belt or a missed motor step.
+
+At the saved contact height of 1,480 steps, each point uses 400 steps down, 160 up, 160 down and 400 up. With 291,502 motion groups after homing, the scheduled pulse intervals alone total 1,443.906 seconds. Allow additional time for stationary checks, calculations, homing and restart. The firmware limits homing to 120 seconds and the remaining grid cycle to 1,920 seconds. The center test has its own 200-second limit after homing.
+
+## Save readings on the PC
+
+The optional `--save-grid` argument selects a new CSV file on the PC. The [exporter](../reconstruction/grid_results.py) writes the points in increasing column order, including the rows measured in reverse. Each point includes X, Y, the contact in steps and millimetres, the difference from 18.5000 mm and the difference from the four inner points' mean. DEV-16 instead compares with its measured center. A positive value means that the switch closed higher on that pass. A single survey cannot separate bed shape, geometry, probe and motion errors. No value is a nozzle gap or a command to change it.
+
+Open [the survey viewer](../tools/q5-survey.html) locally and select **Open survey CSV**. It checks all coordinates, step counts, heights and differences before drawing the dots. Use the slider or select a dot to inspect a point in travel order. **View example** shows simulated data and labels it as such. The viewer has no USB connection.
+
+## Fast checks
+
+Run the following command from the repository root with the pinned packages cached. It compiles the probe and grid algorithms for ARM, checks every point and step without waiting for physical timers and tests the PC receiver. It does not emulate board peripherals or test an update. One run took 6.5 seconds after dependency setup.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py
+```
+
+## Offline evidence
+
+The following longer checks simulate the board, including its GPIO, ADC, serial link and watchdog. The second command also tests USB updates. It writes the regular local package only after the full tests pass.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/native_suite.py --dev17
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 17
+```
+
+The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of size and rim. The [independent ARM test](../reconstruction/native_repeat_grid_test.py) compares 279,326 pulse groups, 280,133 scheduled ticks and all 100 slow heights on an uneven model. The [probe tests](../reconstruction/repeat_probe_test.py) exercise the contact limits, release, bounce and late signal changes.
+
+The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
+
+The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-17 on the Q5
+
+On 31 December 2026 the Q5 started from confirmed DEV-15 in slot B at sequence 16. The PC verified the saved profile and clear switches. It sent 68,104 bytes to RAM and then to the inactive slot. The trial passed. The controller restarted in slot A at sequence 17 with CRC `A12C1CBD`. The first cold readings were 20.8 °C at the nozzle and 20.7 °C at the bed. Both heater targets and power readings were zero.
+
+The installation used a local development build from commit `5de7163`. Both slots and the monitor matched two other builds byte for byte. The linked center checks and USB recovery tests passed. The full linked grid simulation stopped early. The regular package test therefore has no full-grid pass for this installation. No firmware file is published.
+
+The controller completed 160 sensor windows with outputs locked. The longest window took 2,861 microseconds. The watchdog restarted DEV-17 in slot A. Both temperature readings were 20.8 °C at the end of the check. The SD card reported the default grid size of 10 and a rim of 0. The serial port reported no errors or dropped bytes.
+
+### Two-stage center result
+
+The operator saw both contacts, the lift between them and the return. The three towers reached their upper switches after 827, 1,203 and 801 steps. Each backed off 160 steps and took 159 steps to reach the switch again. The controller applied the three saved endstop trims and moved to the center start position.
+
+| Leg | Commanded steps per tower | Result |
+| --- | ---: | --- |
+| First descent | 15,136 | Fast contact at Z19.3250 mm |
+| Lift | 160 | Switch released over 2 mm |
+| Second descent | 159 | Slow contact at Z19.3375 mm |
+| Final lift | 15,135 | Back at the start height by step count |
+
+The slow contact was 0.0125 mm higher than the first. The controller used **19.3375 mm** for the measurement. It counted 15,295 steps in each direction during the probe cycle. The complete run had 32,938 motion groups and 32,961 sensor windows. The longest window took 2,873 microseconds. The controller locked the outputs and restarted. All four switches were open, the serial port had no errors or dropped bytes and the position was unknown after motor release.
+
+The result was 0.8375 mm above the saved probe setting. This difference does not establish a nozzle gap. No offset or map changed.
+
+### Grid checks on the printer
+
+The first grid attempt stopped at the PC. The probe history did not show a complete press and release. The PC sent no motion request. After the break, the locked sensor scan and watchdog reset passed again. The PC read 18.1 °C at the nozzle and 18.4 °C at the bed. All switches were open.
+
 ## Earlier DEV-16 model
 
-The [route planner](../firmware/f103/grid_route.c) checks each XY segment before the drives can start. The earlier DEV-16 model uses **5 × 5 with a 95 mm outer radius** and one contact per point. It does not change the default 10 × 10 card profile. The [grid editor](F103-grid-editor.md) controls the simulation. Its custom size and rim do not change this physical test.
-
-| Stage | Commanded position or count |
-| --- | --- |
-| Two-pass home | Find each tower switch, back off, repeat and apply the three saved trims. Finish at X0 Y0 Z208.5250 mm. |
-| Approach | Move straight down 14,802 groups to Z23.5000 mm. |
-| Lateral movement | Start at the center. Visit 25 positions in alternating directions. Return to the center. The route has 84,623 step groups. |
-| At each point | Lower from Z23.5000 mm until the probe closes. Accept Z18.0000 through Z20.5000 mm. Retract by the same count. |
-| Final lift | Move up 14,802 groups to Z208.5250 mm. Check the final tower counts and inputs. Lock the outputs. |
-
-A group can move one, two or three towers. A lateral group can move different towers in opposite directions. The three step counts do not directly give a horizontal distance. The [board driver](../firmware/f103/reference.c) holds the step pins low when it changes direction. It reads the inputs again and checks the timer before each grid pulse.
+The earlier DEV-16 model uses **5 × 5 with a 95 mm outer radius** and one contact per point. It does not change the default 10 × 10 card profile. The [grid editor](F103-grid-editor.md) controls the simulation. Its custom size and rim do not change this physical test.
 
 The scan order below uses the printer's XY coordinates. Row 0 has negative Y. Column 0 has negative X. The outer points lie on a circle. Rows and columns have unequal spacing in millimetres. Point 13 is at the center.
 
@@ -44,16 +134,4 @@ The scan order below uses the printer's XY coordinates. Row 0 has negative Y. Co
 
 At the saved contact height, each stroke is 400 steps down and 400 up. The survey uses 134,227 motion groups after homing. At 5 ms per group, that is at least 11 minutes 11 seconds. The actual run also includes homing, stationary samples, controller work and restart. The firmware limits the two-pass home to 120 seconds and the remaining survey to 960 seconds. A separate limit of 6 ms applies before each grid pulse.
 
-## When a result is valid
-
-The first detected closure stops the downward steps. The [contact logic](../firmware/f103/level.c) needs three consecutive closed samples within eight scheduled checks. It does not resume a descent after a brief closure. The switch must open within the first 2 mm of the return. The [grid cycle](../firmware/f103/grid_cycle.c) checks the commanded tower positions at each leg and after retraction. The controller checks the total descent against the sum of the 25 reported heights. These are commanded steps. They cannot detect a slipping belt or missed motor steps.
-
-A successful DEV-16 command reports five homing phases, the travel totals, five rows of heights, the sensor report and the final lock. An abort sends `COUNT:0` and no heights. The [PC client](../reconstruction/bench_client.py) rejects missing, duplicate and inconsistent rows. It waits for the watchdog restart, the confirmed image, locked outputs, open inputs and cold readings before it presents the heights.
-
-The optional `--save-grid` argument selects a new CSV file on the PC. The [exporter](../reconstruction/grid_results.py) writes each row in increasing column order, including the rows measured in reverse. Each point includes X, Y, contact steps, contact height in millimetres, the difference from 18.5000 mm and the difference from the center in DEV-16. A positive difference means that the switch closed higher on that pass. The difference includes geometry, probe and motion errors. A single survey cannot separate them.
-
-## Offline evidence
-
-The [planner test](../reconstruction/grid_route_test.py) compares 18 layout combinations from 5 × 5 to 13 × 13 with independent geometry. The [cycle test](../reconstruction/native_grid_cycle_test.py) checks each acknowledged group on a simulated uneven bed. It requires the complete lift before the private map can pass the completion check. The [PC tests](../reconstruction/grid_client_test.py) check the 25 coordinate pairs, travel totals, missing reports, late reads, restart checks and refusal to overwrite a file.
-
-The first run of the linked program in the emulator stopped at XY group 12,620. The emulator advanced the clock by 200 microseconds on every timer read. It also advanced the idle wait relative to a different sample from the one the firmware used. A heartbeat arrived between two polls. The timer then reported 6,200 microseconds before the next edge. The firmware refused that pulse and sent no heights. The corrected test uses the same starting sample as the firmware. The full DEV-16 run then completed 134,983 groups in 135,102 sensor windows. The controller returned all 25 modeled heights. The firmware deadline stayed at 6,000 microseconds. This test does not measure real CPU or serial timing.
+The first DEV-16 run of the linked program in the emulator stopped at XY group 12,620. The emulator advanced the clock by 200 microseconds on every timer read. It also advanced the idle wait relative to a different sample from the one the firmware used. A heartbeat arrived between two polls. The timer then reported 6,200 microseconds before the next edge. The firmware refused that pulse and sent no heights. The corrected test uses the same starting sample as the firmware. The full DEV-16 run then completed 134,983 groups in 135,102 sensor windows. The controller returned all 25 modeled heights. The firmware deadline stayed at 6,000 microseconds. This test does not measure real CPU or serial timing.

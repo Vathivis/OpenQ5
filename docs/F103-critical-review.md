@@ -1,13 +1,15 @@
 # OpenQ5 F103 critical paths
 
-**[DEV-15 runs on the Q5](F103-center.md#dev-15-on-the-q5).** The USB transfer, trial, cold sensor scan and watchdog reset passed. [Two center contacts](F103-center.md#physical-center-results) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
+**[DEV-17 runs on the Q5](F103-bed-grid.md#dev-17-on-the-q5).** The USB transfer, trial, cold sensor scan and watchdog reset passed. The [two contacts in one center run](F103-bed-grid.md#two-stage-center-result) differed by one commanded step. The [two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) and the [manual probe switch](F103-probe-input.md#q5-hardware-result) passed separate checks in DEV-14. DEV-13 stayed offline.
 
-This review covers 23 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 25 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
+| Two-stage probing | DEV-17 uses only the slow height. The 100 backoffs add 16,000 steps in each direction. The 4,000-step figure in the first review would cover only 25 backoffs. Separate ARM tests checked late closure, release and contact differences of 20 and 21 steps. | [Shared stroke](../firmware/f103/center.c) and [ARM grid](../reconstruction/native_repeat_grid_test.py) |
+| DEV-17 results on the PC | The PC checked both center heights and accepted only the ten ordered rows after a complete return and restart. The model rejected 16 damaged center replies and 36 damaged grid replies. The ceiling for the grid report is 2,042 seconds from START. Actual duration depends on movement and controller timing. | [Receiver](../reconstruction/bench_client.py), [report tests](../reconstruction/repeat_client_test.py) and [limits](F103-bed-grid.md#when-a-result-is-valid) |
 | Grid contact and next step | The planner checks 18 size and rim combinations. A closure before a downward edge stops that edge. Three consecutive scheduled samples must confirm it. A closure on the last lateral group still blocks that group. | [Planner](../firmware/f103/level.c) and [ARM survey tests](../reconstruction/native_prepared_level_test.py) |
 | Grid return and output lock | The linked slot A test allowed the step at 6,000 µs and refused it at 6,001 µs. A stop on the last lift withheld the grid. The final check covers each height limit and the aggregate descent, without independent position feedback. | [Board sequence](F103-bed-grid.md#when-a-result-is-valid) and [cycle tests](../reconstruction/native_grid_cycle_test.py) |
 | PC grid report | A lost travel line could put the first height row into the diagnostic output before rejection. The receiver now validates the line types and waits for the final identity check. All 26 single-line omissions and duplications failed without publishing heights. Both slots agreed with the 25 exported coordinates. | [Receiver](../reconstruction/bench_client.py), [CSV export](../reconstruction/grid_results.py) and [serial tests](../reconstruction/grid_client_test.py) |
@@ -37,7 +39,7 @@ This review covers 23 checks on the new OpenQ5 application and its PC tools. Eac
 Use Node.js and uv with free-threaded Python 3.15. Run these commands from the repository root with the pinned packages already cached. The scripts rebuild local test files. They need no printer or original firmware archive.
 
 ```powershell
-uv run --offline --python 3.15t reconstruction/native_suite.py --contact --two-pass --dev14 --dev15
+uv run --offline --python 3.15t reconstruction/native_suite.py --contact --two-pass --dev14 --dev15 --dev17
 uv run --offline --python 3.15t reconstruction/preview_job_test.py
 uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
 uv run --offline --python 3.15t reconstruction/grid_editor_test.py

@@ -4,11 +4,11 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-14 in the recovery slot](docs/F103-two-pass.md#dev-14-hardware-result).** The USB transfer, trial, sensor scan and watchdog reset passed. Heat and motion stayed locked during these checks. The [23 critical path reviews](docs/F103-critical-review.md) cover [clocks](docs/F103-clocks.md), homing, sensors, USB recovery, timer events and file handling.
+**[DEV-17 runs on the Q5](docs/F103-bed-grid.md#dev-17-on-the-q5) in slot A.** DEV-15 remains in slot B. The USB transfer, trial, sensor scan and watchdog reset passed. Heat and motion stayed locked during these checks. The [25 critical path reviews](docs/F103-critical-review.md) cover [clocks](docs/F103-clocks.md), homing, sensors, USB recovery, timer events and file handling.
 
-**[The Q5 completed two cold center tests](docs/F103-center.md#physical-center-results).** DEV-15 measured Z19.3375 mm and Z19.3250 mm. The difference is one commanded step. Both runs returned to the starting height by step count. The saved probe setting is still 18.5000 mm. These readings do not establish the nozzle gap.
+**[The two-stage center test passed](docs/F103-bed-grid.md#two-stage-center-result).** The probe touched at 19.3250 mm, lifted 2 mm and touched again at 19.3375 mm. The Q5 used the slower second contact. The two values match the [earlier single-contact runs](docs/F103-center.md#physical-center-results) in reverse order. The saved probe setting is still 18.5000 mm. These readings do not establish the nozzle gap.
 
-**[The next bed survey](docs/F103-bed-grid.md) uses two contacts per point.** DEV-17 is in offline testing. It uses the second, slower contact at all 100 points of a 10 × 10 grid. DEV-16 tested 25 single contacts in an emulator. The Q5 has not run either survey. The card profile and saved map stay unchanged.
+**[The cold bed survey](docs/F103-bed-grid.md) uses two contacts at each of 100 points.** The [quick checks](docs/F103-bed-grid.md#fast-checks) cover the 10 × 10 route. Use the [survey viewer](tools/q5-survey.html) to open the CSV file locally. The survey leaves the card profile and saved map unchanged.
 
 **[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. [DEV-14 calculated 81 virtual contacts](docs/F103-grid-editor.md#dev-14-temporary-grid-on-the-q5) from the example profile on the Q5. The card profile stayed at its 10 × 10 default.
 

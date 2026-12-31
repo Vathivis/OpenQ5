@@ -74,4 +74,4 @@ The first result comes from controller reports. The operator saw the second cont
 
 The readings differ by 0.0125 mm, one commanded step. Two runs at the same point do not establish accuracy across the bed. The saved height is a configuration value. The difference from that value is **not** a measured nozzle gap. No correction was applied.
 
-The next test uses a fast contact, a 2 mm backoff and a slow contact within each run. Only the slow contact supplies the height. See the [bed survey](F103-bed-grid.md).
+The [DEV-17 center test](F103-bed-grid.md#two-stage-center-result) used a fast contact, a 2 mm backoff and a slow contact within one run. Only the slow contact supplied the height.
