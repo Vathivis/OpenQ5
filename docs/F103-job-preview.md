@@ -19,7 +19,7 @@ uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profi
 - `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
 - `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
 - The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
-- The default is DEV-14, the revision installed on the test Q5. Use `--revision 13` to compare earlier results.
+- The default PC interpreter is DEV-14. Use `--revision 13` to compare earlier results. The [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller) is separate.
 - `--json` returns the selected revision, the complete survey and job reports and the number of pauses resumed.
 
 ## Read the result
