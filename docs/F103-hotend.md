@@ -57,4 +57,33 @@ The first offline update reached the emulator limit of 16 million instructions d
 | A | 79,676 | `E41C0961` | `af3e999b03f98987eb8caeffbefdc0ee1bfbc7d49dd37d83040cb3a8bf79c45a` |
 | B | 79,676 | `467B1C21` | `2153bc972760c672f73dbd2ec2acd8e403d6d07643e432a81aa033e5ea0e7932` |
 
+## DEV-26 on the Q5
+
+On 1 January 2027 the operator removed the magnetic probe and its lead. The printer reported 19.4 °C at the nozzle and 19.1 °C at the bed before installation. The RAM pass transferred 79,676 bytes in 178.8 seconds. The last write acknowledgement arrived 403.4 seconds after the start of the update check. The Q5 confirmed B26 with CRC `467B1C21` and retained A25. A clean build from commit `85bf5ba` reproduced both applications and the complete local USB archive. The archive had SHA-256 `109d8b891ef638918e9d449e489dfd392784d20d0a5e20e92439aa38644df0b3`.
+
+The locked DMA check returned 16 pairs with nozzle ADC 3946 and bed ADC 3951. The 72 MHz check completed 160 windows. The longest took 247 µs. No timing warnings occurred. The watchdog restarted B26. The next readings were 19.4 °C at the nozzle and 18.4 °C at the bed. The controller reported both heater targets and power readings at zero, all switches open and no serial errors or dropped bytes.
+
+### Cold fan test
+
+One `BENCH FANCHECK` request drove the blower output for 8.006 seconds. The operator saw the blower start and stop while the fan on the metal fins continued to run. The controller reported no heater activity or motion. All 2,001 sensor windows passed. The controller locked the outputs and restarted.
+
+### Stationary nozzle test
+
+One `BENCH HOTEND` request heated the nozzle with PLA loaded. The bed heater, part blower and all motors stayed off. The first control reading was 18.6 °C at the nozzle. The 203 live reports showed bed temperatures of 17.5–18.4 °C. These readings come from the printer sensors. There was no independent temperature measurement.
+
+| Event | Time from start | Nozzle reading |
+| --- | ---: | ---: |
+| Highest one-second reading during the 60 °C stage | 41.171 s | 64.3 °C |
+| First report of the 215 °C stage | 63.244 s | 60.8 °C |
+| First live reading at 215 °C | 150.528 s | 215.0 °C |
+| Start of the hold | 153.536 s | 215.2 °C |
+| Heater off | 183.621 s | 214.6 °C |
+| End of the cooling check | 203.677 s | 201.4 °C |
+
+The **301 control readings** during the 30.085-second hold ranged from **212.8 to 215.2 °C**, with a **mean of 214.05 °C**. The highest reading in the full test was 215.3 °C. The longest control interval was 101 ms. The output was on for a total of 81.567 seconds. The nozzle reading fell 13.2 °C in the first 20.056 seconds after switch-off.
+
+The Q5 reported 50,776 sensor windows, a maximum of 248 µs per window and zero motion groups. All timing checks passed. The PC sent 3,995 heartbeats with a maximum gap of 71.09 ms. The watchdog restarted B26. The first readings after restart were 192.5 °C at the nozzle and 19.4 °C at the bed. All switches were open. The serial port reported no errors or dropped bytes.
+
+The next 60 USB checks over 301.3 seconds showed zero heater targets and power readings. The nozzle reading fell from 187.1 to 47.6 °C. A separate read-only session verified B26 and collected 27 more readings. The nozzle reading did not increase during these 87 checks. The last readings were 31.8 °C at the nozzle and 18.8 °C at the bed. The controller reported no serial errors or dropped bytes. The controller did not drive the extruder or start a print.
+
 See [first print readiness](F103-readiness.md#first-print-on-the-native-controller) for the remaining feed, height and motion checks.

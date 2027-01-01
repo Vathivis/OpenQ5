@@ -10,13 +10,13 @@ The [native source](../firmware/f103) links at the addresses used by the Q5. It 
 
 | Function | What has run on the Q5 | What still needs proof |
 | --- | --- | --- |
-| Startup and USB | The [DEV-25 update](F103-heated-survey.md#dev-25-on-the-q5) passed the trial in A. The controller confirmed A25 with DEV-24 retained in B. The 72 MHz check and watchdog restart passed. | Failed trials and interrupted updates were tested in the emulator. Power loss during a survey left the confirmed image intact. Power loss during a firmware update remains untested on the Q5. |
+| Startup and USB | The [DEV-26 update](F103-hotend.md#dev-26-on-the-q5) passed the trial in B. The Q5 confirmed B26 with DEV-25 retained in A. The 72 MHz check and watchdog restart passed. | Failed trials and interrupted updates were tested in the emulator. Power loss during a survey left the confirmed image intact. Power loss during a firmware update remains untested on the Q5. |
 | Display and switches | The owner checked the screen orientation, two touch targets, the three [upper switches](F103-native.md#dev-02-hardware-result) and the [manual probe input](F103-probe-input.md#q5-hardware-result). The [DEV-24 prompt](F103-bed-grid.md#dev-24-panel-controls) accepted a hold and release for a full survey. | Check stray touches and explicit cancellation on the Q5. Both have passed in the emulator. |
 | Machine settings | The controller read the saved checksum, geometry, driver settings, probe offset and heater gains. | The settings are evidence from one printer. Physical geometry, loaded travel and the probe offset need independent checks. |
 | SD and configuration | The controller mounted a FAT32 card and counted its files. The [temporary profile](F103-timing.md#q5-hardware-result) simulated 169 contacts with the 89 mm second ring. The [DEV-14 USB profile](F103-grid-editor.md#dev-14-temporary-grid-on-the-q5) matched the emulator at 81 virtual contacts. The card profile stayed unchanged. | Test an actual `Q5.CFG` on the card and the read-only file preview on the printer. Check the physical survey separately. |
 | Command processing | The [demo](F103-controller.md#q5-hardware-result) parsed a job and modeled home, heat, feed, pause, resume and completion in RAM. | Complete the missing command forms and connect the interpreter to verified control drivers. Keep unsupported commands blocked. |
 | Motion | TIM2 completed [5,092 events on DEV-14](F103-timing.md#dev-14-timer-measurements-on-the-q5) with outputs locked. The [first two-pass home](F103-two-pass.md#two-pass-homing-on-the-q5) passed on the second attempt. [DEV-21 homed from the rear edge](F103-bed-grid.md#fast-home-from-the-rear-edge) and completed the descent. The pulse rate during the fast approach was equivalent to 18.334 mm/s. | Measure actual travel and repeatability. Verify loaded lateral moves and sustained timing. The position is unknown once the test releases the motors. |
-| Temperature | The [stationary bed test and heated survey](F103-heated-survey.md#stationary-bed-check) passed. The bed sensor averaged 65.11 °C during motion. The [short nozzle pulse](F103-bench.md#cold-heater-response) gave a small change. | Check hot readings independently. Verify hotend cooling, nozzle regulation, combined heating and fault shutdown. |
+| Temperature | The [heated survey](F103-heated-survey.md#stationary-bed-check) averaged 65.11 °C at the bed. The [stationary nozzle test](F103-hotend.md#stationary-nozzle-test) averaged 214.05 °C at a 215 °C target. The operator confirmed both fans. | Check hot readings independently. Verify simultaneous heating, control during extrusion and fault shutdown with the connected drivers. |
 | Leveling | The [cold](F103-bed-grid.md#first-complete-208-point-survey) and [heated](F103-heated-survey.md#heated-survey) surveys returned the same 208 coordinates. The [linked board model](F103-reference.md#use-a-completed-grid-in-a-file-preview) applied a separate grid in a file preview. | Verify repeatability, nozzle clearance and compensation on the actual printer. Neither survey changed the saved calibration. |
 | Complete operation | The interpreter and stand-alone board code can run without a stock application file. | Verify stop behavior across the linked drivers, sustained scheduling, the user controls and recovery. No complete printer release is available. |
 
@@ -24,12 +24,12 @@ A test in one row cannot close a different row. In particular, a successful USB 
 
 ## First print on the native controller
 
-**DEV-26 cannot print.** The Q5 has completed a two-pass home and a heated survey. The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
+**DEV-26 cannot print.** The Q5 has completed a two-pass home, a heated bed survey and a separate [stationary fan and nozzle test](F103-hotend.md#dev-26-on-the-q5). The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
 
 A proposed first test is a single 20 mm square outline centered on the bed. The initial test can use a fixed path and a measured center height. It does not need the complete stock application or a general SD print menu.
 
-1. With the removable probe off, check [hotend cooling and nozzle temperature control](F103-hotend.md) at rest. Verify the sensor response, temperature hold, stop and cooldown on the printer. Check fault shutdown in the linked program before enabling heat.
-2. Check extruder direction and feed with the nozzle at the filament temperature. Verify that a cold request produces no extrusion and that a stop cuts off heat and motor pulses.
+1. Enforce the machine profile’s [minimum extrusion temperature](#extruder-permission-in-dev-26) in the physical feed driver. Verify the feed controls and stop path in the linked program before enabling the extruder.
+2. Check extruder direction and feed at 215 °C with the head stationary and the bed heater off. Verify that a cold request produces no extrusion and that a stop cuts off heat and motor pulses.
 3. Establish the nozzle height at the center under the intended thermal conditions. Measure the physical clearance. The [four inner probe readings](F103-heated-survey.md#cold-and-heated-measurements) and the saved probe offset cannot supply that clearance by themselves.
 4. Verify the same square above the bed with extrusion off. Check the combined outputs and stop path before a supervised first layer. Keep the 208-point measurements separate from the nozzle height. Verify compensation before extending the test across the bed.
 
@@ -40,6 +40,12 @@ The [DEV-14 PC model](F103-job-preview.md) completed a 17-command path at Z30 wi
 The [DEV-26 PC and ARM comparison](F103-job-preview.md#dev-26-square-test) checked the proposed 215 °C nozzle target with a 65 °C bed. The dry path took 19.566 seconds in the model. The heated path completed all 21 commands and requested 1,027 extruder steps. A cold request produced zero extruder steps. A stop after the first heated side ended the job at 256 steps.
 
 These are simulated values. No physical nozzle temperature, feed, first layer or 208-point compensation was tested in the preview.
+
+### Extruder permission in DEV-26
+
+A second PC and ARM check used `G28`, relative extrusion and `G1 E1 F30` on a virtual card. After `M109 S215`, the interpreter requested 367 extruder steps. The tower counts stayed at the homing totals. The same move produced zero extruder steps when cold, after `M104 S215` without a wait, after switch-off, after `M112` or after `M84`.
+
+The [native model](../firmware/f103/temperature.c) checks a minimum of 170 °C at both the target and the sensor. On both emulated slots, a 170 °C target stopped the file. Targets of 171, 174 and 175 °C allowed the move. The [supplied Q5 profile](../reconstruction/thermal_board_profile.py) specifies 175 °C. A future feed driver must account for the configured minimum before it can enable the extruder. DEV-26 has no physical feed command.
 
 ## Why the count stopped at 942
 

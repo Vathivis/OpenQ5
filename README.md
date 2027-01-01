@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-26 adds stationary fan and nozzle checks](docs/F103-hotend.md).** The operator can check the blower for eight seconds with the heaters off. A separate nozzle test checks the response at 60 °C, a 30-second hold at 215 °C and cooling with the heater off. Both checks keep all motors off. [First print readiness](docs/F103-readiness.md#first-print-on-the-native-controller) tracks the remaining physical tests.
+**[DEV-26 passed the fan and 215 °C nozzle tests on the Q5](docs/F103-hotend.md#dev-26-on-the-q5).** The operator confirmed both fans. The nozzle sensor averaged 214.05 °C during a 30-second hold. The heater switched off and the controller restarted with the outputs locked. The test did not feed filament or move the head. [First print readiness](docs/F103-readiness.md#first-print-on-the-native-controller) tracks the remaining physical tests.
 
 **[DEV-25 completed the 65 °C survey on the Q5](docs/F103-heated-survey.md#heated-survey).** The bed averaged 65.11 °C during motion. The PC [compared all 208 points](docs/F103-heated-survey.md#cold-and-heated-measurements) with the cold run. The four inner points rose by 0.266 mm on average. The full range decreased from 0.8375 to 0.7875 mm. Both runs had the same lowest point. The controller returned, locked the outputs and restarted. The [comparison tool](reconstruction/compare_surveys.py) leaves the saved calibration unchanged.
 
