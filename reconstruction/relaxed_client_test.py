@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise the shared DEV-20 through DEV-24 bench rules with scripted replies only."""
+"""Exercise the shared DEV-20 through DEV-25 bench rules with scripted replies only."""
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -230,14 +230,14 @@ def panel_window(release):
 
 
 def verify(revision=20):
-	require(revision in (20, 21, 22, 23, 24), "Expected DEV-20 through DEV-24")
+	require(revision in (20, 21, 22, 23, 24, 25), "Expected DEV-20 through DEV-25")
 	release = f"dev-{revision}"
 	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	timing()
 	geometry(release)
 	meta = usb.RELEASES.get(release)
 	if meta is None:
-		require(revision != 24, "Missing pinned DEV-24 release")
+		require(revision < 24, f"Missing pinned DEV-{revision} release")
 		_, meta = fake_pair()
 		meta = replace(meta, identity=identity, path=Path(f"synthetic-{release}.zip"))
 	require(meta.identity == identity, "Wrong bench firmware identity")

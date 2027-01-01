@@ -1,4 +1,4 @@
-"""Verify the cold grid report and export completed contacts on the PC."""
+"""Verify the grid report and export completed contacts on the PC."""
 import csv
 from math import cos, isqrt, radians
 import re
@@ -7,7 +7,7 @@ from usb_client import require
 
 # Release, fixed grid width, XY pulse groups and survey time budget.
 RINGS_RELEASE = "dev-22"
-RINGS_RELEASES = (RINGS_RELEASE, "dev-23", "dev-24")
+RINGS_RELEASES = (RINGS_RELEASE, "dev-23", "dev-24", "dev-25")
 PAIRED_PROBE_RELEASES = ("dev-17", "dev-18", "dev-19", "dev-20", "dev-21", *RINGS_RELEASES)
 GRIDS = {"dev-16": (5, 84623, 960), **dict.fromkeys(PAIRED_PROBE_RELEASES, (10, 149898, 1920))}
 RINGS_RADII = (83, 89, 95)

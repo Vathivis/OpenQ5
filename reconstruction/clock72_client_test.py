@@ -79,7 +79,8 @@ class DmaBench(RelaxedBench):
 
 
 def retained_actions(release):
-	require(ACTIONS[release] == ACTIONS[PRIOR], "Bench actions differ from DEV-22")
+	extra = ("checkbed", "hotrings") if release == "dev-25" else ()
+	require(ACTIONS[release] == (*ACTIONS[PRIOR], *extra), "Unexpected bench actions")
 	rows = ring_rows()
 	wire = RelaxedBench("rings", rows, release=release, cold=(23.9, 18.8))
 	require(wire.run() == HEIGHTS and wire.actions == ["BENCH RINGS"] and wire.resets == 1 and not wire.input,
@@ -122,11 +123,11 @@ def panel_approval(release):
 		require(wire.pulses and abs(wire.pulses[-1]-wire.pulses[0]-duration) <= .075,
 			"Heartbeat did not cover the expected approval wait")
 		require(max(b-a for a, b in zip(wire.pulses, wire.pulses[1:])) < .1, "Panel heartbeat gap")
-	print("PASS DEV-24 single prompt, late approval and explicit cancel without a retry")
+	print(f"PASS {release.upper()} single prompt, late approval and explicit cancel without a retry")
 
 
 def verify(revision=23):
-	require(revision in (23, 24), "Expected DEV-23 or DEV-24")
+	require(revision in (23, 24, 25), "Expected DEV-23 through DEV-25")
 	release = f"dev-{revision}"
 	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	meta = usb.RELEASES.get(release)
@@ -135,7 +136,7 @@ def verify(revision=23):
 	watch(release)
 	watch_aborts(release)
 	retained_actions(release)
-	if revision == 24:
+	if revision >= 24:
 		panel_approval(release)
 
 

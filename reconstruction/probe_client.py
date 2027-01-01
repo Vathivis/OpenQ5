@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["pyserial==3.5"]
 # ///
-"""Observe one hand-operated probe contact on a cold DEV-14 through DEV-24. No bench action or motion."""
+"""Observe one hand-operated probe contact on a cold DEV-14 through DEV-25. No bench action or motion."""
 from argparse import ArgumentParser
 import re
 import time
@@ -39,7 +39,7 @@ def cold(session):
 
 
 def observe(session):
-	require(session.release in PROBE_RELEASES, "Expected DEV-14 through DEV-24")
+	require(session.release in PROBE_RELEASES, "Expected DEV-14 through DEV-25")
 	image = session.identify()
 	cold(session)
 	towers, raw, start = snapshot(session)

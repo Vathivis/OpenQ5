@@ -1,6 +1,6 @@
 # Native temperature controller
 
-This controller runs in offline ARM tests and the file preview from DEV-04 onward. It has no GPIO backend and is absent from DEV-03. Do not use the test settings as calibration data. The [real cold pulses](F103-bench.md#cold-heater-response) have not established the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
+The portable controller runs in offline ARM tests and the file preview from DEV-04 onward. It is absent from DEV-03. [DEV-25](F103-heated-survey.md) uses a separate bench instance for two supervised bed tests. The model has no direct GPIO access. The bench checks the requested duty and drives only the bed. The [early cold pulses](F103-bench.md#cold-heater-response) did not establish the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
 
 ## Configuration
 

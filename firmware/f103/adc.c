@@ -175,6 +175,10 @@ const char *q5_cold_window(Q5ColdScan *stats, DiagReadings *panel) {
 	if (!permitted(estimate(sample.first[0]), estimate(sample.first[1])))
 		++stats->single;
 	int t = estimate(sample.value[0]), b = estimate(sample.value[1]);
+#if OPENQ5_REVISION >= 25
+	stats->tool = t;
+	stats->bed = b;
+#endif
 #else
 const char *q5_cold_window(Q5ColdScan *stats) {
 	unsigned tool = 0, bed = 0;

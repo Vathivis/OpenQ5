@@ -1,8 +1,8 @@
 # Cold bed survey
 
-DEV-17 through DEV-24 can measure 100 switch positions on the FLSUN Q5. DEV-22 through DEV-24 also have a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
+DEV-17 through DEV-25 can measure 100 switch positions on the FLSUN Q5. DEV-22 through DEV-25 also have a separate 208-point test. A complete survey returns the results to the PC. These cold tests do not apply compensation, save an offset, move the extruder or heat the printer. For the separate bed heater test, see the [DEV-25 heated survey](F103-heated-survey.md).
 
-[DEV-24 completed the 208-point survey](#first-complete-208-point-survey) in slot B. [DEV-23](#dev-23-on-the-q5) remains in A. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-24 completed the 208-point survey](#first-complete-208-point-survey) in slot B. [DEV-23](#dev-23-on-the-q5) was in A at that time. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## DEV-22 three-ring survey
 

@@ -2,6 +2,9 @@
 // narrower than the mechanical limits in the planner.
 #include "bench.h"
 #include "serial.h"
+#if OPENQ5_REVISION >= 25
+#include "bed_control.h"
+#endif
 #if OPENQ5_REVISION >= 18
 #include "bench_clock.h"
 static int fast;
@@ -319,8 +322,17 @@ void q5_reset_report(void) {
 	q5_line(RESET_STATUS & BIT(29) ? "IWDG FLAG SET" : "IWDG FLAG CLEAR");
 }
 
-// 3600 counts at LSI/16. At 30 to 60 kHz this is 0.96 to 1.92 s.
-// Only the tower reference refreshes it after checked progress.
+#if OPENQ5_REVISION >= 25
+// Even at 30 kHz the independent watchdog must expire before a full
+// 24-bit SysTick wrap can make an old bed sample appear fresh. At
+// LSI/16, 3200 counts allow 853 through 1707 ms (60 through 30 kHz).
+enum { WATCH_RELOAD = 3199 };
+_Static_assert((WATCH_RELOAD+1u)*16*300 < Q5_COUNTER_MASK+1u,
+	"Watchdog must expire before a 9 MHz SysTick wrap");
+#else
+enum { WATCH_RELOAD = 3599 };
+#endif
+// Only checked progress can refresh the watchdog.
 // Every armed test, even a successful one, ends in a hardware reset.
 static int watchdog(void) {
 	if (REG32(0xe0042004) & BIT(8))
@@ -328,10 +340,10 @@ static int watchdog(void) {
 	KEY = 0xcccc;
 	KEY = 0x5555;
 	DIVIDER = 2;
-	RELOAD = 3599;
+	RELOAD = WATCH_RELOAD;
 	unsigned start = micros();
 	for (unsigned i = 0; i < 80000; ++i) {
-		if (!(UPDATING & 3) && DIVIDER == 2 && RELOAD == 3599) {
+		if (!(UPDATING & 3) && DIVIDER == 2 && RELOAD == WATCH_RELOAD) {
 			KEY = 0xaaaa;
 			KEY = 0;
 			__asm volatile ("dsb" ::: "memory");
@@ -553,11 +565,123 @@ static int fast_locked_scan(Q5State *app, unsigned *heartbeat) {
 }
 #endif
 
+#if OPENQ5_REVISION >= 25
+// A single PA0 grant exists only inside an approved, watchdog-armed
+// request. Cold motion still requires all heater pins to read low.
+static Q5Bed bed;
+static unsigned next_log;
+static char live[68];
+static const char *pending;
+
+static int heated(enum Q5Check which) {
+	return which == BEDCHECK || which == HOTRINGS;
+}
+
+// Never wait for UART TX during motion. Queue a short status line and
+// send at most one byte per fresh DMA window. Drain it after shutdown.
+static int bed_progress(void) {
+	if (bed.ms >= next_log && bed.loop.samples) {
+		if (pending)
+			return refuse("BED SERIAL");
+		char *p = number(append(live, "HEAT MS:"), bed.ms);
+		p = number(append(p, " T:"), bed.tool);
+		p = number(append(p, " B:"), bed.bed);
+		p = number(append(p, " ON:"), bed.on);
+		p = number(append(p, " N:"), reference.grid.level.count);
+		append(p, "\r\n");
+		pending = live;
+		next_log = bed.ms+(bed.check ? 1000 : 5000);
+	}
+	if (pending && (REG16(0x40004800) & BIT(7))) {
+		REG16(0x40004804) = *pending++;
+		if (!*pending)
+			pending = 0;
+	}
+	return 1;
+}
+
+static int regulate_bed(int moving) {
+	unsigned prior = bed.on;
+	if (!levels(moving, 0, prior))
+		return refuse("BED PINS");
+	const char *error = q5_bed_update(&bed, micros(), scan.tool, scan.bed);
+	if (error)
+		return refuse(error);
+	if (bed.on != prior) {
+		BSRR(GPIOA) = bed.on ? BIT(0) : BIT(16);
+		q5_bench_delay_us(5);
+		if (!levels(moving, 0, bed.on))
+			return refuse("BED PINS");
+	}
+	return bed_progress();
+}
+
+static int warm_bed(Q5State *app, unsigned *heartbeat, int check_only) {
+	const char *error = q5_bed_begin(&bed, micros(), app->io.temperature[0],
+		app->io.temperature[1], check_only);
+	if (error)
+		return refuse(error);
+	while (bed.stage == Q5_BED_WARM) {
+		unsigned start = micros(), previous = bed.loop.at;
+		if (!measure(app))
+			return 0;
+		if (!connected(heartbeat))
+			return refuse("LINK");
+		if (!q5_open_inputs())
+			return refuse("INPUT");
+		if (!regulate_bed(0))
+			return 0;
+		// Only a fresh, accepted control sample can refresh the watchdog.
+		if (bed.loop.at != previous) {
+			if (DIVIDER != 2 || RELOAD != WATCH_RELOAD || (REG32(0xe0042004) & BIT(8)))
+				return refuse("WATCHDOG");
+			KEY = 0xaaaa;
+		}
+		do {
+			if (!connected(heartbeat))
+				return refuse("LINK");
+			if (!q5_open_inputs())
+				return refuse("INPUT");
+			if (!levels(0, 0, bed.on))
+				return refuse("BED PINS");
+		} while (since(start) < 4000);
+	}
+	if (check_only)
+		return (bed.stage == Q5_BED_COMPLETE && !bed.on) || refuse("BED CHECK");
+	return bed.stage == Q5_BED_RUN || refuse("BED NOT READY");
+}
+
+// Called only after checking the physical output locks. Temperature
+// extrema, average inputs and sample count cover the entire moving phase.
+static void bed_report(void) {
+	if (pending)
+		usb_send(pending);
+	char text[156];
+	char *p = number(append(text, "BED MS:"), bed.ms);
+	p = number(append(p, " BASE:"), bed.cold_bed);
+	p = number(append(p, " T:"), bed.tool);
+	p = number(append(p, " B:"), bed.bed);
+	p = number(append(p, " PEAK:"), bed.peak);
+	p = number(append(p, " ON:"), bed.fired);
+	p = number(append(p, " RUN:"), bed.start);
+	p = number(append(p, " MIN:"), bed.low);
+	p = number(append(p, " MAX:"), bed.high);
+	p = number(append(p, " SUM:"), bed.sum);
+	p = number(append(p, " N:"), bed.count);
+	number(append(p, " GAP:"), bed.gap);
+	q5_line(text);
+}
+#endif
+
 int q5_bench_pin(unsigned port, unsigned pin, unsigned high) {
 	return level(port, pin, high);
 }
 
 int q5_bench_pins(int moving) {
+#if OPENQ5_REVISION >= 25
+	if (bed.stage == Q5_BED_RUN)
+		return levels(moving, 0, bed.on);
+#endif
 	return levels(moving, 0, 0);
 }
 
@@ -575,10 +699,25 @@ static void record_lag(unsigned interval, unsigned lag) {
 // A complete tower reference is longer than the watchdog timeout.
 // Refresh only after 32 groups of verified pulses. A stalled controller,
 // bad sample, late tick, lost link or any failed check cannot refresh it.
+#if OPENQ5_REVISION >= 25
+static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done, enum Q5Check which) {
+#else
 static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
+#endif
 #if OPENQ5_REVISION >= 18
 	if (!fast_locked_scan(app, heartbeat))
 		return 0;
+#if OPENQ5_REVISION >= 25
+	if (heated(which)) {
+		reset_scan();
+		if (!warm_bed(app, heartbeat, which == BEDCHECK))
+			return 0;
+		if (which == BEDCHECK)
+			return 1;
+		if (!connected(heartbeat) || !q5_open_inputs() || !clear_panel(app))
+			return refuse("BED HANDOFF");
+	}
+#endif
 	reset_scan();
 	unsigned fraction = 0;
 #endif
@@ -601,6 +740,14 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #endif
 		if (!measure(app))
 			return 0;
+#if OPENQ5_REVISION >= 25
+		if (which == HOTRINGS) {
+			if (bed.stage != Q5_BED_RUN || !connected(heartbeat))
+				return refuse("BED LINK");
+			if (!regulate_bed(1))
+				return 0;
+		}
+#endif
 		do {
 			if (!connected(heartbeat))
 				return refuse("LINK");
@@ -692,14 +839,18 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 		if (!connected(heartbeat))
 			return refuse("LINK");
 		if (*done-progress == 32) {
-			if (DIVIDER != 2 || RELOAD != 3599 ||
+			if (DIVIDER != 2 || RELOAD != WATCH_RELOAD ||
 					(REG32(0xe0042004) & BIT(8)))
 				return refuse("WATCHDOG");
 			KEY = 0xaaaa;
 			progress = *done;
 		}
 	}
+#if OPENQ5_REVISION >= 25
+	if (!q5_bench_pins(1))
+#else
 	if (!levels(1, 0, 0))
+#endif
 		return refuse("FINAL PINS");
 	return q5_open_inputs() || refuse("FINAL INPUT");
 }
@@ -837,8 +988,16 @@ static int heat(Q5State *app, unsigned *heartbeat, int tool, unsigned *done) {
 
 #if OPENQ5_REVISION >= 16
 #if OPENQ5_REVISION >= 22
+static int ring_check(enum Q5Check which) {
+#if OPENQ5_REVISION >= 25
+	return which == RINGS || which == HOTRINGS;
+#else
+	return which == RINGS;
+#endif
+}
+
 static int survey_check(enum Q5Check which) {
-	return which == GRID || which == RINGS;
+	return which == GRID || ring_check(which);
 }
 #else
 #define survey_check(which) ((which) == GRID)
@@ -893,6 +1052,10 @@ static void grid_report(const Q5GridCycle *g, int ok) {
 #endif
 
 static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
+#if OPENQ5_REVISION >= 25
+	if (heated(which))
+		BSRR(GPIOA) = BIT(16);
+#endif
 	q5_stop(app);
 #if OPENQ5_REVISION >= 18
 	diag_delay_us(10*Q5_FAST_TICKS);
@@ -901,6 +1064,16 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 #endif
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#if OPENQ5_REVISION >= 25
+	if (heated(which)) {
+		if (ok && (which == BEDCHECK ? (done || bed.stage != Q5_BED_COMPLETE || bed.on) :
+				(bed.stage != Q5_BED_RUN || !bed.count || bed.ms-bed.loop.at > 125)))
+			ok = refuse("BED FINAL");
+		bed_report();
+		if (which == BEDCHECK)
+			scan_result();
+	}
+#endif
 #if OPENQ5_REVISION >= 23
 	if (which == TIMER && ok)
 		q5_bench_report_clock();
@@ -912,7 +1085,7 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 #ifdef OPENQ5_REFERENCE
 #if OPENQ5_REVISION >= 16
 #if OPENQ5_REVISION >= 22
-	if (survey_check(which) && ok && reference.grid.route.rings != (unsigned)(which == RINGS))
+	if (survey_check(which) && ok && reference.grid.route.rings != (unsigned)ring_check(which))
 		ok = refuse("GRID MODE");
 #endif
 	if (survey_check(which) && ok && (!q5_grid_complete(&reference.grid) || !q5_open_inputs()))
@@ -962,7 +1135,7 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
 #if OPENQ5_REVISION >= 22
-	const char *error = check(app, which == RINGS ? 3 : which == GRID ? 2 : 0);
+	const char *error = check(app, ring_check(which) ? 3 : which == GRID ? 2 : 0);
 #elif OPENQ5_REVISION >= 16
 	const char *error = check(app, which == GRID ? 2 : 0);
 #else
@@ -1011,7 +1184,11 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 #else
 		reference.center.requested = 1;
 #endif
+#if OPENQ5_REVISION >= 25
+	} else if (which != REFERENCE && which != BEDCHECK) {
+#else
 	} else if (which != REFERENCE) {
+#endif
 #elif defined(OPENQ5_REFERENCE)
 	if (which != REFERENCE) {
 #else
@@ -1082,7 +1259,9 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	int ok = watchdog() && connected(&heartbeat) && q5_open_inputs() && levels(0, 0, 0);
 #endif
 	if (ok) {
-#ifdef OPENQ5_REFERENCE
+#if OPENQ5_REVISION >= 25
+		ok = run_reference(app, &heartbeat, &done, which);
+#elif defined(OPENQ5_REFERENCE)
 		ok = run_reference(app, &heartbeat, &done);
 #elif defined(OPENQ5_DESCENT)
 		ok = lower(app, &heartbeat, &done);

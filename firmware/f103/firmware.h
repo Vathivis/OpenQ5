@@ -4,7 +4,10 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#if OPENQ5_REVISION >= 24
+#if OPENQ5_REVISION >= 25
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-25"
+#define Q5_SCREEN_ID "DEV 25"
+#elif OPENQ5_REVISION >= 24
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-24"
 #define Q5_SCREEN_ID "DEV 24"
 #elif OPENQ5_REVISION >= 23
@@ -118,6 +121,9 @@ typedef struct {
 	unsigned windows, single, longest, difference;
 #if OPENQ5_REVISION >= 20
 	unsigned slow, late, lag_us;
+#endif
+#if OPENQ5_REVISION >= 25
+	int tool, bed;
 #endif
 } Q5ColdScan;
 

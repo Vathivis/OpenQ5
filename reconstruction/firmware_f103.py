@@ -36,6 +36,7 @@ MINUTE = OUT/"dev21"
 RINGS = OUT/"dev22"
 FULL_SPEED = OUT/"dev23"
 BUTTONS = OUT/"dev24"
+HEATED = OUT/"dev25"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -85,6 +86,7 @@ TARGETS[21] = (MINUTE, TARGETS[20][1])
 TARGETS[22] = (RINGS, TARGETS[21][1]+(NATIVE/"rings.c", NATIVE/"adc_dma.c"))
 TARGETS[23] = (FULL_SPEED, TARGETS[22][1])
 TARGETS[24] = (BUTTONS, TARGETS[23][1])
+TARGETS[25] = (HEATED, TARGETS[24][1]+(NATIVE/"bed_control.c",))
 
 
 def application(revision):
@@ -166,6 +168,9 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 						check((label in data) == (revision >= 22), "Unexpected DMA or ring label", label)
 					check(("q5_bench_report_clock" in syms) == (revision >= 23), "Unexpected clock report")
 					check((b"CLOCK HSE PLL9 CFGR:\0" in data) == (revision >= 23), "Unexpected clock label")
+					for label in (b"BENCH CHECKBED\0", b"BENCH HOTRINGS\0"):
+						check((label in data) == (revision >= 25), "Unexpected heater request", label)
+					check(("q5_bed_update" in syms) == (revision >= 25), "Unexpected bed regulator")
 					if revision >= 24:
 						check(b"PANEL CANCEL\0" in data and b"PANEL READ\0" in data, "Missing panel stop")
 						check(not any(s in data for s in (b"PANEL HELD\0", b"PANEL SHORT HOLD\0", b"PANEL RETOUCH\0")),

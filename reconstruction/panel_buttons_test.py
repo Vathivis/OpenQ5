@@ -219,8 +219,21 @@ def active(image):
 	print("PASS touch in the button gap still stops active motion before pulse group 65", flush=True)
 
 
-def verify(image):
-	with patch.object(fast, "Fast", Buttons), patch.object(fast, "IDENTITY", IDENTITY):
+def verify(image, *, revision=24):
+	check(revision in (24, 25))
+	if revision == 25:
+		from clock72_board_test import HeatedBoard
+
+		class HeatedButtons(Buttons):
+			release_id = HeatedBoard.release_id
+			output = HeatedBoard.output
+
+		board = HeatedButtons
+	else:
+		board = Buttons
+	identity = IDENTITY if revision == 24 else f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
+	from clock72_board_test import watchdog_schedule
+	with watchdog_schedule(revision), patch.object(fast, "Fast", board), patch.object(fast, "IDENTITY", identity):
 		for slot in ("A", "B"):
 			approval(image, slot)
 		stops(image)

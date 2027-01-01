@@ -214,6 +214,15 @@ void q5_request(Q5State *app, const char *line) {
 		q5_bench_sense(app);
 		return;
 #endif
+#if OPENQ5_REVISION >= 25
+	} else if (q5_equal(line, "BENCH CHECKBED") || q5_equal(line, "BENCH HOTRINGS")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_bench_request(app, line[6] == 'C' ? BEDCHECK : HOTRINGS);
+		return;
+#endif
 #if OPENQ5_REVISION >= 22
 	} else if (q5_equal(line, "BENCH RINGS")) {
 		if (app->trial) {

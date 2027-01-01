@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import time
 
+from bed_results import BedTrace
+
 from grid_results import (GRIDS, PAIRED_PROBE_RELEASES, RINGS_RELEASES, RINGS_ROW_COUNT, RINGS_TOTAL,
 	check_grid, inner_mean, save)
 import usb_client as usb
@@ -15,12 +17,14 @@ from usb_client import UpdateError, require
 
 TOOLS = ("timer", "lower", "nozzle", "bed")
 GRID_ACTIONS = ("watch", "reference", "sense", "center", "grid")
-SURVEY_ACTIONS = ("grid", "rings")
+SURVEY_ACTIONS = ("grid", "rings", "hotrings")
 REFERENCE_ACTIONS = ("reference", "center", *SURVEY_ACTIONS)
 ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", "descend", "sense"),
 	**{f"dev-{v:02}": ("watch", "reference", "sense") for v in range(9, 15)},
 	"dev-15": ("watch", "reference", "sense", "center"),
 	**dict.fromkeys(GRIDS, GRID_ACTIONS), **dict.fromkeys(RINGS_RELEASES, (*GRID_ACTIONS, "rings", "dma"))}
+HEATED_ACTIONS = ("checkbed", "hotrings")
+ACTIONS["dev-25"] = (*ACTIONS["dev-25"], *HEATED_ACTIONS)
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -51,7 +55,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
-WATCH_CLOCK_RELEASES = ("dev-23", "dev-24")
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -364,6 +368,31 @@ class Session:
 		self.report(settings[-1])
 		return trims
 
+	def heating(self, end, stationary):
+		# Heartbeats stop if the live stream goes silent. The firmware
+		# locks heat and motion before sending its final BED record.
+		self.bed_trace = BedTrace(stationary)
+		while True:
+			row = self.read_line(min(end, self.clock()+8), True)
+			self.report(row)
+			if row.startswith("BED "):
+				self.bed_trace.finish(row)
+				break
+			self.bed_trace.receive(row)
+		end = self.clock()+RINGS_REPORT_TIMEOUT
+		row = self.read_line(end)
+		if stationary:
+			guard = RELAXED_SCAN.fullmatch(row)
+			require(guard, "Missing bed check guard")
+			self.report(row)
+			row = self.read_line(end)
+			require(row in ("DONE GROUPS 0 LOCKED RESET", "ABORT GROUPS 0 LOCKED RESET"),
+				"Unexpected motion or missing bed lock")
+			if row.startswith("DONE "):
+				require(int(guard[1]) > 0, "Empty stationary sample count")
+				check_relaxed_scan(guard[0], int(guard[1]), fast=True, report=self.report)
+		return row
+
 	def once(self, test):
 		require(test in ACTIONS[self.release], "Unknown bench test")
 		# Never retry an action, even after a timeout. No heartbeat for
@@ -422,13 +451,16 @@ class Session:
 		if survey:
 			size, _, budget = GRIDS[self.release]
 			duration = reference_time+budget
-		end = self.clock()+duration
-		row = self.read_line(end, True)
+		rings = test in ("rings", "hotrings")
+		if test == "checkbed":
+			return self.heating(self.clock()+24, True)
+		end = self.clock()+duration+(900 if test == "hotrings" else 0)
+		row = self.heating(end, False) if test == "hotrings" else self.read_line(end, True)
 		if test in REFERENCE_ACTIONS:
 			# The first phase report comes only after the drives are locked.
 			# Stop the heartbeat now. Do not echo a shifted measurement row
 			# if a phase or the summary was lost on the serial link.
-			if test == "rings":
+			if rings:
 				end = self.clock()+RINGS_REPORT_TIMEOUT
 			phases = reference_phases(self.release)
 			self.phases = [row, *(self.read_line(end) for _ in phases[1:])]
@@ -439,9 +471,10 @@ class Session:
 				for name, phase in zip(phases, self.phases):
 					phase_counts(name, phase)
 			if survey:
-				count, report_rows = (RINGS_TOTAL, RINGS_ROW_COUNT) if test == "rings" else (size*size, size)
+				count, report_rows = (RINGS_TOTAL, RINGS_ROW_COUNT) if rings else (size*size, size)
 				summary = self.read_line(end)
-				m = re.fullmatch(rf"{test.upper()} IN:(\d+) XY:(\d+) DOWN:(\d+) UP:(\d+) OUT:(\d+) COUNT:(?:0|{count})", summary)
+				label = "RINGS" if rings else "GRID"
+				m = re.fullmatch(rf"{label} IN:(\d+) XY:(\d+) DOWN:(\d+) UP:(\d+) OUT:(\d+) COUNT:(?:0|{count})", summary)
 				require(m is not None, "Missing grid summary")
 				if fast:
 					level_groups = sum(map(int, m.groups()))
@@ -562,12 +595,14 @@ class Session:
 				self.report(fast_row)
 			require(row.startswith("DONE "), "Motion stopped. Check the phase counts and the guard before another request")
 			z = check_reference(self.phases, row, trims, self.release, limit=self.seek_limit,
-				center=action == "center", grid=action == "grid", rings=action == "rings",
+				center=action == "center", grid=action == "grid", rings=action in ("rings", "hotrings"),
 				edge_profile=self.edge_profile, report=self.report)
 			require(inputs == CLEAR, "Check the final switch states")
-			if action == "center" or survey:
+			if action in ("center", "grid", "rings"):
 				require(within_cold_limits(t, b, self.release), "Check temperatures after contact")
 		require(row.startswith("DONE "), "Test stopped before completion")
+		if action in HEATED_ACTIONS:
+			self.bed_trace.verify(t, b, self.report)
 		if action in ("nozzle", "bed"):
 			for _ in range(20):
 				self.pause(1)
@@ -577,7 +612,8 @@ class Session:
 		self.identify(image)
 		if survey:
 			datum = f"Center {inner_mean(z)/80:.4f}" if len(z) == 25 else f"Mean of four inner points {inner_mean(z)/80:.6f}"
-			self.report(f"Verified {len(z)} cold measurements. {datum} mm. Range {(max(z)-min(z))/80:.4f} mm. No correction applied.")
+			condition = "heated" if action == "hotrings" else "cold"
+			self.report(f"Verified {len(z)} {condition} measurements. {datum} mm. Range {(max(z)-min(z))/80:.4f} mm. No correction applied.")
 			for row in self.phases[6:-1]:
 				self.report(row)
 			return z
@@ -596,12 +632,12 @@ def main():
 	parser.add_argument("action", choices=("check", "preview", *dict.fromkeys(v for a in ACTIONS.values() for v in a)))
 	parser.add_argument("--release", choices=tuple(ACTIONS), default="dev-03")
 	parser.add_argument("--port", required=True)
-	parser.add_argument("--save-grid", type=Path, help="new local CSV for a completed cold grid or ring survey")
+	parser.add_argument("--save-grid", type=Path, help="new local CSV for a completed grid or ring survey")
 	args = parser.parse_args()
 	if args.action not in ("check", "preview", *ACTIONS[args.release]):
 		parser.error("Action not available in the selected build")
 	if args.save_grid is not None and (args.action not in SURVEY_ACTIONS or args.save_grid.exists() or not args.save_grid.parent.is_dir()):
-		parser.error("--save-grid requires the grid or rings action and a new file in an existing folder")
+		parser.error("--save-grid requires grid, rings or hotrings and a new file in an existing folder")
 	ports = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(ports) == 1, "Q5 serial adapter unavailable")
@@ -615,7 +651,7 @@ def main():
 		heights = session.run(args.action)
 	if args.save_grid is not None:
 		save(args.save_grid, heights)
-		print("Saved the cold survey on the PC at", args.save_grid)
+		print("Saved the survey on the PC at", args.save_grid)
 
 
 if __name__ == "__main__":

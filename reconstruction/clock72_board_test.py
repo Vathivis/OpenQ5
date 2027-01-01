@@ -3,6 +3,7 @@
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
 """Exercise the locked 72 MHz HSE clock switch on both linked ARM slots."""
+from contextlib import contextmanager
 from unittest.mock import patch
 
 from diagnostic_devices import ADC
@@ -11,8 +12,8 @@ from diagnostic_gpio import RCC
 from diagnostic_test import USART
 import dma_board_test as dma
 import fast_board_test as fast
-from firmware_bench_test import COUNTER, WATCHDOG
-from firmware_f103 import BUTTONS, FULL_SPEED, images
+from firmware_bench_test import COUNTER, RELOAD, WATCHDOG
+from firmware_f103 import BUTTONS, FULL_SPEED, HEATED, images
 from relaxed_board_test import heartbeat, home
 from rings_board_test import admission, report
 import rings_route_test
@@ -136,6 +137,24 @@ class ButtonBoard(Board):
 	output = BUTTONS
 
 
+class HeatedBoard(Board):
+	release_id = "dev-25"
+	output = HEATED
+
+
+@contextmanager
+def watchdog_schedule(revision):
+	# The inherited fixtures compare the full register sequence at
+	# every enable. Use the same expected list for all their guards.
+	check(WATCHDOG[3] == (RELOAD, 3599))
+	if revision == 25:
+		WATCHDOG[3] = (RELOAD, 3199)
+	try:
+		yield
+	finally:
+		WATCHDOG[3] = (RELOAD, 3599)
+
+
 def clock_refusals(image):
 	failed_watch = ["CHECKING LOCKED", "WINDOWS 0 SINGLE 0 MAXUS 0 D10 0 SLOW 0 LATE 0 LAGUS 0 GUARD CLOCK",
 		"ABORT TIMER 0 LOCKED RESET"]
@@ -173,10 +192,10 @@ def clock_refusals(image):
 
 
 def verify(image, *, revision=23):
-	board = {23: Board, 24: ButtonBoard}[revision]
+	board = {23: Board, 24: ButtonBoard, 25: HeatedBoard}[revision]
 	completed = rings_route_test.run(revision=revision)
-	identity = IDENTITY if revision == 23 else "FIRMWARE_NAME:OpenQ5 F103 DEV-24"
-	with patch.object(fast, "Fast", board), patch.object(fast, "IDENTITY", identity):
+	identity = IDENTITY if revision == 23 else f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
+	with watchdog_schedule(revision), patch.object(fast, "Fast", board), patch.object(fast, "IDENTITY", identity):
 		for slot, data in image[1].items():
 			heartbeat(slot, data, board.output, fast_ticks=board.ticks_per_us)
 			dma.locked(image, slot)

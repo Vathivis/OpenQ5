@@ -5,7 +5,7 @@
 enum { OFF, RISING, HOLDING, COOLING };
 enum { TOOL, BED, BOTH, SAMPLE_MS = 100, MAX_MS = 125, LOCK_SAMPLES = 3 };
 
-// Limits for the offline model only. The board does not accept a target.
+// General model limits. The supervised bed bench sets tighter limits.
 static const int cutoff[] = {2500, 1100};
 static const int set_limit[] = {2400, 1000};
 static const unsigned rise_ms[] = {20000, 60000};

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-// Offline controller. The requested duty (0..255) is not a GPIO value.
+// Portable controller. The bench checks requested duty before driving PA0.
 // Both channels share one fault latch. Temperature units are 0.1 C.
 enum Q5HeatFault {
 	Q5_HEAT_OK, Q5_HEAT_PROFILE, Q5_HEAT_INPUT, Q5_HEAT_LIMIT, Q5_HEAT_CLOCK,

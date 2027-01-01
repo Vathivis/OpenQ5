@@ -3,7 +3,7 @@
 
 #include "level.h"
 
-// A private, cold measurement. The draft never supplies compensation
+// A private measurement. The draft never supplies compensation
 // and is not visible to the simulator, settings or file commands.
 enum Q5GridStage {
 	Q5_GRID_IDLE, Q5_GRID_APPROACH, Q5_GRID_MEASURE, Q5_GRID_LIFT, Q5_GRID_PARKED

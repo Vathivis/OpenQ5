@@ -83,7 +83,8 @@ def report(image, slot, completed):
 	home = sum(map(max, phases))
 	expected = client.ring_rows(heights)
 
-	for fault in ("", "height", "input", "mode"):
+	thermal = ("hot", "stale") if fast.Fast.release_id == "dev-25" else ()
+	for fault in ("", "height", "input", "mode", *thermal):
 		b = fast.fixture(image, slot)
 		u = b.u
 		u.mem_write(base, snapshot)
@@ -100,15 +101,35 @@ def report(image, slot, completed):
 			b.put(base+values+2*207, 0, 2)
 		if fault == "input":
 			b.contacts = 8
+		mode = 6 if fault == "mode" else 7
+		if fault in thermal:
+			# Synthetic regulator history and soak. The completed grid above
+			# and the final lock, serialization and PC checks are real code.
+			mode = 9
+			b.put(s["bed"]+12, 1080000-(126 if fault == "stale" else 0), 4)
+			u.mem_write(s["bed"]+160, pack("<23I", 2, 0, 0, 0, 0, 1080000, 400000, 0,
+				130000, 310000, 0, 0, 0, 7701, 5005650, 105, 165, 150, 165, 650, 655, 645, 655))
 		b.phase, b.watch, b.empty = "run", WATCHDOG.copy(), 0
 		b.tx.clear()
 		# Enter finish(app, ok, mode, groups) at the report boundary.
-		for i, value in enumerate((s["app"], 1, 6 if fault == "mode" else 7, home+edges)):
+		for i, value in enumerate((s["app"], 1, mode, home+edges)):
 			u.reg_write(arm.UC_ARM_REG_R0+i, value)
 		u.emu_start(s["finish"] | 1, 0, count=3_000_000)
 		rows = bytes(b.tx).decode("ascii").splitlines()
 		check(b.reset_pending and not b.enabled and not b.edges, rows[-2:])
 		b.dma_idle()
+		if fault in thermal:
+			from bed_client_test import hot_rows, wire as heated_wire
+			live = hot_rows()
+			summary = next(i for i, row in enumerate(live) if row.startswith("BED MS:"))
+			check(rows[0] == live[summary], rows[0])
+			if fault == "hot":
+				check(rows[1:-2] == expected[6:-2] and rows[-1] == expected[-1], rows)
+				check(heated_wire(live[:summary]+rows).run() == heights)
+				check(len(b.tx)*10 < 115200//4)
+				continue
+			check(rows[-2].endswith("GUARD BED FINAL"))
+			rows = rows[1:]
 		if fault:
 			check(rows[5].endswith(" COUNT:0") and rows[-1].startswith("ABORT GROUPS "), rows)
 			check(not any(row.startswith(("ROW ", "RING ")) for row in rows))
@@ -118,6 +139,8 @@ def report(image, slot, completed):
 			check(wire.run() == heights)
 			check(len(b.tx)*10 < 115200//4)
 	print("PASS", slot, "linked report to PC, all 208 values, corrupt final contact, input and mode stops", flush=True)
+	if thermal:
+		print("PASS", slot, "linked HOTRINGS report to PC, stale controller hides all contacts", flush=True)
 
 
 def controls(image):
