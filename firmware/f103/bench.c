@@ -2,6 +2,9 @@
 // narrower than the mechanical limits in the planner.
 #include "bench.h"
 #include "serial.h"
+#if OPENQ5_REVISION >= 26
+#include "hotend_control.h"
+#endif
 #if OPENQ5_REVISION >= 25
 #include "bed_control.h"
 #endif
@@ -673,6 +676,120 @@ static void bed_report(void) {
 }
 #endif
 
+#if OPENQ5_REVISION >= 26
+static Q5Hotend hotend;
+static int fan_output;
+
+static int nozzle_check(enum Q5Check which) {
+	return which == FANCHECK || which == HOTEND;
+}
+
+static int nozzle_pins(void) {
+	return levels(0, hotend.on, 0) && level(GPIOB, 1, hotend.fan);
+}
+
+static int nozzle_progress(void) {
+	if (hotend.loop.at >= next_log && hotend.loop.samples) {
+		if (pending)
+			return refuse("NOZ SERIAL");
+		char *p = number(append(live, "NOZ MS:"), hotend.loop.at);
+		p = number(append(p, " T:"), hotend.tool);
+		p = number(append(p, " B:"), hotend.bed);
+		p = number(append(p, " ST:"), hotend.stage);
+		p = number(append(p, " PWM:"), hotend.loop.duty[0]);
+		p = number(append(p, " FAN:"), hotend.fan);
+		append(p, "\r\n");
+		pending = live;
+		next_log = hotend.loop.at+1000;
+	}
+	if (pending && (REG16(0x40004800) & BIT(7))) {
+		REG16(0x40004804) = *pending++;
+		if (!*pending)
+			pending = 0;
+	}
+	return 1;
+}
+
+// Do not change the bootloader's PB1 mode until after local approval.
+// PC3 and PB1 are mutually exclusive. No part of this path enables
+// motor drivers or enters the motion or bed control loop.
+static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
+	reset_scan();
+	BSRR(GPIOB) = BIT(17);
+	if (REG32(GPIOB+12) & BIT(1))
+		return refuse("FAN LATCH");
+	pin_mode(GPIOB, 1, 2);
+	fan_output = 1;
+	q5_bench_delay_us(5);
+	q5_hotend_start(&hotend, fan, micros());
+	for (;;) {
+		unsigned start = micros(), previous = hotend.loop.at;
+		unsigned prior = hotend.on, blower = hotend.fan;
+		if (!measure(app))
+			return 0;
+		if (!connected(heartbeat))
+			return refuse("LINK");
+		if (!q5_open_inputs())
+			return refuse("INPUT");
+		if (!nozzle_pins())
+			return refuse("NOZ PINS");
+		int result = q5_hotend_tick(&hotend, micros(), 1, scan.tool, scan.bed);
+		if (!result)
+			return refuse(hotend.error);
+		if ((fan && hotend.on) || (!fan && hotend.fan))
+			return refuse("NOZ MODE");
+		if (prior != hotend.on)
+			BSRR(GPIOC) = hotend.on ? BIT(3) : BIT(19);
+		if (blower != hotend.fan)
+			BSRR(GPIOB) = hotend.fan ? BIT(1) : BIT(17);
+		if (prior != hotend.on || blower != hotend.fan) {
+			q5_bench_delay_us(5);
+			if (!nozzle_pins())
+				return refuse("NOZ PINS");
+		}
+		if (result == 2)
+			return 1;
+		if (!nozzle_progress())
+			return 0;
+		if (hotend.loop.at != previous) {
+			if (DIVIDER != 2 || RELOAD != WATCH_RELOAD || (REG32(0xe0042004) & BIT(8)))
+				return refuse("WATCHDOG");
+			KEY = 0xaaaa;
+		}
+		do {
+			if (!connected(heartbeat))
+				return refuse("LINK");
+			if (!q5_open_inputs())
+				return refuse("INPUT");
+			if (!nozzle_pins())
+				return refuse("NOZ PINS");
+		} while (since(start) < 4000);
+	}
+}
+
+static void nozzle_report(void) {
+	if (pending)
+		usb_send(pending);
+	char text[192];
+	char *p = number(append(text, "NOZZLE MS:"), hotend.ms);
+	p = number(append(p, " BASE:"), hotend.base);
+	p = number(append(p, " T:"), hotend.tool);
+	p = number(append(p, " B:"), hotend.bed);
+	p = number(append(p, " PEAK:"), hotend.peak);
+	p = number(append(p, " ON:"), hotend.fired);
+	p = number(append(p, " FAN:"), hotend.blown);
+	p = number(append(p, " HOLD:"), hotend.hold);
+	p = number(append(p, " OFF:"), hotend.off);
+	p = number(append(p, " MIN:"), hotend.low);
+	p = number(append(p, " MAX:"), hotend.high);
+	p = number(append(p, " SUM:"), hotend.sum);
+	p = number(append(p, " N:"), hotend.count);
+	p = number(append(p, " GAP:"), hotend.gap);
+	number(append(p, " CUT:"), hotend.at_off);
+	q5_line(text);
+}
+#endif
+
 int q5_bench_pin(unsigned port, unsigned pin, unsigned high) {
 	return level(port, pin, high);
 }
@@ -707,6 +824,10 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #if OPENQ5_REVISION >= 18
 	if (!fast_locked_scan(app, heartbeat))
 		return 0;
+#if OPENQ5_REVISION >= 26
+	if (nozzle_check(which))
+		return run_hotend(app, heartbeat, which == FANCHECK);
+#endif
 #if OPENQ5_REVISION >= 25
 	if (heated(which)) {
 		reset_scan();
@@ -1052,6 +1173,12 @@ static void grid_report(const Q5GridCycle *g, int ok) {
 #endif
 
 static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned done) {
+#if OPENQ5_REVISION >= 26
+	if (nozzle_check(which)) {
+		BSRR(GPIOC) = BIT(19);
+		BSRR(GPIOB) = BIT(17);
+	}
+#endif
 #if OPENQ5_REVISION >= 25
 	if (heated(which))
 		BSRR(GPIOA) = BIT(16);
@@ -1064,6 +1191,17 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 #endif
 	if (!usb_safe() || !levels(0, 0, 0))
 		diag_fault();
+#if OPENQ5_REVISION >= 26
+	if (nozzle_check(which)) {
+		if (fan_output && !level(GPIOB, 1, 0))
+			diag_fault();
+		if (ok && (done || hotend.stage != Q5_NOZ_DONE || hotend.on || hotend.fan ||
+				hotend.loop.target[0] || hotend.loop.duty[0] || !fan_output))
+			ok = refuse("NOZ FINAL");
+		nozzle_report();
+		scan_result();
+	}
+#endif
 #if OPENQ5_REVISION >= 25
 	if (heated(which)) {
 		if (ok && (which == BEDCHECK ? (done || bed.stage != Q5_BED_COMPLETE || bed.on) :
@@ -1184,7 +1322,9 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 #else
 		reference.center.requested = 1;
 #endif
-#if OPENQ5_REVISION >= 25
+#if OPENQ5_REVISION >= 26
+	} else if (which != REFERENCE && which != BEDCHECK && !nozzle_check(which)) {
+#elif OPENQ5_REVISION >= 25
 	} else if (which != REFERENCE && which != BEDCHECK) {
 #else
 	} else if (which != REFERENCE) {

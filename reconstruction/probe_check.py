@@ -13,14 +13,14 @@ import repeat_client_test
 import repeat_probe_test
 
 
-def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev23=False, dev24=False, dev25=False):
+def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev23=False, dev24=False, dev25=False, dev26=False):
 	start = monotonic()
-	if dev22 or dev23 or dev24 or dev25:
+	if dev22 or dev23 or dev24 or dev25 or dev26:
 		import relaxed_client_test
 		import rings_client_test
 		import rings_route_test
 
-		revision = 25 if dev25 else 24 if dev24 else 23 if dev23 else 22
+		revision = 26 if dev26 else 25 if dev25 else 24 if dev24 else 23 if dev23 else 22
 		rings_route_test.run(revision=revision)
 		probe_client_test.faults("dev-22")
 		relaxed_client_test.verify(revision=22)
@@ -30,12 +30,18 @@ def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev2
 
 			relaxed_client_test.verify(revision=revision)
 			clock72_client_test.verify(revision=revision)
-		if dev25:
+		if revision >= 25:
 			import bed_control_test
 			import bed_client_test
 
 			bed_control_test.verify()
 			bed_client_test.verify()
+		if dev26:
+			import hotend_control_test
+			import hotend_client_test
+
+			hotend_control_test.verify()
+			hotend_client_test.verify()
 	elif dev20 or dev21:
 		revision = 21 if dev21 else 20
 		import fast_route_test
@@ -83,4 +89,5 @@ if __name__ == "__main__":
 	version.add_argument("--dev23", action="store_true", help="Check the 72 MHz WATCH readback and retained surveys and DMA")
 	version.add_argument("--dev24", action="store_true", help="Check the DEV-24 panel approval, surveys, DMA and WATCH")
 	version.add_argument("--dev25", action="store_true", help="Check the heated 208-point survey and bed regulator")
+	version.add_argument("--dev26", action="store_true", help="Check stationary nozzle control, fan and prior surveys")
 	run(**vars(parser.parse_args()))

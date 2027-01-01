@@ -24,11 +24,11 @@ A test in one row cannot close a different row. In particular, a successful USB 
 
 ## First print on the native controller
 
-**DEV-25 cannot print.** The Q5 has completed a two-pass home and a heated survey. The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
+**DEV-26 cannot print.** The Q5 has completed a two-pass home and a heated survey. The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
 
 A proposed first test is a single 20 mm square outline centered on the bed. The initial test can use a fixed path and a measured center height. It does not need the complete stock application or a general SD print menu.
 
-1. With the removable probe off, check hotend cooling and nozzle temperature control at rest. Verify the sensor response, temperature hold, stop and cooldown on the printer. Check fault shutdown in the linked program before enabling heat.
+1. With the removable probe off, check [hotend cooling and nozzle temperature control](F103-hotend.md) at rest. Verify the sensor response, temperature hold, stop and cooldown on the printer. Check fault shutdown in the linked program before enabling heat.
 2. Check extruder direction and feed with the nozzle at the filament temperature. Verify that a cold request produces no extrusion and that a stop cuts off heat and motor pulses.
 3. Establish the nozzle height at the center under the intended thermal conditions. Measure the physical clearance. The [four inner probe readings](F103-heated-survey.md#cold-and-heated-measurements) and the saved probe offset cannot supply that clearance by themselves.
 4. Verify the same square above the bed with extrusion off. Check the combined outputs and stop path before a supervised first layer. Keep the 208-point measurements separate from the nozzle height. Verify compensation before extending the test across the bed.

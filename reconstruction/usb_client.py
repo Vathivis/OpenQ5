@@ -160,6 +160,11 @@ RELEASES = {
 			"A": "dd2aac7165f157a4455f43b497b0e8286cba9671555269a83fa090489cc7e171",
 			"B": "67489b58fe83e627fb6c378e4a90c401368b6e88c83555856fa4f5bb272a240f",
 		}, 76692, {"A": 0xb6705a03, "B": 0x6952fdd5}),
+	"dev-26": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-26",
+		Path("build/openq5-f103/dev26/OpenQ5-F103-DEV-26.zip"), {
+			"A": "af3e999b03f98987eb8caeffbefdc0ee1bfbc7d49dd37d83040cb3a8bf79c45a",
+			"B": "2153bc972760c672f73dbd2ec2acd8e403d6d07643e432a81aa033e5ea0e7932",
+		}, 79676, {"A": 0xe41c0961, "B": 0x467b1c21}),
 }
 
 
@@ -351,7 +356,8 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 	# would erase the retained recovery slot. Check before entering USB1.
 	previous = {"dev-14": "dev-12", "dev-15": "dev-14", "dev-16": "dev-15", "dev-17": "dev-15",
 		"dev-18": "dev-17", "dev-19": "dev-18", "dev-20": "dev-19", "dev-21": "dev-20",
-		"dev-22": "dev-21", "dev-23": "dev-22", "dev-24": "dev-23", "dev-25": "dev-24"}.get(release)
+		"dev-22": "dev-21", "dev-23": "dev-22", "dev-24": "dev-23", "dev-25": "dev-24",
+		"dev-26": "dev-25"}.get(release)
 	if install and previous:
 		require(source == previous,
 			f"{release.upper()} install requires confirmed {previous.upper()}. Check status before retrying.")

@@ -12,6 +12,7 @@ from bed_results import BedTrace
 
 from grid_results import (GRIDS, PAIRED_PROBE_RELEASES, RINGS_RELEASES, RINGS_ROW_COUNT, RINGS_TOTAL,
 	check_grid, inner_mean, save)
+from hotend_results import BUDGET_SECONDS as NOZZLE_BUDGET_SECONDS, NozzleTrace
 import usb_client as usb
 from usb_client import UpdateError, require
 
@@ -25,6 +26,7 @@ ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", 
 	**dict.fromkeys(GRIDS, GRID_ACTIONS), **dict.fromkeys(RINGS_RELEASES, (*GRID_ACTIONS, "rings", "dma"))}
 HEATED_ACTIONS = ("checkbed", "hotrings")
 ACTIONS["dev-25"] = (*ACTIONS["dev-25"], *HEATED_ACTIONS)
+ACTIONS["dev-26"] = (*ACTIONS["dev-25"], *NOZZLE_BUDGET_SECONDS)
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -55,7 +57,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
-WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25")
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -380,18 +382,34 @@ class Session:
 				break
 			self.bed_trace.receive(row)
 		end = self.clock()+RINGS_REPORT_TIMEOUT
+		return self.stationary_result(end, "bed") if stationary else self.read_line(end)
+
+	def stationary_result(self, end, test):
 		row = self.read_line(end)
-		if stationary:
-			guard = RELAXED_SCAN.fullmatch(row)
-			require(guard, "Missing bed check guard")
-			self.report(row)
-			row = self.read_line(end)
-			require(row in ("DONE GROUPS 0 LOCKED RESET", "ABORT GROUPS 0 LOCKED RESET"),
-				"Unexpected motion or missing bed lock")
-			if row.startswith("DONE "):
-				require(int(guard[1]) > 0, "Empty stationary sample count")
-				check_relaxed_scan(guard[0], int(guard[1]), fast=True, report=self.report)
+		guard = RELAXED_SCAN.fullmatch(row)
+		require(guard, f"Missing {test} check guard")
+		self.report(row)
+		row = self.read_line(end)
+		require(row in ("DONE GROUPS 0 LOCKED RESET", "ABORT GROUPS 0 LOCKED RESET"),
+			f"Unexpected motion or missing {test} lock")
+		if row.startswith("DONE "):
+			require(int(guard[1]) > 0, "Empty stationary sample count")
+			check_relaxed_scan(guard[0], int(guard[1]), fast=True, report=self.report)
 		return row
+
+	def nozzle_check(self, test):
+		self.nozzle_trace = NozzleTrace(test)
+		end = self.clock()+NOZZLE_BUDGET_SECONDS[test]+2
+		while True:
+			# Allow serial scheduling time beyond the 1.125 s wire cadence.
+			# Stop sending heartbeats on silence or an invalid live report.
+			row = self.read_line(min(end, self.clock()+2), True)
+			if row.startswith("NOZZLE "):
+				self.nozzle_trace.finish(row)
+				self.report(row)
+				return self.stationary_result(self.clock()+RINGS_REPORT_TIMEOUT, "nozzle")
+			self.nozzle_trace.receive(row)
+			self.report(row)
 
 	def once(self, test):
 		require(test in ACTIONS[self.release], "Unknown bench test")
@@ -454,6 +472,8 @@ class Session:
 		rings = test in ("rings", "hotrings")
 		if test == "checkbed":
 			return self.heating(self.clock()+24, True)
+		if test in NOZZLE_BUDGET_SECONDS:
+			return self.nozzle_check(test)
 		end = self.clock()+duration+(900 if test == "hotrings" else 0)
 		row = self.heating(end, False) if test == "hotrings" else self.read_line(end, True)
 		if test in REFERENCE_ACTIONS:
@@ -583,7 +603,9 @@ class Session:
 			self.identify(image)
 			self.idle()
 			return
-		self.report(row)
+		nozzle_check = action in NOZZLE_BUDGET_SECONDS
+		if not nozzle_check or row.startswith("ABORT "):
+			self.report(row)
 		t, b = self.check_reset(image)
 		z = None
 		if action in REFERENCE_ACTIONS:
@@ -600,9 +622,15 @@ class Session:
 			require(inputs == CLEAR, "Check the final switch states")
 			if action in ("center", "grid", "rings"):
 				require(within_cold_limits(t, b, self.release), "Check temperatures after contact")
+		if nozzle_check:
+			inputs = self.query("M119")
+			self.report("After restart", *inputs)
+			require(inputs == CLEAR, "Check the final switch states")
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in HEATED_ACTIONS:
 			self.bed_trace.verify(t, b, self.report)
+		if nozzle_check:
+			nozzle_result = self.nozzle_trace.verify(t, b)
 		if action in ("nozzle", "bed"):
 			for _ in range(20):
 				self.pause(1)
@@ -610,6 +638,9 @@ class Session:
 				self.report(f"After pulse T:{t:.1f} B:{b:.1f} C")
 				require(10 <= t <= 35 and 10 <= b <= 35, "Unexpected reading. Switch off and inspect the printer")
 		self.identify(image)
+		if nozzle_check:
+			self.report(row)
+			self.report(nozzle_result)
 		if survey:
 			datum = f"Center {inner_mean(z)/80:.4f}" if len(z) == 25 else f"Mean of four inner points {inner_mean(z)/80:.6f}"
 			condition = "heated" if action == "hotrings" else "cold"

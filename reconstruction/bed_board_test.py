@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise DEV-25 bed control through the linked ARM serial and GPIO paths."""
+"""Exercise bed control through the linked ARM serial and GPIO paths."""
 from unittest.mock import patch
 
 from elftools.elf.elffile import ELFFile
@@ -21,7 +21,7 @@ from usb_client import decode
 from usb_f103 import PREFIX, SLOTS, unpack_slot
 
 
-IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-25"
+IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 "
 BED = (A, 0, 0)
 BED_IDR, BED_ODR, BED_BSRR = A+8, A+12, A+16
 BED_SET, BED_CLEAR = 1, 1 << 16
@@ -94,7 +94,7 @@ class Board(clock72.ButtonBoard):
 		u = self.u
 		u.reg_write(arm.UC_ARM_REG_R0, self.protected+PREFIX)
 		u.reg_write(arm.UC_ARM_REG_PC, self.names["usb_jump"])
-		check(self.transact()[:2] == [IDENTITY, LOCKS] and self.get(VTOR) == self.protected+PREFIX)
+		check(self.transact()[:2] == [IDENTITY+self.release_id.upper(), LOCKS] and self.get(VTOR) == self.protected+PREFIX)
 		check(decode(self.command("Q5?")[0])[-1] == "TRIAL")
 		return self
 
@@ -336,12 +336,15 @@ def heated_motion(image):
 	print("PASS synthetic HOTRINGS soak handoff, eight real ARM pulse groups under bed duty, ADC abort", flush=True)
 
 
-def verify(image, *, directory=None):
+def verify(image, *, directory=None, revision=25):
 	# At the slowest specified LSI, even a stall immediately after
 	# a watchdog refresh must end before a single SysTick wrap.
 	check(3200*16*9_000_000 < 30_000*(1 << 24) <= 3600*16*9_000_000)
-	with clock72.watchdog_schedule(25), patch.object(Board, "output", directory or firmware_f103.HEATED), \
-			patch.object(fast, "Fast", Board), patch.object(fast, "IDENTITY", IDENTITY):
+	check(revision in (25, 26))
+	release = f"dev-{revision}"
+	with clock72.watchdog_schedule(revision), patch.object(Board, "output", directory or firmware_f103.TARGETS[revision][0]), \
+			patch.object(Board, "release_id", release), patch.object(fast, "Fast", Board), \
+			patch.object(fast, "IDENTITY", IDENTITY+release.upper()):
 		preflight(image)
 		active_stops(image)
 		heated_motion(image)

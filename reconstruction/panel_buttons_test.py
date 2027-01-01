@@ -220,13 +220,13 @@ def active(image):
 
 
 def verify(image, *, revision=24):
-	check(revision in (24, 25))
-	if revision == 25:
-		from clock72_board_test import HeatedBoard
+	check(revision in (24, 25, 26))
+	if revision >= 25:
+		from firmware_f103 import TARGETS
 
 		class HeatedButtons(Buttons):
-			release_id = HeatedBoard.release_id
-			output = HeatedBoard.output
+			release_id = f"dev-{revision}"
+			output = TARGETS[revision][0]
 
 		board = HeatedButtons
 	else:

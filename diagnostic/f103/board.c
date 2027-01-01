@@ -16,6 +16,11 @@ static void inactive_levels(void) {
 	BSRR(GPIOA) = BIT(0 + 16) | BIT(3);  // bed low, E1 disable
 	BSRR(GPIOE) = BIT(4) | BIT(1);  // X and Y enables high
 	BSRR(GPIOB) = BIT(8) | BIT(3) | BIT(0 + 16);  // Z and E0 disable, HEATER2 low
+#if defined(OPENQ5_NATIVE) && OPENQ5_REVISION >= 26
+	// An application fault can interrupt the supervised fan check.
+	// Drop its latch too, without selecting output mode on startup.
+	BSRR(GPIOB) = BIT(1 + 16);
+#endif
 }
 
 static void safe_output(uint32_t port, unsigned pin, unsigned high) {

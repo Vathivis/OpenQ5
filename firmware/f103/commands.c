@@ -214,6 +214,15 @@ void q5_request(Q5State *app, const char *line) {
 		q5_bench_sense(app);
 		return;
 #endif
+#if OPENQ5_REVISION >= 26
+	} else if (q5_equal(line, "BENCH FANCHECK") || q5_equal(line, "BENCH HOTEND")) {
+		if (app->trial) {
+			q5_line("Error:Trial active");
+			return;
+		}
+		q5_bench_request(app, line[6] == 'F' ? FANCHECK : HOTEND);
+		return;
+#endif
 #if OPENQ5_REVISION >= 25
 	} else if (q5_equal(line, "BENCH CHECKBED") || q5_equal(line, "BENCH HOTRINGS")) {
 		if (app->trial) {

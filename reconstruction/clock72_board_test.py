@@ -13,7 +13,7 @@ from diagnostic_test import USART
 import dma_board_test as dma
 import fast_board_test as fast
 from firmware_bench_test import COUNTER, RELOAD, WATCHDOG
-from firmware_f103 import BUTTONS, FULL_SPEED, HEATED, images
+from firmware_f103 import BUTTONS, FULL_SPEED, HEATED, HOTEND, images
 from relaxed_board_test import heartbeat, home
 from rings_board_test import admission, report
 import rings_route_test
@@ -142,12 +142,17 @@ class HeatedBoard(Board):
 	output = HEATED
 
 
+class HotendBoard(Board):
+	release_id = "dev-26"
+	output = HOTEND
+
+
 @contextmanager
 def watchdog_schedule(revision):
 	# The inherited fixtures compare the full register sequence at
 	# every enable. Use the same expected list for all their guards.
 	check(WATCHDOG[3] == (RELOAD, 3599))
-	if revision == 25:
+	if revision >= 25:
 		WATCHDOG[3] = (RELOAD, 3199)
 	try:
 		yield
@@ -192,7 +197,7 @@ def clock_refusals(image):
 
 
 def verify(image, *, revision=23):
-	board = {23: Board, 24: ButtonBoard, 25: HeatedBoard}[revision]
+	board = {23: Board, 24: ButtonBoard, 25: HeatedBoard, 26: HotendBoard}[revision]
 	completed = rings_route_test.run(revision=revision)
 	identity = IDENTITY if revision == 23 else f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	with watchdog_schedule(revision), patch.object(fast, "Fast", board), patch.object(fast, "IDENTITY", identity):

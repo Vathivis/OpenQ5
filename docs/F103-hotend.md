@@ -1,0 +1,58 @@
+# DEV-26 nozzle and fan checks
+
+DEV-26 adds two stationary checks to [DEV-25](F103-heated-survey.md). Each check needs a separate request and approval at the printer. The checks keep the bed heater, spare heater and all motor drivers off. They do not feed filament, move the head, print or write settings.
+
+The Q5 owner selected **215 °C** for the loaded PLA. This is the target at the nozzle thermistor for this test. The firmware does not measure the temperature at the nozzle tip. The target is fixed in the [controller](../firmware/f103/hotend_control.c).
+
+## Before a check
+
+Use only the stock Q5 with the confirmed USB1 application, working panel and a clear bed. Remove the magnetic probe before the nozzle test. Let the printer cool, switch it off and unplug USB before disconnecting the probe. An open probe input cannot distinguish a released switch from a disconnected probe.
+
+Check that the fan on the metal fins runs at idle. The [Q5 FAQ](https://us.store.flsun3d.com/pages/q5-faq) identifies two fans and a 24 V, 40 W nozzle heater. The [Klipper Q5 configuration](https://github.com/Klipper3d/klipper/blob/master/config/printer-flsun-q5-2020.cfg#L73-L104) and [reconstructed output code](../src/f103/thermal_pwm.c) agree on the PC3 nozzle output and PB1 fan output. The controller cannot measure airflow or fan speed.
+
+Run the locked sensor and watchdog checks first. Each active check needs a live USB connection, released switches and separate cold readings of 12–32 °C for the nozzle and bed. The panel waits up to one minute. Hold the yellow button until it turns green, then release it. **Cancel** ends a pending request. Touch the screen anywhere to stop a running check.
+
+Stay at the printer with the power switch in reach. Switch off if the heatsink fan stops, heat continues after shutdown, a motor moves or the wrong part heats. PLA can drip without extruder movement. Keep clear of the nozzle after the restart. It can still be hot.
+
+## Separate requests
+
+| PC action | Panel | Expected result |
+| --- | --- | --- |
+| `fancheck` | FAN CHECK / 8 S | The blower aimed at the print runs for about eight seconds. Both heaters stay off. Check that the fan on the metal fins keeps running. |
+| `hotend` | NOZZLE 60 THEN 215 C | The nozzle heats to 60 °C, settles, then heats to 215 °C. The controller measures a 30-second hold and a 20-second cooling interval. |
+
+Do not start the nozzle test until the two fans have been identified. The blower test is a separate operator check. The firmware cannot verify which fan moved. Neither request accepts a target, pin, power level, time or G-code payload.
+
+## What the controller checks
+
+- The [bench code](../firmware/f103/bench.c) reads a new DMA window of 16 ADC pairs about every 4 ms. It checks the input switches, panel, clock, USB link and output pins. A missing heartbeat for 500 ms ends the run.
+- The [temperature controller](../firmware/f103/temperature.c) receives a mean every 100–125 ms. Three accepted samples must precede the first target. The next accepted pair can produce the first power request. Only an accepted control sample refreshes the watchdog during the active loop.
+- The request limit is 128 of 255 at 60 °C and 192 of 255 at 215 °C. The output uses whole 4 ms windows. Both the number of windows and elapsed time limit each pulse. The nominal maximum pulse widths are 48 and 72 ms.
+- The nozzle must rise at least 2 °C in the first 10 seconds. A bed rise of 3 °C during the first 20 seconds stops the check. The controller retains its slow-rise, temperature-loss and inactive-channel checks. A window at or above 70 °C during the first approach or 225 °C during the second approach, hold or cooldown ends the test.
+- At each target, three successive control readings within 1 °C start a five-second settling interval. Leaving the 5 °C band restarts that interval. The controller must be within 1 °C for three samples again at the end. The low stage must complete within 90 seconds. The complete nozzle test has a five-minute limit.
+- The 30-second hold uses the 210–220 °C band. Its statistics include the first and last samples. At shutdown the controller records the temperature, switches off PC3 and keeps sampling. After 20 seconds the reading must be at most 210 °C and at least 5 °C below the shutdown reading.
+- A stop clears PC3 and PB1 before the final report. The application fault handler also clears both outputs. A restart does not resume a request.
+
+## Read the report
+
+The [PC client](../reconstruction/bench_client.py) reads a `NOZ` line about once a second. Temperatures use tenths of a degree Celsius. Stages 1 through 5 mean fan, 60 °C approach, 215 °C approach, hold and cooldown. `PWM` is the controller request. `ON` and `FAN` in the final `NOZZLE` line are accumulated output times in milliseconds. Neither value measures electrical power.
+
+`HOLD` and `OFF` are elapsed times. `CUT` is the temperature at switch-off. The [report reader](../reconstruction/hotend_results.py) checks the drop from that reading even when the cutoff falls between two live reports. The PC checks the sample timing, statistics, zero motion groups, output locks, watchdog restart, image identity, open inputs and zero heater requests. A missing live report for two seconds stops the PC heartbeat. The client never retries an output request.
+
+## Offline verification
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev26
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 26
+```
+
+The [ARM controller tests](../reconstruction/hotend_control_test.py) use a synthetic heater and a delayed sensor. The [linked tests](../reconstruction/hotend_board_test.py) use the actual slot programs, simulated GPIO and DMA inputs. They check output selection, shutdown, watchdog refresh and the fault vector. The [PC tests](../reconstruction/hotend_client_test.py) inject malformed reports, missing telemetry and failed restarts. These tests cannot establish the temperature accuracy, heater power or fan wiring on a physical Q5.
+
+The USB client accepts DEV-26 over a confirmed DEV-25. The update test starts with A25 and B24. It writes the new application to B and keeps A25 available.
+
+| Application | Bytes | CRC32 | SHA-256 |
+| --- | ---: | --- | --- |
+| A | 79,676 | `E41C0961` | `af3e999b03f98987eb8caeffbefdc0ee1bfbc7d49dd37d83040cb3a8bf79c45a` |
+| B | 79,676 | `467B1C21` | `2153bc972760c672f73dbd2ec2acd8e403d6d07643e432a81aa033e5ea0e7932` |
+
+See [first print readiness](F103-readiness.md#first-print-on-the-native-controller) for the remaining feed, height and motion checks.

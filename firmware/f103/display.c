@@ -707,6 +707,15 @@ void q5_bench_screen(enum Q5Check which) {
 #if OPENQ5_REVISION >= 15
 #if OPENQ5_REVISION >= 16
 #if OPENQ5_REVISION >= 22
+#if OPENQ5_REVISION >= 26
+	if (which == FANCHECK) {
+		label(12, 50, 2, "FAN CHECK / 8 S", AMBER, BACKGROUND);
+		label(12, 71, 1, "WATCH BOTH FANS. HEAT AND MOTORS OFF.", WHITE, BACKGROUND);
+	} else if (which == HOTEND) {
+		label(12, 50, 2, "NOZZLE 60 THEN 215 C", AMBER, BACKGROUND);
+		label(12, 71, 1, "PROBE OFF. HEATSINK FAN ON. NO MOTION.", WHITE, BACKGROUND);
+	} else
+#endif
 #if OPENQ5_REVISION >= 25
 	if (which == BEDCHECK) {
 		label(12, 50, 2, "BED CHECK / NO MOTION", AMBER, BACKGROUND);
@@ -774,7 +783,9 @@ void q5_bench_screen(enum Q5Check which) {
 void q5_bench_running(void) {
 #ifdef OPENQ5_REFERENCE
 	box(12, 104, 296, 12, BACKGROUND);
-#if OPENQ5_REVISION >= 25
+#if OPENQ5_REVISION >= 26
+	label(12, 104, 1, "KEEP CLEAR UNTIL RESET. BED OR NOZZLE MAY BE HOT.", AMBER, BACKGROUND);
+#elif OPENQ5_REVISION >= 25
 	label(12, 104, 1, "KEEP CLEAR UNTIL RESET. BED MAY BE HOT.", AMBER, BACKGROUND);
 #elif OPENQ5_REVISION >= 15
 	label(12, 104, 1, "KEEP CLEAR UNTIL THE MOTORS STOP.", AMBER, BACKGROUND);
