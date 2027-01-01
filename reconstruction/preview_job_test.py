@@ -197,7 +197,27 @@ def final_pauses(model, folder, raw, slots, names):
 	print(f"PASS {len(cases)} DEV-14 PC/ARM final pause cases, one file close on resume, cancel or error", flush=True)
 
 
-def pla_square(model, folder, raw, slots, names):
+def feed_only_cases(start):
+	# A fixed DEV-26 comparison. The stock Q5 profile sets 175 C.
+	# Do not use the preview's lower threshold to authorize a physical move.
+	feed = b"G1 E1 F30\nM400\nM104 S0\nM84\n"
+	wait = b"M109 S215\n"
+	cold = "COLD EXTRUSION"
+	home = (832, 816, 780)
+	for slot, setup, status in (
+		("B", b"", cold), ("A", b"M104 S215\n", cold), ("B", wait, "COMPLETE"),
+		("A", wait+b"M104 S0\n", cold), ("B", wait+b"M112\n", "STOP COMMAND"),
+		("A", wait+b"M84\n", "POSITION UNKNOWN"),
+	):
+		yield slot, start+setup+feed, status, (*home, 367 if status == "COMPLETE" else 0)
+	for slot in ("A", "B"):
+		for target in (170, 171, 174, 175):
+			job = start+f"M109 S{target}\n".encode("ascii")+feed
+			# The modeled 170 C ramp does not qualify for feed.
+			yield slot, job, cold if target == 170 else "COMPLETE", (*home, 0 if target == 170 else 367)
+
+
+def pla_paths(model, folder, raw, slots, names):
 	# A virtual card only. Do not send this path or these targets to a printer.
 	from firmware_f103 import HOTEND
 	from usb_client import RELEASES
@@ -217,10 +237,10 @@ def pla_square(model, folder, raw, slots, names):
 		("B", heated+square+end, "COMPLETE", (23625, 23248, 22919, 1027)),
 		("A", heated+edges[0]+b"M112\n"+b"".join(edges[1:])+end, "STOP COMMAND", (19502, 19125, 18643, 256)),
 	)
-	for slot, job, status, steps in cases:
+	for slot, job, status, steps in (*cases, *feed_only_cases(start)):
 		path.write_bytes(job)
 		result = pc.preview(path, binary=model)["job"]
-		require(result["status"] == status and result["steps"] == steps, result)
+		require(result["status"] == status and result["steps"] == steps, slot, job, result)
 		image = slot_b(raw, slots["B"]) if slot == "B" else raw
 		with patch.object(ref, "IDENTITY", identity), patch.object(ref, "REFERENCE", HOTEND):
 			board = ref.ReferenceBoard(image, names, 0x8552).boot(slot)
@@ -308,7 +328,7 @@ def run():
 			large(model, folder)
 		compare(legacy, folder, *images(True, revision=13))
 		candidate(default, folder, *images(True, revision=14))
-		pla_square(current, folder, *images(True, revision=26))
+		pla_paths(current, folder, *images(True, revision=26))
 
 
 if __name__ == "__main__":

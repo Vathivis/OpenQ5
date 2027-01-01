@@ -111,6 +111,8 @@ The [regression test](../reconstruction/preview_job_test.py) builds four tempora
 
 These files use a simulated bed and nozzle. The [stationary heater check](F103-hotend.md) runs separate control code on the printer. The preview does not load the measured 208-point map or set the nozzle clearance.
 
+Another 14 [feed checks](F103-readiness.md#extruder-permission-in-dev-26) isolate a 1 mm filament request after homing. They cover a cold start, a target without a wait, a 215 °C wait, heater switch-off, stop and motor release. Both ARM slots also run four targets near the stock 175 °C minimum. The test records the lower DEV-26 preview limit separately from the stock setting.
+
 ## What runs
 
 The [Python launcher](../reconstruction/preview_job.py) compiles the firmware C sources for 32-bit WebAssembly. The [adapter](../tools/q5-preview.c) supplies a fixed Q5 machine profile, simulated heater settings and a single file on a virtual FAT32 volume. It uses a contiguous cluster chain and reads one sector at a time. The [Node runner](../tools/q5-preview.mjs) supplies only two operations to WebAssembly. It reads from the selected input file and receives report lines.
