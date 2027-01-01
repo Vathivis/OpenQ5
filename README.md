@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-28 shows the current nozzle and bed temperatures](docs/F103-feed.md#dev-28-live-temperatures).** The stationary nozzle and feed checks go directly to 215 °C from a cold or warm start. The panel shows the target, heating, feed and cooling phases. A new feed still needs local confirmation.
+**[DEV-28 completed cold and warm feeds on the Q5](docs/F103-feed.md#dev-28-cold-and-warm-feeds).** The operator confirmed both live temperatures on the screen. The nozzle heated directly to 215 °C from 20.4 °C and 116.9 °C. Each request sent 367 steps in 1.581 seconds. The operator saw PLA at the nozzle. Feed direction and distance still need measurement.
 
 **[DEV-27 completed the first stationary extruder command on the Q5](docs/F103-feed.md#first-stationary-feed).** The controller sent 367 pulses in 1.577 seconds at 214.9–215.2 °C. The operator heard the motor. Filament travel is still unconfirmed. Both the nozzle target and the sensor must reach at least [175 °C](docs/F103-job-preview.md#dev-27-extrusion-limit).
 

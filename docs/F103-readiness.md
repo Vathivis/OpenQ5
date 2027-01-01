@@ -30,7 +30,7 @@ A test in one row cannot close a different row. In particular, a successful USB 
 A proposed first test is a single 20 mm square outline centered on the bed. The initial test can use a fixed path and a measured center height. It does not need the complete stock application or a general SD print menu.
 
 1. DEV-27 and DEV-28 enforce the [175 °C extrusion limit](F103-job-preview.md#dev-27-extrusion-limit). The [fixed feed test](F103-feed.md) also checks the saved limits and the latest ADC window. The linked ARM tests use simulated sensors and motor signals.
-2. Check the physical feed direction and filament movement at 215 °C. The first run confirmed the commands. Measure the actual feed distance separately before relying on 367 steps/mm.
+2. Measure the physical feed direction and filament movement at 215 °C. The [DEV-28 cold and warm tests](F103-feed.md#dev-28-cold-and-warm-feeds) confirmed the commands and the live panel readings. PLA at the nozzle does not establish a calibrated feed of 367 steps/mm.
 3. Establish the nozzle height at the center under the intended thermal conditions. Measure the physical clearance. The [four inner probe readings](F103-heated-survey.md#cold-and-heated-measurements) and the saved probe offset cannot supply that clearance by themselves.
 4. Verify the same square above the bed with extrusion off. Check the combined outputs and stop path before a supervised first layer. Keep the 208-point measurements separate from the nozzle height. Verify compensation before extending the test across the bed.
 

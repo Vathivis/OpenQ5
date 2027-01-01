@@ -116,4 +116,26 @@ The controller recorded 50,784 sensor windows and no timing warnings. It reporte
 
 The operator heard the motor. The direction, actual filament displacement and nozzle flow were unconfirmed. The running screen showed no temperature readings. The test did not print a file or measure temperature with a separate instrument.
 
+### DEV-28 cold and warm feeds
+
+The Q5 confirmed DEV-28 in slot B, sequence 28, size 82,404 bytes, CRC `ECBD0A75`. DEV-27 remained in slot A. The 16-pair ADC read, both 160-window sensor checks, 72 MHz clock check and independent watchdog restart passed. The operator saw both temperatures on the panel and saw the nozzle reading change.
+
+The operator approved two separate requests. The bed heater and tower motors stayed disabled. Times start at the beginning of each control run, after local approval.
+
+| Measurement | Cold start | Warm repeat |
+| --- | ---: | ---: |
+| Initial nozzle average | 20.4 °C | 116.9 °C |
+| First E0 command | 104.593 s | 70.012 s |
+| E0 commands | 367 in 1.581 s | 367 in 1.581 s |
+| Nozzle during feed | 214.8–215.2 °C | 215.0–215.3 °C |
+| Peak over the whole run | 215.3 °C | 215.4 °C |
+| Mean during the 30.057 s hold | 214.10 °C | 214.11 °C |
+| Bed during live reports | 19.1–19.9 °C | 19.2–19.8 °C |
+| Nozzle after 20.020 s with power off | 201.5 °C | 201.5 °C |
+| Sensor windows | 38,578 | 29,953 |
+
+The cold feed started 49.023 seconds sooner than the first DEV-27 feed. There was no 60 °C stop. The warm repeat passed its initial check at 138.9 °C. While the panel waited for approval the nozzle cooled to 117.0 °C. After heating started the reading fell to 115.2 °C before it rose. At 10.120 seconds it was 118.8 °C. The range was 3.6 °C, with a net rise of only 1.9 °C from the initial average.
+
+Both requests ended with all 367 commands, no timing warnings or serial errors, a locked restart and zero heater targets and power readings. The operator reported possible filament movement and saw PLA ooze from the nozzle. The direction and distance remain unmeasured. The two DEV-28 runs and the DEV-27 run total 1,101 step commands, or 3 mm at the saved setting. There was no print or separate temperature measurement.
+
 See [first print readiness](F103-readiness.md#first-print-on-the-native-controller) for the remaining checks.
