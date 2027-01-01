@@ -14,6 +14,7 @@ from controller_client import grid_profile, result
 from usb_client import UpdateError, require
 
 DEFAULT_REVISION = 14
+REVISIONS = (13, 14, 26)
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/"build/openq5-f103/pc"
 UNITS = ("executor", "override", "feed", "travel", "path", "arc", "delta", "survey", "homing",
@@ -24,7 +25,9 @@ SOURCES = [f"firmware/f103/{s}.c" for s in UNITS]+["src/f103/sd_file.c", "src/f1
 
 
 def compile_model(revision=DEFAULT_REVISION):
-	require(revision in (13, 14), "Unsupported interpreter revision")
+	require(revision in REVISIONS, "Unsupported interpreter revision")
+	# The later level controller links the ring and two-contact probe paths.
+	extra = ("firmware/f103/rings.c", "firmware/f103/grid_route.c", "firmware/f103/center.c") if revision == 26 else ()
 	# wasm32 uses the same pointer size and file layouts as the Cortex-M3.
 	# Keep the firmware's static layout and atomic-access assertions enabled.
 	OUT.mkdir(parents=True, exist_ok=True)
@@ -34,7 +37,7 @@ def compile_model(revision=DEFAULT_REVISION):
 		"-fno-builtin", "-ffreestanding", "-nostdlib", "-ffunction-sections", "-fdata-sections",
 		"-Wl,--no-entry", "-Wl,--export-memory", "-Wl,--gc-sections", f"-DOPENQ5_REVISION={revision}",
 		"-DOPENQ5_OVERRIDES", "-DOPENQ5_BUFFERED", "-DOPENQ5_ARCS", "-DOPENQ5_NATIVE",
-		"-DOPENQ5_CONTROLLER", "-DOPENQ5_TIMED", *SOURCES, "-o", path], cwd=ROOT, check=True)
+		"-DOPENQ5_CONTROLLER", "-DOPENQ5_TIMED", *SOURCES, *extra, "-o", path], cwd=ROOT, check=True)
 	return path
 
 
@@ -76,7 +79,7 @@ def preview(path, *, profile=None, correct=False, resume=False, binary=None, rev
 def main(argv=None):
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("file", type=Path)
-	parser.add_argument("--revision", type=int, choices=(13, 14), default=DEFAULT_REVISION,
+	parser.add_argument("--revision", type=int, choices=REVISIONS, default=DEFAULT_REVISION,
 		help="Select the file interpreter revision (default DEV-%(default)s)")
 	parser.add_argument("--profile", type=Path, help="Build a simulated survey from Q5.CFG before the file")
 	parser.add_argument("--correct", action="store_true", help="Start with the simulated grid enabled")

@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Compare the PC job preview with the complete DEV-13 and DEV-14 ARM images. No physical I/O."""
+"""Compare PC job previews with linked DEV-13, DEV-14 and DEV-26 ARM images. No physical I/O."""
 import json
 from pathlib import Path
 import subprocess
@@ -197,6 +197,46 @@ def final_pauses(model, folder, raw, slots, names):
 	print(f"PASS {len(cases)} DEV-14 PC/ARM final pause cases, one file close on resume, cancel or error", flush=True)
 
 
+def pla_square(model, folder, raw, slots, names):
+	# A virtual card only. Do not send this path or these targets to a printer.
+	from firmware_f103 import HOTEND
+	from usb_client import RELEASES
+
+	path = folder/"PLATE000.GCO"
+	identity = RELEASES["dev-26"].identity
+	start = b"G21\nG90\nM83\nG92 E0\nG28\n"
+	heat = b"M140 S65\nM104 S215\nM190 S65\nM109 S215\n"
+	travel = b"G1 Z30 F1200\nG1 X-10 Y-10 F1200\n"
+	end = b"M400\nM104 S0\nM140 S0\nG1 Z30 F1200\nM84\n"
+	edges = [f"G1 X{x} Y{y} E0.700 F600\n".encode("ascii") for x, y in ((10, -10), (10, 10), (-10, 10), (-10, -10))]
+	square = b"".join(edges)
+	heated = start+heat+travel+b"G1 Z0.20 F300\n"
+	cases = (
+		("B", start+travel+square+end, "COLD EXTRUSION", (16329, 15952, 16215, 0)),
+		("A", start+travel+square.replace(b" E0.700", b"")+end, "COMPLETE", (18857, 18480, 18151, 0)),
+		("B", heated+square+end, "COMPLETE", (23625, 23248, 22919, 1027)),
+		("A", heated+edges[0]+b"M112\n"+b"".join(edges[1:])+end, "STOP COMMAND", (19502, 19125, 18643, 256)),
+	)
+	for slot, job, status, steps in cases:
+		path.write_bytes(job)
+		result = pc.preview(path, binary=model)["job"]
+		require(result["status"] == status and result["steps"] == steps, result)
+		image = slot_b(raw, slots["B"]) if slot == "B" else raw
+		with patch.object(ref, "IDENTITY", identity), patch.object(ref, "REFERENCE", HOTEND):
+			board = ref.ReferenceBoard(image, names, 0x8552).boot(slot)
+		fixture(board, job)
+		touch(board, 85, 140)
+		touch(board, 77, 66)
+		open_job(board)
+		observed = snapshot(board, 3 if status == "COMPLETE" else 4)
+		require(observed == result, slot, observed, result)
+		board.expect("STATUS", LOCKS, "ok")
+		board.expect("M114", "Position unknown. Not homed.", "ok")
+		board.idle()
+		require(path.read_bytes() == job and not board.erase and not board.program)
+		print("PASS DEV-26 PC and ARM", slot, status, result["commands"], "commands, steps", steps, flush=True)
+
+
 def large(model, folder):
 	path = folder/"long file.gcode"
 	# Cross 128-byte buffers, data sectors and FAT sectors many times.
@@ -242,31 +282,33 @@ console.log(JSON.stringify(Module.imports(m).map(x => [x.module, x.name, x.kind]
 
 
 def cli(folder):
-	# A final pause with no newline distinguishes the two interpreters.
+	# A final pause with no newline distinguishes DEV-13 from later interpreters.
 	path = folder/"last line.gcode"
 	path.write_bytes(b"M25")
 	for args, revision, code in (([], 14, 2), (["--revision", "14"], 14, 2), (["--revision", "13"], 13, 0),
-			(["--resume-pauses"], 14, 0)):
+			(["--revision", "26"], 26, 2), (["--resume-pauses"], 14, 0)):
 		run = subprocess.run([sys.executable, "-B", pc.__file__, path, "--json", *args], stdout=subprocess.PIPE)
 		require(run.returncode == code, args, run)
 		data = json.loads(run.stdout)
 		require(data["revision"] == revision and data["job"]["state"] == (2 if code == 2 else 3), data)
 		require(data["resumed"] == int("--resume-pauses" in args) and path.read_bytes() == b"M25", data)
 	require(pc.preview(path)["job"]["state"] == 2)
-	print("PASS DEV-14 defaults, explicit DEV-13 and DEV-14, pause exit status and resume", flush=True)
+	print("PASS DEV-14 default, explicit DEV-13, DEV-14 and DEV-26, pause exit status and resume", flush=True)
 
 
 def run():
-	latest = pc.compile_model()
+	default = pc.compile_model()
 	with TemporaryDirectory(dir=pc.OUT) as work:
 		folder = Path(work)
 		cli(folder)
 		legacy = pc.compile_model(13)
-		for model in (legacy, latest):
+		current = pc.compile_model(26)
+		for model in (legacy, default, current):
 			inputs(model, folder)
 			large(model, folder)
 		compare(legacy, folder, *images(True, revision=13))
-		candidate(latest, folder, *images(True, revision=14))
+		candidate(default, folder, *images(True, revision=14))
+		pla_square(current, folder, *images(True, revision=26))
 
 
 if __name__ == "__main__":

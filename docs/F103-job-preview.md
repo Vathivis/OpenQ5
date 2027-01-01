@@ -1,6 +1,6 @@
 # Check a G-code file on the PC
 
-Run a local file through the [DEV-14 interpreter](F103-native-executor.md) before you try it on a machine. The PC computes the commands, the simulated heater response and the steps for each tower and the extruder. It never opens a serial port or writes to the input file. A successful result does not establish that the job is safe to print.
+Run a local file through the [OpenQ5 file interpreter](F103-native-executor.md) before you try it on a machine. The PC computes the commands, the simulated heater response and the steps for each tower and the extruder. It never opens a serial port or writes to the input file. A successful result does not establish that the job is safe to print.
 
 ## Run a check
 
@@ -19,7 +19,7 @@ uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profi
 - `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
 - `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
 - The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
-- The default PC interpreter is DEV-14. Use `--revision 13` to compare earlier results. The [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller) is separate.
+- The default is DEV-14. Select `--revision 26` for the [DEV-26 square test](#dev-26-square-test) or `--revision 13` to compare earlier results. The [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller) is separate.
 - `--json` returns the selected revision, the complete survey and job reports and the number of pauses resumed.
 
 ## Read the result
@@ -91,6 +91,25 @@ M84
 ```
 
 With `--revision 14`, the third line requests 200 °C and skips the wait for cooling. The nozzle is outside the ready range. The preview reports `COLD EXTRUSION` at line 4, byte 24. It generates zero extruder steps. Replace line 3 with `M109 R200` to wait for cooling as well as heating. The preview then completes with 36 extruder steps. See the [temperature tests](F103-native-temperature.md#dev-14-target-changes) for the fault timers.
+
+## DEV-26 square test
+
+Select `--revision 26` for the file interpreter in the DEV-26 images. This example tests a file that has no homing command. It must stop at line 6 with `POSITION UNKNOWN` and zero steps.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode --revision 26
+```
+
+The [regression test](../reconstruction/preview_job_test.py) builds four temporary files for a 20 mm square. The PC runs each file and compares the full report with the linked ARM program in an emulator. Every run ends with the outputs locked. The test checks that the program did not erase or write flash.
+
+| Virtual file | ARM slot | Result | Extruder steps |
+| --- | --- | --- | ---: |
+| Request feed with a cold nozzle | B | `COLD EXTRUSION` on the first side | 0 |
+| Move around the square at Z30 without feed | A | All four sides complete | 0 |
+| Set the bed to 65 °C and the nozzle to 215 °C, then run at Z0.20 | B | All four sides complete | 1,027 |
+| Insert `M112` after the first heated side | A | `STOP COMMAND` before the second side | 256 |
+
+These files use a simulated bed and nozzle. The [stationary heater check](F103-hotend.md) runs separate control code on the printer. The preview does not load the measured 208-point map or set the nozzle clearance.
 
 ## What runs
 

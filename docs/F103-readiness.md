@@ -37,6 +37,8 @@ A proposed first test is a single 20 mm square outline centered on the bed. The 
 
 The [DEV-14 PC model](F103-job-preview.md) completed a 17-command path at Z30 with zero extruder steps. It refused the first feed request of a cold run and produced zero extruder steps. A separate 20-command simulation used a 65 °C bed, a 200 °C nozzle and Z0.20. Four 20 mm sides at 10 mm/s each requested 0.700 mm of filament. The model consumed all 233 bytes and counted 1,027 extruder steps. The [planner](../firmware/f103/travel.c) uses the complete steps in the accumulated E coordinate. The next 0.700 mm request in a separate feed test brought the total to 1,284 steps.
 
+The [DEV-26 PC and ARM comparison](F103-job-preview.md#dev-26-square-test) checked the proposed 215 °C nozzle target with a 65 °C bed. The dry path took 19.566 seconds in the model. The heated path completed all 21 commands and requested 1,027 extruder steps. A cold request produced zero extruder steps. A stop after the first heated side ended the job at 256 steps.
+
 These are simulated values. No physical nozzle temperature, feed, first layer or 208-point compensation was tested in the preview.
 
 ## Why the count stopped at 942
