@@ -65,6 +65,79 @@ def frozen(arm):
 	print("PASS frozen inputs at 20 to 224.9 C, no feed and no heat during passive cooling", flush=True)
 
 
+def passive_start(arm):
+	# A 224 C nozzle falling 0.4 C/s is still above target at 20 s.
+	# Every sample up to and including the request must have zero duty.
+	m = start(arm)
+	for i in range(226):
+		tool = 2240-round(i*0.4)
+		m.tick(tool)
+		require(not (m.on or m.pwm or m.fired or m.hold))
+		require(arm.call("feed_check_next", RECORD, STATE, tool) == WAIT)
+		if m.target:
+			break
+	require(m.ms > 20000 and m.tool == m.target == 2150)
+
+	# A 2 C drop followed by a flat signal cannot authorize heat.
+	m = start(arm)
+	for i in range(399):
+		m.tick(2240-min(i, 20))
+		require(not (m.on or m.pwm or m.fired or m.target or m.hold))
+	m.tick(2220, fault="NOZ COOLING")
+	require(m.ms == 40000 and not m.fired and not m.hold)
+	print("PASS slow passive start from 224 C and cooling stall above target, no early power", flush=True)
+
+
+def cooling_start(arm):
+	# A hot block can still cool at the sensor after heater power resumes.
+	# At ten seconds this trace is 2.6 C below its starting temperature.
+	for recovers in (True, False):
+		m = start(arm)
+		for i in range(1, 203):
+			if i <= 50:
+				tool = 1920-(i-1)
+			elif i <= 100:
+				tool = 1871+23*(i-50)//50
+			else:
+				tool = 1894+(i-100 if recovers else 0)
+			m.tick(tool)
+			require(not m.hold and arm.call("feed_check_next", RECORD, STATE, tool) == WAIT)
+		require(m.fired and m.ms == 20200)
+		if recovers:
+			m.tick(tool+1)
+			require(m.stage == HIGH and m.target == 2150)
+		else:
+			m.tick(tool, fault="NOZ SLOW")
+			require(m.ms == 20300 and not m.hold)
+
+	# Small variations on a warm sensor and a falling cold sensor must
+	# still fail the short response check.
+	for initial, drop in ((1920, 19), (320, 30)):
+		m = start(arm)
+		for i in range(99):
+			m.tick(initial-min(i, drop))
+		m.tick(initial-drop, fault="NOZ RESPONSE")
+		require(not m.hold)
+	print("PASS residual cooling, unchanged 20 s heater deadline and 10 s sensor check", flush=True)
+
+
+def feed_start_band(arm):
+	# Five seconds at the edge can be followed by a dip during a feed.
+	for edge, accepted in ((2144, 2145), (2156, 2155)):
+		m = start(arm)
+		for _ in range(3):
+			m.tick(1980)
+		for value in range(1990, edge, 10):
+			m.tick(value)
+		for _ in range(60):
+			m.tick(edge)
+			require(not m.hold and arm.call("feed_check_next", RECORD, STATE, edge) == WAIT)
+		require(m.stable and m.ms-m.stable >= 5000)
+		m.tick(accepted)
+		require(m.stage == HOLD and arm.call("feed_check_next", RECORD, STATE, accepted) == ENABLE)
+	print("PASS no start at 214.4 or 215.6 C, start at 214.5 or 215.5 C after settling", flush=True)
+
+
 def response(arm, initial, duty):
 	# Synthetic thermal mass with a delayed thermistor. Each update uses
 	# the actual binary request from the previous 4 ms controller tick.
@@ -106,6 +179,9 @@ def verify():
 	threshold(arm)
 	inputs(arm)
 	frozen(arm)
+	passive_start(arm)
+	cooling_start(arm)
+	feed_start_band(arm)
 	for initial, duty in ((210, 80), (210.1, 110), (215, 120), (220, 90)):
 		response(arm, initial, duty)
 

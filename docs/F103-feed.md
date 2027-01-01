@@ -19,7 +19,15 @@ The nozzle and feed checks go directly to 215 °C. Both accept residual heat aft
 
 The [bench](../firmware/f103/bench.c) and the [PC client](../reconstruction/bench_client.py) accept nozzle readings from 5 °C up to, but below, 225 °C. The idle bed can be between 5 °C and 70 °C, with 70 °C excluded. These ranges apply to the stationary nozzle and feed checks and the locked status, sensor and watchdog checks. Motion, bed heating and the separate fan test keep their original starting conditions.
 
-The [controller](../firmware/f103/hotend_control.c) first takes three samples with power off. If the nozzle starts above 210 °C, it waits for a 2 °C fall from the peak and a reading at or below 215 °C. If those conditions are missing after 20 seconds, it stops without heating or feeding. For a start at or below 210 °C, the sensor must show a rise of at least 2 °C after 10 seconds. The 175 °C feed limit and the 214–216 °C feed band still apply.
+The [controller](../firmware/f103/hotend_control.c) first takes three samples with power off. The initial nozzle reading determines the response check.
+
+| Initial reading | Required response |
+| --- | --- |
+| 5 to 32 °C | The reading must increase by at least 2 °C in 10 seconds. |
+| Above 32 through 210 °C | The highest and lowest readings must differ by at least 2 °C in 10 seconds. A warm nozzle can still be cooling when heater power resumes. The regulator keeps its separate 20-second check for a temperature rise. |
+| Above 210 to below 225 °C | Wait with power off until the reading drops at least 2 °C from the peak and is at or below 215 °C. While waiting, the total drop must be at least 2 °C at 20 seconds, 4 °C at 40 seconds and so on. |
+
+The nozzle must stay within 214–216 °C for five seconds after three consecutive readings in that range. The first feed command also needs a reading in the center of the band, from 214.5 to 215.5 °C. This gives the nozzle some margin during the feed. Each step still requires a control average in the full band and a fresh reading at or above the effective extrusion limit. The limit cannot be lower than 175 °C.
 
 When taking control close to the target, the regulator has little time to build its integral term. It now starts that term at zero up to 205 °C, increases the initial value linearly to 90 duty units at 210 °C and uses 90 above that point. The median hold requests on this Q5 were 87 and 89 out of 255 in the DEV-26 and DEV-27 runs. The regulator still limits duty to 192. The initial value does not switch on a pin.
 
@@ -28,6 +36,10 @@ The [display](../firmware/f103/display.c) uses the same accepted averages as the
 ### DEV-28 offline checks
 
 The [ARM tests](../reconstruction/warm_start_test.py) use modeled sensors and the compiled controller. A constant 214.5 °C input previously allowed a complete feed. The revised controller stopped after 20 seconds with no heater or feed commands. Responsive models starting at 210.0, 210.1, 215 and 220 °C issued all 367 commands and completed cooling.
+
+A separate model used the first DEV-27 run to estimate thermal delay. With a 192 °C start, the nozzle still read 2.6 °C below its starting temperature after ten seconds. The earlier check stopped the request there. The ARM regression now accepts that initial drop and stops a stalled recovery at 20.3 seconds. A simulated 224 °C nozzle cooling at 0.4 °C per second reached the target with power off. A signal that fell to 222 °C and stayed there stopped the check with no power or feed.
+
+In the same model, a feed from a 198 °C start stopped after 324 commands when the temperature left the band. With the new start condition, all 420 simulated starts across four thermal models completed 367 commands. These results use the controller compiled to WebAssembly. They cannot establish actual filament movement.
 
 The [linked tests](../reconstruction/live_temperature_test.py) read the text that the ARM code writes to the simulated panel. They compare the temperatures with sensor averages, check the displayed phase and check that the stop control stays visible. A failed display timing readback blocked heater setup. The simulator cannot measure the physical panel signal timing.
 

@@ -56,11 +56,19 @@ static int settled(Q5Hotend *h, int target) {
 static int direct_target(Q5Hotend *h) {
 	enum { WARM = HIGH-50, PRELOAD = WARM-50, HOLD_DUTY = 90 };
 	int t = h->tool;
+	if (t < h->start_min)
+		h->start_min = t;
 	if (!h->loop.target[0]) {
 		// Near the target, a stuck reading could pass the feed test
 		// without a response. Check for 2 C of passive cooling first.
-		if (h->loop.samples < 3 || t > HIGH || (h->base > WARM && h->peak-t < 20))
-			return h->ms < COOL_MS || fail(h, "NOZ COOLING");
+		if (h->loop.samples < 3)
+			return 1;
+		if (t > HIGH || (h->base > WARM && h->peak-t < 20)) {
+			// While still above target, require a cumulative 2 C
+			// drop per full 20 s. Do not apply heat during this wait.
+			int required = (h->ms/COOL_MS)*20;
+			return h->peak-t >= required || fail(h, "NOZ COOLING");
+		}
 		if (!q5_heat_set(&h->loop, 0, HIGH, h->ms))
 			return fail(h, "NOZ TARGET");
 		// A short approach from 205..210 C cannot build the usual
@@ -72,7 +80,11 @@ static int direct_target(Q5Hotend *h) {
 			h->loop.loop[0].integral = HOLD_DUTY*100000*delta/span;
 		}
 	}
-	if (h->base <= WARM && h->ms >= 10000 && t-h->base < 20)
+	// A recently switched-off nozzle can keep cooling for several
+	// seconds. Check sensor movement at 10 s. The regulator still
+	// requires a rise from its original reading within 20 s.
+	int response = h->base <= 320 ? t-h->base : h->peak-h->start_min;
+	if (h->base <= WARM && h->ms >= 10000 && response < 20)
 		return fail(h, "NOZ RESPONSE");
 	return 1;
 }
@@ -93,6 +105,9 @@ static int control(Q5Hotend *h) {
 			return fail(h, "NOZ BASELINE");
 		h->base = t;
 		h->cold_bed = b;
+#if OPENQ5_REVISION >= 28
+		h->start_min = t;
+#endif
 	} else if (t-h->tool > 40 || h->tool-t > 40 || b-h->bed > 40 || h->bed-b > 40) {
 		return fail(h, "NOZ SENSOR CHANGE");
 	}
@@ -122,7 +137,10 @@ static int control(Q5Hotend *h) {
 #if OPENQ5_REVISION >= 28
 	if (h->stage == Q5_NOZ_HIGH && !direct_target(h))
 		return 0;
-	if (h->stage == Q5_NOZ_HIGH && settled(h, HIGH)) {
+	// A feed takes about 1.6 s. Starting on the edge of the ready
+	// band can interrupt the feed during the first temperature dip.
+	if (h->stage == Q5_NOZ_HIGH && settled(h, HIGH) &&
+			(!h->feeding || (t >= HIGH-5 && t <= HIGH+5))) {
 #else
 	if (h->stage == Q5_NOZ_LOW) {
 		if (h->loop.samples == 3 && !h->loop.target[0] && !q5_heat_set(&h->loop, 0, LOW, now))

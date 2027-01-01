@@ -172,9 +172,9 @@ RELEASES = {
 		}, 80864, {"A": 0x0bdf0c2d, "B": 0x8b22a20d}),
 	"dev-28": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-28",
 		Path("build/openq5-f103/dev28/OpenQ5-F103-DEV-28.zip"), {
-			"A": "9059ddce4f1963fe14d4a7fd5b5253f19a31697183c76b87918643c8170ea472",
-			"B": "96e1e1b17e0a75c85b83518e5c9c4912940d16bf43b281d036ae3564c4c69a24",
-		}, 82332, {"A": 0xe7694c3b, "B": 0x34fc4e48}),
+			"A": "21ef36f9408397c75b58b275c94caacbd8d49542b07784032122e47a5ff21e91",
+			"B": "1f78a5686b57a1d2eb66b49aae3157db1796a04dd42b136bb8b4feaa606e9a86",
+		}, 82404, {"A": 0xd5651059, "B": 0xecbd0a75}),
 }
 
 

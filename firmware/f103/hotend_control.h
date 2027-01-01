@@ -27,6 +27,9 @@ typedef struct {
 #if OPENQ5_REVISION >= 27
 	unsigned feeding;
 #endif
+#if OPENQ5_REVISION >= 28
+	int start_min;
+#endif
 } Q5Hotend;
 
 void q5_hotend_start(Q5Hotend *h, unsigned fan, unsigned counter);
