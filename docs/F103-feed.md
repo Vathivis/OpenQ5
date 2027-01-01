@@ -42,10 +42,30 @@ uv run --offline --python 3.15t reconstruction/controller_package.py --revision 
 
 The [controller tests](../reconstruction/feed_control_test.py) check the 174.9 and 175.0 °C boundary directly. In the first design a simulated eight-second cycle of ±2 °C around the target started the feed and stopped it after 299 steps. The revised controller issued no steps on that trace. With a ±0.5 °C cycle it requested all 367.
 
-The [linked tests](../reconstruction/feed_board_test.py) observe GPIO writes in an emulator. A synthetic temperature trace drives the full check in slot B. Fault cases use a saved thermal state just before the hold. The firmware still performs admission, panel approval and watchdog setup. The tests cover the stop byte, a missing heartbeat, a touch, a DMA error, a cold reading, failed readback and the fault vector with STEP high. The [client tests](../reconstruction/hotend_client_test.py) use scripted serial reports. These checks cannot measure motor or filament movement.
+The [linked tests](../reconstruction/feed_board_test.py) observe GPIO writes in an emulator. The default run uses slot B for a complete synthetic heat and feed cycle. We also ran that cycle separately in slot A. Both images issued 367 pulses. Fault cases use a saved thermal state just before the hold. The firmware still performs admission, panel approval and watchdog setup. For both slots, the tests cover the stop byte, a missing heartbeat, a touch, a DMA error, a cold reading, failed readback and the fault vector with STEP high. A mismatch between two reads of a saved temperature limit or the tool count blocked the test before the panel prompt. The [client tests](../reconstruction/hotend_client_test.py) use scripted serial reports. These checks cannot measure motor or filament movement.
 
 ## Q5 hardware
 
-Before the upgrade, DEV-26 reported B26, open switches and 367 steps/mm for E0. The nozzle and bed readings were 18.8 and 18.1 °C. A supervised run is still required.
+The Q5 reported 367 steps/mm for E0 before the update. The USB monitor checked the 80,864-byte image in RAM and wrote it to slot A. The trial passed. The controller confirmed A27 with CRC `0BDF0C2D` and kept DEV-26 in slot B.
+
+The 16-pair ADC read, both 160-window sensor checks and the 72 MHz clock check passed. The independent watchdog restarted the controller with the outputs locked. The nozzle read 20.3 °C and the bed read 19.1 °C. Both power reports and targets were zero. All four switch inputs were open.
+
+### First stationary feed
+
+The PC sent one `BENCH FEED` request. The operator approved it on the panel. The nozzle reached 215.1 °C in the 150.506-second report. The regulator started its hold at 153.611 seconds.
+
+| Measurement | DEV-27 on the Q5 |
+| --- | --- |
+| First and last E0 commands | 153.616 and 155.193 s |
+| Feed command | 367 pulses in 1.577 s, nominally 1 mm |
+| Nozzle during the feed | 214.9–215.2 °C |
+| Nozzle during the 30.095 s hold | 213.0–215.2 °C, mean 214.10 °C |
+| Peak over the whole run | 215.3 °C |
+| Bed during the 204 live reports | 18.2–19.1 °C |
+| First 20.037 s after heater cutoff | 214.6 to 201.5 °C |
+
+The controller recorded 50,784 sensor windows and no timing warnings. It reported 367 groups, locked the outputs and restarted. The longest gap between the 4,016 PC heartbeats was 71.11 ms. The serial port reported no errors or dropped bytes. After the restart the PC confirmed zero power and zero targets in 92 further readings over 462 seconds. The last readings were 31.8 °C at the nozzle and 19.4 °C at the bed.
+
+The operator heard the motor. The direction, actual filament displacement and nozzle flow were unconfirmed. The running screen showed no temperature readings. The test did not print a file or measure temperature with a separate instrument.
 
 See [first print readiness](F103-readiness.md#first-print-on-the-native-controller) for the remaining checks.
