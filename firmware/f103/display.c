@@ -707,6 +707,12 @@ void q5_bench_screen(enum Q5Check which) {
 #if OPENQ5_REVISION >= 15
 #if OPENQ5_REVISION >= 16
 #if OPENQ5_REVISION >= 22
+#if OPENQ5_REVISION >= 27
+	if (which == FEED) {
+		label(12, 50, 2, "FEED 1 MM / 215 C", AMBER, BACKGROUND);
+		label(12, 71, 1, "PROBE OFF. HEATSINK FAN ON. HEAD STAYS STILL.", WHITE, BACKGROUND);
+	} else
+#endif
 #if OPENQ5_REVISION >= 26
 	if (which == FANCHECK) {
 		label(12, 50, 2, "FAN CHECK / 8 S", AMBER, BACKGROUND);

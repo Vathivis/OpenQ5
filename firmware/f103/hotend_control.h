@@ -17,6 +17,9 @@ typedef struct {
 	unsigned ticks, fraction, ms, gap, windows, tool_sum, bed_sum;
 	unsigned on, fan, fired, blown, stable, hold, off, count, sum;
 	int base, cold_bed, tool, bed, peak, low, high, at_off;
+#if OPENQ5_REVISION >= 27
+	unsigned feeding;
+#endif
 } Q5Hotend;
 
 void q5_hotend_start(Q5Hotend *h, unsigned fan, unsigned counter);

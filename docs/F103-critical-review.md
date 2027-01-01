@@ -2,12 +2,13 @@
 
 **[DEV-21 completed the full grid on the Q5](F103-bed-grid.md#full-grid-on-the-q5).** The longest sensor check took 398 µs with outputs locked and 401 µs during the survey. The controller reported no timing warnings across 284,004 groups. The [fast center check](F103-bed-grid.md#fast-center-check) differed from the [DEV-17 second contact](F103-bed-grid.md#two-stage-center-result) by one commanded step.
 
-This review covers 35 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
+This review covers 36 checks on the new OpenQ5 application and its PC tools. Each check used a recorded source revision or a proposed change, a separate review and a test or source comparison. The table gives the result after that comparison. The offline tests use synthetic switches, ADC readings, SD sectors and serial links. Where a test runs a linked ARM slot, it uses an emulated STM32. The PC job preview uses the same interpreter compiled to WebAssembly.
 
 ## What changed or stayed the same
 
 | Path | Result | Reproduce or inspect |
 | --- | --- | --- |
+| DEV-27 extruder | An eight-second temperature swing of ±2 °C started a partial feed after a brief crossing. The revised 215 °C approach restarts the five-second timer on loss of readiness. The same trace issued zero steps. A ±0.5 °C trace requested all 367. The controller rejects a target or measured value of 174.9 °C. | [Feed check](F103-feed.md), [controller tests](../reconstruction/feed_control_test.py) and [linked tests](../reconstruction/feed_board_test.py) |
 | DEV-26 nozzle and fan | A 300 µs change in sample timing added one 4 ms heater pulse window. The controller now checks both elapsed time and the number of windows. Both slots passed the same input trace at 47.7 and 71.7 ms. The two cold channels qualify independently. Both targets must settle for five seconds. The existing slow-rise rule can stop a synthetic approach from 212.8 to 213.9 °C in 20 seconds. Five simulated heaters completed the sequence with this rule in place. The fault vector now clears PB1 as well as PC3. | [Nozzle check](F103-hotend.md), [controller tests](../reconstruction/hotend_control_test.py) and [linked tests](../reconstruction/hotend_board_test.py) |
 | DEV-25 bed control | At 9 MHz, the 24-bit timer could wrap before a 3600-count watchdog reset at the lowest specified LSI frequency. The watchdog now uses 3200 counts. Both linked slots checked the new reload. The thermal model stopped on a stale sample and on a frozen reading under continuous demand. | [Bed checks](F103-heated-survey.md), [regulator](../firmware/f103/bed_control.c) and [linked tests](../reconstruction/bed_board_test.py) |
 | DEV-24 approval screen | Only the Cancel button sent `PANEL CANCEL`. Short taps and drags outside the buttons reset the hold. A fresh hold and release started one test. A touch in the gap during movement stopped the model before pulse group 65. The timer expired at 60 seconds with a finger in the gap. | [Button handling](F103-bed-grid.md#dev-24-panel-controls), [linked tests](../reconstruction/panel_buttons_test.py) and [PC checks](../reconstruction/clock72_client_test.py) |
@@ -49,6 +50,8 @@ This review covers 35 checks on the new OpenQ5 application and its PC tools. Eac
 Use Node.js and uv with free-threaded Python 3.15. Run these commands from the repository root with the pinned packages already cached. The scripts rebuild local test files. They need no printer or original firmware archive.
 
 ```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev27
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 27
 uv run --offline --python 3.15t reconstruction/native_suite.py --contact --two-pass --dev14 --dev15 --dev17
 uv run --offline --python 3.15t reconstruction/preview_job_test.py
 uv run --offline --python 3.15t reconstruction/usb_confirmation_test.py
@@ -71,7 +74,7 @@ uv run --offline --python 3.15t reconstruction/probe_check.py --dev20
 uv run --offline --python 3.15t reconstruction/relaxed_board_test.py
 ```
 
-The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses DEV-14 behavior by default. Select `--revision 13` for the earlier file checks.
+The [grid editor](F103-grid-editor.md) and [job preview](F103-job-preview.md) are available for offline use. The PC preview uses DEV-27 behavior by default. Select `--revision 26`, `--revision 14` or `--revision 13` for the earlier file checks.
 
 ## Where the evidence ends
 

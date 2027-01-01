@@ -16,6 +16,9 @@ typedef struct {
 const char *q5_inspect_settings(Q5Machine *machine);
 const char *q5_decode_settings(const uint8_t *image, Q5Machine *machine);
 void q5_report_settings(void);
+#if OPENQ5_REVISION >= 27
+int q5_saved_feed_min(void);
+#endif
 #if OPENQ5_REVISION >= 18
 const char *q5_inspect_speeds(int32_t rates[3]);
 void q5_report_speeds(void);

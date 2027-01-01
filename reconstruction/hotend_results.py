@@ -1,4 +1,4 @@
-"""Validate the DEV-26 stationary nozzle and part fan reports."""
+"""Validate the nozzle, part fan and fixed extruder feed reports."""
 import re
 from typing import NamedTuple
 
@@ -9,12 +9,14 @@ LIVE = re.compile(r"NOZ MS:([0-9]+) T:([0-9]+) B:([0-9]+) ST:([1-5]) PWM:([0-9]+
 FINAL = re.compile(r"NOZZLE MS:([0-9]+) BASE:([0-9]+) T:([0-9]+) B:([0-9]+) PEAK:([0-9]+) "
 	r"ON:([0-9]+) FAN:([0-9]+) HOLD:([0-9]+) OFF:([0-9]+) MIN:([0-9]+) MAX:([0-9]+) "
 	r"SUM:([0-9]+) N:([0-9]+) GAP:([0-9]+) CUT:([0-9]+)")
+FEED_SUMMARY = re.compile(r"FEED STEPS:([0-9]+) START:([0-9]+) END:([0-9]+) MIN:([0-9]+) MAX:([0-9]+)")
 FAN, LOW_HEAT, HIGH_HEAT, HOLD, COOL = range(1, 6)
 PWM_LIMIT = {FAN: 0, LOW_HEAT: 128, HIGH_HEAT: 192, HOLD: 192, COOL: 0}
 LIVE_PERIOD = 1000
 CONTROL_MIN = 100
 CONTROL_MAX = 125
-BUDGET_SECONDS = {"fancheck": 8, "hotend": 300}
+BUDGET_SECONDS = {"fancheck": 8, "hotend": 300, "feed": 300}
+FEED_STEPS = 367
 
 
 class Sample(NamedTuple):
@@ -26,6 +28,14 @@ class Sample(NamedTuple):
 	fan: int
 
 
+class Feed(NamedTuple):
+	steps: int
+	start: int
+	end: int
+	low: int
+	high: int
+
+
 class NozzleTrace:
 	def __init__(self, action):
 		require(action in BUDGET_SECONDS, "Unknown nozzle test")
@@ -34,6 +44,7 @@ class NozzleTrace:
 		self.tool_limit = 400 if self.fan else 2250
 		self.samples = []
 		self.summary = None
+		self.feed = None
 
 	def receive(self, row):
 		match = LIVE.fullmatch(row)
@@ -64,6 +75,30 @@ class NozzleTrace:
 		match = FINAL.fullmatch(row)
 		require(match and self.summary is None, "Missing or malformed nozzle shutdown report")
 		self.summary = tuple(map(int, match.groups()))
+
+	def finish_feed(self, row):
+		match = FEED_SUMMARY.fullmatch(row)
+		require(match and self.summary is not None and self.feed is None, "Missing or malformed feed report")
+		self.feed = Feed(*map(int, match.groups()))
+		require(self.feed.steps <= FEED_STEPS, "Feed pulse count exceeds the limit")
+		return self.feed.steps
+
+	def verify_feed(self, *, done):
+		steps, start, end, low, high = self.feed
+		ms, _, _, _, _, _, _, hold, off, hold_low, hold_high, *_ = self.summary
+		require(not done or steps == FEED_STEPS, "Incomplete feed pulse count")
+		if not steps:
+			require(start == end == low == high == 0, "Unexpected feed data before the first pulse")
+			return
+		require(0 < hold and hold+4 <= start <= end <= ms and (not off or end < off)
+			and (start == end) == (steps == 1), "Feed pulse timestamps outside nozzle hold")
+		require(2140 <= low <= high <= 2160 and hold_low <= low <= high <= hold_high,
+			"Feed temperatures outside limits")
+		# Firmware schedules from the previous edge, and the 2 s
+		# deadline starts at HOLD, before the first rising edge.
+		require(end-start >= (steps-1)*4 and end-hold <= 2000, "Feed pulse duration outside limits")
+		if done:
+			return f"Extruder commanded {steps} pulses in {(end-start)/1000:.3f} s at {low/10:.1f} to {high/10:.1f} C."
 
 	def verify(self, tool_after, bed_after):
 		require(self.samples and self.summary, "Missing nozzle samples")

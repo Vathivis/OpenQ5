@@ -1,13 +1,16 @@
-"""Exercise DEV-26 stationary nozzle and part fan checks with no serial device."""
+"""Exercise DEV-26 and DEV-27 nozzle, part fan and feed checks with no serial device."""
 from bench_client import ACTIONS, CLEAR, Session, UpdateError, WATCH_CLOCK, require
 from bench_client_test import Transport
 import usb_client as usb
 
 
 RELEASE = "dev-26"
+FEED_RELEASE = "dev-27"
 HEAD = ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL", "TOOL 17.0 C", "BED 15.0 C", "START"]
 GUARD = "WINDOWS 2001 SINGLE 0 MAXUS 525 D10 2000 SLOW 0 LATE 0 LAGUS 0 GUARD OK"
 DONE = "DONE GROUPS 0 LOCKED RESET"
+FEED_DONE = "DONE GROUPS 367 LOCKED RESET"
+FEED_ROW = "FEED STEPS:367 START:120104 END:121568 MIN:2140 MAX:2160"
 WATCH = ["CHECKING LOCKED", WATCH_CLOCK, GUARD.replace("2001", "160"), "DONE TIMER 0 LOCKED RESET"]
 
 
@@ -54,7 +57,7 @@ class Bench(Transport):
 	def send(self, line):
 		if line == "M105":
 			require(not self.input, "Temperature query while a report was pending")
-			tool = 183.0 if self.resets and self.action == "hotend" else 17.0
+			tool = 183.0 if self.resets and self.action in ("hotend", "feed") else 17.0
 			power = int(self.resets and self.fail == "reset-power")
 			self.input.append(f"ok T:{tool:.1f} /0.0 B:15.0 /0.0 @:{power} B@:0\r\n".encode("ascii"))
 		elif line == "M119":
@@ -96,10 +99,10 @@ def reject(wire, expected, *, started=True):
 	except (UpdateError, TimeoutError) as error:
 		require(expected in str(error), f"Unexpected error: {error}")
 	else:
-		raise AssertionError("Invalid DEV-26 report was accepted")
+		raise AssertionError("Invalid bench report was accepted")
 	require(wire.actions == (["BENCH "+wire.action.upper()] if started else []), "Unexpected repeated action")
 	require(wire.timeout == .25, "Serial timeout not restored")
-	require(DONE not in wire.reports and not any(row.startswith(("Nozzle peak", "Part fan drive reported"))
+	require(not any(row.startswith(("DONE GROUPS ", "Nozzle peak", "Part fan drive reported", "Extruder commanded"))
 		for row in wire.reports), "Unverified success reported")
 	if wire.locked_at is not None:
 		require(all(beat <= wire.locked_at for beat in wire.pulses), "Heartbeat continued after lock")
@@ -205,10 +208,101 @@ def verify_temperatures():
 	reject(Bench("hotend", damage(between, -3, "CUT:2150", "CUT:2149")), "final temperature")
 
 
+def verify_feed():
+	release = FEED_RELEASE
+	require(ACTIONS[release] == (*ACTIONS[RELEASE], "feed"), "Wrong DEV-27 action list")
+	nozzle = hotend_rows()
+	rows = [*nozzle[:-2], FEED_ROW, GUARD, FEED_DONE]
+	for older in ACTIONS.keys()-{release}:
+		reject(Bench("feed", rows, release=older), "Invalid action", started=False)
+	reject(Bench("feed", rows, release=RELEASE, selected=release), "Expected confirmed DEV-27", started=False)
+	reject(Bench("feed", rows, release=release, fail="wrong-slot-crc"), "Unknown or ambiguous installed application",
+		started=False)
+	reject(Bench("feed", rows, release=release, fail="flag"), "Run the locked timer check", started=False)
+	for action, retained in (("hotend", nozzle), ("fancheck", fan_rows())):
+		wire = Bench(action, retained, release=release)
+		wire.run()
+		require(wire.actions == [f"BENCH {action.upper()}"] and wire.resets == 1 and wire.final_inputs
+			and wire.reports[-2] == DONE and not wire.input, "DEV-27 changed a retained nozzle action")
+		reject(Bench(action, [*retained[:-2], FEED_ROW, *retained[-2:]], release=release), "Missing nozzle check guard")
+	for duration in (1464, 1650, 1996):
+		feed = FEED_ROW.replace("END:121568", f"END:{120104+duration}")
+		wire = Bench("feed", [*nozzle[:-2], feed, GUARD, FEED_DONE], release=release, panel_delay=59.985)
+		wire.run()
+		require(wire.actions == ["BENCH FEED"] and wire.resets == 1 and wire.final_inputs and not wire.input
+			and wire.timeout == .25, "Feed did not finish locked")
+		require(wire.reports[-3] == FEED_DONE and wire.reports[-2].startswith("Nozzle peak")
+			and wire.reports[-1] == f"Extruder commanded 367 pulses in {duration/1000:.3f} s at 214.0 to 216.0 C.",
+			"Missing verified feed result")
+		require(all(beat <= wire.locked_at for beat in wire.pulses), "Feed heartbeat continued after lock")
+	for i, old, new, error in (
+			(-3, "STEPS:367", "STEPS:368", "Feed pulse count exceeds the limit"),
+			(-3, "STEPS:367", "STEPS:366", "Incomplete feed pulse count"),
+			(-3, "STEPS:367", "STEPS:0", "Incomplete feed pulse count"),
+			(-3, "START:120104", "START:120099", "outside nozzle hold"),
+			(-3, "START:120104", "START:120103", "outside nozzle hold"),
+			(-3, "END:121568", "END:120103", "outside nozzle hold"),
+			(-3, "END:121568", "END:150100", "outside nozzle hold"),
+			(-3, "END:121568", "END:121567", "duration outside limits"),
+			(-3, "END:121568", "END:122101", "duration outside limits"),
+			(-3, "MIN:2140", "MIN:2139", "Feed temperatures outside limits"),
+			(-3, "MIN:2140", "MIN:2161", "Feed temperatures outside limits"),
+			(-3, "MAX:2160", "MAX:2161", "Feed temperatures outside limits"),
+			(-3, "END:121568", "END: 121568", "malformed feed report"),
+			(-4, "MIN:2140", "MIN:2141", "Feed temperatures outside limits"),
+			(-2, "GUARD OK", "GUARD LINK", "Cold input guard failed"),
+			(-2, "LATE 0", "LATE 1", "without motion"),
+			(-1, "GROUPS 367", "GROUPS 366", "missing feed lock"),
+			(-1, "LOCKED RESET", "LOCKED", "missing feed lock")):
+		reject(Bench("feed", damage(rows, i, old, new), release=release), error)
+	reject(Bench("feed", [*rows[:-3], *rows[-2:]], release=release), "Missing or malformed feed report")
+	reject(Bench("feed", [*rows[:-3], FEED_ROW, *rows[-3:]], release=release), "Missing feed check guard")
+	for failure, error in (("unlock", "Missing output locks"), ("changed", "Unexpected boot selection"),
+			("reset-power", "Unexpected temperature or power report"), ("last-switch", "final switch states")):
+		reject(Bench("feed", rows, release=release, fail=failure), error)
+	gap = Bench("feed", rows, release=release, silence=7)
+	reject(gap, "Missing or incomplete reply")
+	require(gap.pulses and gap.pulses[-1] < gap.started_at+2.06, "Feed telemetry silence did not stop heartbeats")
+
+
+def verify_feed_abort():
+	nozzle = hotend_rows()
+	guard = GUARD.replace("GUARD OK", "GUARD LINK")
+	zero_summary = ("NOZZLE MS:5000 BASE:170 T:250 B:150 PEAK:250 ON:4800 FAN:0 HOLD:0 OFF:0 "
+		"MIN:0 MAX:0 SUM:0 N:0 GAP:100 CUT:0")
+	partial_summary = ("NOZZLE MS:121500 BASE:170 T:2150 B:150 PEAK:2150 ON:62000 FAN:0 HOLD:120100 OFF:0 "
+		"MIN:2150 MAX:2150 SUM:30100 N:14 GAP:100 CUT:0")
+	for steps, samples, summary, start, end, tool in (
+			(0, nozzle[:11], zero_summary, 0, 0, 0),
+			(1, nozzle[:128], partial_summary, 120104, 120104, 2150),
+			(120, nozzle[:128], partial_summary, 120104, 120580, 2150),
+			(367, nozzle[:-3], nozzle[-3], 120104, 121568, 2150)):
+		feed = f"FEED STEPS:{steps} START:{start} END:{end} MIN:{tool} MAX:{tool}"
+		abort = f"ABORT GROUPS {steps} LOCKED RESET"
+		rows = [*samples, summary, feed, guard, abort]
+		wire = Bench("feed", rows, release=FEED_RELEASE)
+		reject(wire, "Test stopped before completion")
+		require(wire.resets == 1 and wire.final_inputs and feed in wire.reports and abort in wire.reports
+			and not wire.input, "Missing verified restart after feed abort")
+		bad_group = damage(rows, -1, f"GROUPS {steps}", f"GROUPS {steps+1}")
+		reject(Bench("feed", bad_group, release=FEED_RELEASE), "missing feed lock")
+		if not steps:
+			bad = damage(rows, -3, "START:0", "START:1")
+			reject(Bench("feed", bad, release=FEED_RELEASE), "Unexpected feed data before the first pulse")
+		else:
+			bad = damage(rows, -3, f"END:{end}", "END:0")
+			reject(Bench("feed", bad, release=FEED_RELEASE), "outside nozzle hold")
+		reject(Bench("feed", rows, release=FEED_RELEASE, fail="last-switch"), "final switch states")
+
+
 def verify():
 	verify_actions()
 	verify_temperatures()
 	print("PASS DEV-26 fancheck and hotend, release isolation, restart checks, malformed reports and telemetry silence",
+		flush=True)
+	verify_feed()
+	verify_feed_abort()
+	print("PASS DEV-27 feed, limited motion reports, guarded abort and restart, corruption and release isolation",
 		flush=True)
 
 

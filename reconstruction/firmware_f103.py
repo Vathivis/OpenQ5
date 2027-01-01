@@ -38,6 +38,7 @@ FULL_SPEED = OUT/"dev23"
 BUTTONS = OUT/"dev24"
 HEATED = OUT/"dev25"
 HOTEND = OUT/"dev26"
+FEED = OUT/"dev27"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -89,6 +90,7 @@ TARGETS[23] = (FULL_SPEED, TARGETS[22][1])
 TARGETS[24] = (BUTTONS, TARGETS[23][1])
 TARGETS[25] = (HEATED, TARGETS[24][1]+(NATIVE/"bed_control.c",))
 TARGETS[26] = (HOTEND, TARGETS[25][1]+(NATIVE/"hotend_control.c",))
+TARGETS[27] = (FEED, TARGETS[26][1]+(NATIVE/"feed_control.c",))
 
 
 def application(revision):
@@ -177,6 +179,10 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 						check((label in data) == (revision >= 26), "Unexpected fan or nozzle request", label)
 					for symbol in ("q5_hotend_start", "q5_hotend_tick"):
 						check((symbol in syms) == (revision >= 26), "Unexpected nozzle regulator", symbol)
+					for label in (b"BENCH FEED\0", b"FEED 1 MM / 215 C\0", b"FEED STEPS:\0"):
+						check((label in data) == (revision >= 27), "Unexpected extruder test", label)
+					for symbol in ("q5_feed_check_next", "q5_feed_record", "q5_saved_feed_min"):
+						check((symbol in syms) == (revision >= 27), "Unexpected feed controller", symbol)
 					if revision >= 24:
 						check(b"PANEL CANCEL\0" in data and b"PANEL READ\0" in data, "Missing panel stop")
 						check(not any(s in data for s in (b"PANEL HELD\0", b"PANEL SHORT HOLD\0", b"PANEL RETOUCH\0")),

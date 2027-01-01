@@ -28,8 +28,15 @@ void q5_hotend_start(Q5Hotend *h, unsigned fan, unsigned counter) {
 static int settled(Q5Hotend *h, int target) {
 	if (h->tool < target-50 || h->tool > target+50)
 		h->stable = 0;
-	if (!q5_heat_ready(&h->loop, 0, h->ms))
+	if (!q5_heat_ready(&h->loop, 0, h->ms)) {
+#if OPENQ5_REVISION >= 27
+		// FEED needs five continuous seconds in the same band as the
+		// pulses. A brief return through the band cannot start E0.
+		if (h->feeding && target == HIGH)
+			h->stable = 0;
+#endif
 		return 0;
+	}
 	if (!h->stable)
 		h->stable = h->ms;
 	return h->ms-h->stable >= 5000;

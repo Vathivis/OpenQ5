@@ -7,7 +7,7 @@
 // These are fixed checks. No request accepts distances, duty, times,
 // pin numbers or a G-code payload.
 enum Q5Check {
-	TIMER, LOWER, NOZZLE, BED, REFERENCE, CENTER, GRID, RINGS, BEDCHECK, HOTRINGS, FANCHECK, HOTEND
+	TIMER, LOWER, NOZZLE, BED, REFERENCE, CENTER, GRID, RINGS, BEDCHECK, HOTRINGS, FANCHECK, HOTEND, FEED
 };
 
 #ifdef OPENQ5_REFERENCE

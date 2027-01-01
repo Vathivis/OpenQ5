@@ -165,6 +165,11 @@ RELEASES = {
 			"A": "af3e999b03f98987eb8caeffbefdc0ee1bfbc7d49dd37d83040cb3a8bf79c45a",
 			"B": "2153bc972760c672f73dbd2ec2acd8e403d6d07643e432a81aa033e5ea0e7932",
 		}, 79676, {"A": 0xe41c0961, "B": 0x467b1c21}),
+	"dev-27": Release("FIRMWARE_NAME:OpenQ5 F103 DEV-27",
+		Path("build/openq5-f103/dev27/OpenQ5-F103-DEV-27.zip"), {
+			"A": "dddf99f3f5161619ea978553d6505450dd0898a59f9a09823b5f1af50983c39f",
+			"B": "6b98b834bb4d2f5983896c355a9b35e5acd5563e562909730d227372ec190b80",
+		}, 80864, {"A": 0x0bdf0c2d, "B": 0x8b22a20d}),
 }
 
 
@@ -357,7 +362,7 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 	previous = {"dev-14": "dev-12", "dev-15": "dev-14", "dev-16": "dev-15", "dev-17": "dev-15",
 		"dev-18": "dev-17", "dev-19": "dev-18", "dev-20": "dev-19", "dev-21": "dev-20",
 		"dev-22": "dev-21", "dev-23": "dev-22", "dev-24": "dev-23", "dev-25": "dev-24",
-		"dev-26": "dev-25"}.get(release)
+		"dev-26": "dev-25", "dev-27": "dev-26"}.get(release)
 	if install and previous:
 		require(source == previous,
 			f"{release.upper()} install requires confirmed {previous.upper()}. Check status before retrying.")

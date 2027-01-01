@@ -19,7 +19,7 @@ uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profi
 - `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
 - `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
 - The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
-- The default is DEV-14. Select `--revision 26` for the [DEV-26 square test](#dev-26-square-test) or `--revision 13` to compare earlier results. The [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller) is separate.
+- The default is DEV-27. Select `--revision 26`, `--revision 14` or `--revision 13` to reproduce earlier file checks. The PC selection does not change the [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller).
 - `--json` returns the selected revision, the complete survey and job reports and the number of pauses resumed.
 
 ## Read the result
@@ -40,10 +40,10 @@ uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gco
 
 DEV-13 reports `POSITION UNKNOWN` on line 5 at `G92 E0`, with zero steps. The fixture normally runs after an earlier homing command in the reconstruction tests. The standalone preview starts with an unknown position. It does not insert homing, heating or any other command.
 
-Run the same file with the default DEV-14 interpreter.
+Run the same file with the DEV-14 interpreter.
 
 ```powershell
-uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode
+uv run --offline --python 3.15t reconstruction/preview_job.py fixtures/moves.gcode --revision 14
 ```
 
 DEV-14 accepts `G92 E0` before homing and after `M84`. This changes only the extruder coordinate. The next line is `G1 Z0.20 F1200`. The interpreter stops there, on line 6, with `POSITION UNKNOWN` and zero steps. A reset that also specifies X, Y, Z or feed still fails before homing. The live USB command remains disabled.
@@ -111,7 +111,18 @@ The [regression test](../reconstruction/preview_job_test.py) builds four tempora
 
 These files use a simulated bed and nozzle. The [stationary heater check](F103-hotend.md) runs separate control code on the printer. The preview does not load the measured 208-point map or set the nozzle clearance.
 
-Another 14 [feed checks](F103-readiness.md#extruder-permission-in-dev-26) isolate a 1 mm filament request after homing. They cover a cold start, a target without a wait, a 215 °C wait, heater switch-off, stop and motor release. Both ARM slots also run four targets near the stock 175 °C minimum. The test records the lower DEV-26 preview limit separately from the stock setting.
+Another 16 [feed checks](F103-readiness.md#extruder-permission-in-dev-26) isolate a 1 mm filament request after homing. They cover a cold start, a target without a wait, a 215 °C wait, heater switch-off, stop and motor release. Both ARM slots also run five targets near the stock minimum. The test repeats the four square cases and all 16 feed checks on DEV-27.
+
+## DEV-27 extrusion limit
+
+Both the requested and measured temperatures must reach 175 °C. Three fresh readings within 1 °C of the target are still necessary. The first sample that permits the wait to end can thus be too cold for a feed. The test observes the operands in the linked ARM program and compares the PC and ARM job reports.
+
+| Virtual target | Reading at the first feed check | Result for 1 mm |
+| --- | --- | --- |
+| 175 °C | 174.0 °C | `COLD EXTRUSION`, zero steps |
+| 176 °C | 175.0 °C | Complete, 367 steps |
+
+These readings describe the simulated ramp. A separate [controller test](../reconstruction/feed_control_test.py) accepts 175.0 °C at both inputs. It rejects 174.9 °C at either input. The [physical extruder check](F103-feed.md) has a fixed target of 215 °C and cannot execute this file.
 
 ## What runs
 

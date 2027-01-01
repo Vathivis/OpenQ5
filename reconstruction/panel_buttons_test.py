@@ -220,7 +220,7 @@ def active(image):
 
 
 def verify(image, *, revision=24):
-	check(revision in (24, 25, 26))
+	check(revision in (24, 25, 26, 27))
 	if revision >= 25:
 		from firmware_f103 import TARGETS
 

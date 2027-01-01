@@ -1,6 +1,6 @@
 # Native temperature controller
 
-The portable controller runs in offline ARM tests and the file preview from DEV-04 onward. It is absent from DEV-03. [DEV-25](F103-heated-survey.md) uses a separate bench instance for two supervised bed tests. The model has no direct GPIO access. The bench checks the requested duty and drives only the bed. The [early cold pulses](F103-bench.md#cold-heater-response) did not establish the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
+The portable controller runs in offline ARM tests and the file preview from DEV-04 onward. It is absent from DEV-03. [DEV-25](F103-heated-survey.md) uses a separate bench instance for two supervised bed tests. The model has no direct GPIO access. [DEV-26](F103-hotend.md) adds separate nozzle and fan tests. [DEV-27](F103-feed.md) adds a stationary extruder test. In each case the bench checks the output requests before it drives the pins. The [early cold pulses](F103-bench.md#cold-heater-response) did not establish the bed response, hot sensor accuracy, heater power, cooling rate or thermal cutoff.
 
 ## Configuration
 
@@ -16,7 +16,7 @@ The [controller](../firmware/f103/temperature.c) returns a pair of requested dut
 - For this model, accept measured values from 5 °C up to but excluding 250 °C for the tool and 110 °C for the bed. The target range is 30–240 °C for the tool and 30–100 °C for the bed. Zero always means off.
 - During warmup require a rise of 2 °C within 20 seconds for the nozzle or 60 seconds for the bed, or arrival within 1 °C of the target. An increased target during warmup preserves the current deadline. Compare the gain checks in [Klipper](https://github.com/Klipper3d/klipper/blob/master/klippy/extras/verify_heater.py#L19-L28). The fault handling here is independent.
 - Stop at an overshoot of 10 °C during active control or after five seconds more than 5 °C from a previously reached target. In the off or cooling state a rise of 10 °C from the lowest reading also stops the controller. A long ambient rise can trip this conservative test.
-- Require three readings within 1 °C before reporting ready. For simulated extrusion require at least 170 °C at both the target and the sensor and a fresh ready state. No command in DEV-03 can request an extrusion.
+- Require three readings within 1 °C before reporting ready. From DEV-27, extrusion requires at least 175 °C at both the target and the sensor and a fresh ready state. Earlier file previews use 170 °C. No command in DEV-03 can request an extrusion.
 
 ## DEV-14 target changes
 

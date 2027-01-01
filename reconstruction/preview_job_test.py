@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Compare PC job previews with linked DEV-13, DEV-14 and DEV-26 ARM images. No physical I/O."""
+"""Compare PC job previews with linked DEV-13, DEV-14, DEV-26 and DEV-27 ARM images. No physical I/O."""
 import json
 from pathlib import Path
 import subprocess
@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, arm_const as arm
 from controller_test import AHB, fixture, open_job, reach
 from firmware_f103 import images, PREHOME
 from firmware_test import touch
@@ -197,9 +197,9 @@ def final_pauses(model, folder, raw, slots, names):
 	print(f"PASS {len(cases)} DEV-14 PC/ARM final pause cases, one file close on resume, cancel or error", flush=True)
 
 
-def feed_only_cases(start):
-	# A fixed DEV-26 comparison. The stock Q5 profile sets 175 C.
-	# Do not use the preview's lower threshold to authorize a physical move.
+def feed_only_cases(start, revision):
+	# Keep DEV-26's lower threshold reproducible. DEV-27 must refuse
+	# a settled temperature below the stock 175 C minimum.
 	feed = b"G1 E1 F30\nM400\nM104 S0\nM84\n"
 	wait = b"M109 S215\n"
 	cold = "COLD EXTRUSION"
@@ -211,19 +211,21 @@ def feed_only_cases(start):
 	):
 		yield slot, start+setup+feed, status, (*home, 367 if status == "COMPLETE" else 0)
 	for slot in ("A", "B"):
-		for target in (170, 171, 174, 175):
+		for target in (170, 171, 174, 175, 176):
 			job = start+f"M109 S{target}\n".encode("ascii")+feed
-			# The modeled 170 C ramp does not qualify for feed.
-			yield slot, job, cold if target == 170 else "COMPLETE", (*home, 0 if target == 170 else 367)
+			# At the first in-band wait, this ramp is still 1 C below
+			# target. Check the actual ARM operands below.
+			blocked = target <= 175 if revision == 27 else target == 170
+			yield slot, job, cold if blocked else "COMPLETE", (*home, 0 if blocked else 367)
 
 
-def pla_paths(model, folder, raw, slots, names):
+def pla_paths(model, folder, raw, slots, names, *, revision):
 	# A virtual card only. Do not send this path or these targets to a printer.
-	from firmware_f103 import HOTEND
+	from firmware_f103 import TARGETS
 	from usb_client import RELEASES
 
 	path = folder/"PLATE000.GCO"
-	identity = RELEASES["dev-26"].identity
+	identity = RELEASES[f"dev-{revision}"].identity
 	start = b"G21\nG90\nM83\nG92 E0\nG28\n"
 	heat = b"M140 S65\nM104 S215\nM190 S65\nM109 S215\n"
 	travel = b"G1 Z30 F1200\nG1 X-10 Y-10 F1200\n"
@@ -237,24 +239,41 @@ def pla_paths(model, folder, raw, slots, names):
 		("B", heated+square+end, "COMPLETE", (23625, 23248, 22919, 1027)),
 		("A", heated+edges[0]+b"M112\n"+b"".join(edges[1:])+end, "STOP COMMAND", (19502, 19125, 18643, 256)),
 	)
-	for slot, job, status, steps in (*cases, *feed_only_cases(start)):
+	for slot, job, status, steps in (*cases, *feed_only_cases(start, revision)):
 		path.write_bytes(job)
 		result = pc.preview(path, binary=model)["job"]
 		require(result["status"] == status and result["steps"] == steps, slot, job, result)
 		image = slot_b(raw, slots["B"]) if slot == "B" else raw
-		with patch.object(ref, "IDENTITY", identity), patch.object(ref, "REFERENCE", HOTEND):
+		with patch.object(ref, "IDENTITY", identity), patch.object(ref, "REFERENCE", TARGETS[revision][0]):
 			board = ref.ReferenceBoard(image, names, 0x8552).boot(slot)
 		fixture(board, job)
+		at_gate = []
+		if revision == 27 and (b"M109 S175\n" in job or b"M109 S176\n" in job):
+			_, symbols = unpack_slot((TARGETS[revision][0]/(slot+".elf")).read_bytes(), slot)
+			address = symbols["q5_extrusion_ready"] & ~1
+
+			def observe(cpu, pc, width, context):
+				heat = cpu.reg_read(arm.UC_ARM_REG_R0)
+				target = board.get(heat+24)
+				# Earlier home checks have the heater off.
+				if target:
+					at_gate.append((target, board.get(heat+16)))
+
+			board.u.hook_add(UC_HOOK_CODE, observe, begin=address, end=address)
 		touch(board, 85, 140)
 		touch(board, 77, 66)
 		open_job(board)
 		observed = snapshot(board, 3 if status == "COMPLETE" else 4)
+		if revision == 27 and b"M109 S175\n" in job:
+			require(at_gate == [(1750, 1740)], at_gate)
+		if revision == 27 and b"M109 S176\n" in job:
+			require(at_gate[0] == (1760, 1750) and all(t >= 1750 for _, t in at_gate), at_gate)
 		require(observed == result, slot, observed, result)
 		board.expect("STATUS", LOCKS, "ok")
 		board.expect("M114", "Position unknown. Not homed.", "ok")
 		board.idle()
 		require(path.read_bytes() == job and not board.erase and not board.program)
-		print("PASS DEV-26 PC and ARM", slot, status, result["commands"], "commands, steps", steps, flush=True)
+		print(f"PASS DEV-{revision} PC and ARM", slot, status, result["commands"], "commands, steps", steps, flush=True)
 
 
 def large(model, folder):
@@ -305,15 +324,15 @@ def cli(folder):
 	# A final pause with no newline distinguishes DEV-13 from later interpreters.
 	path = folder/"last line.gcode"
 	path.write_bytes(b"M25")
-	for args, revision, code in (([], 14, 2), (["--revision", "14"], 14, 2), (["--revision", "13"], 13, 0),
-			(["--revision", "26"], 26, 2), (["--resume-pauses"], 14, 0)):
+	for args, revision, code in (([], 27, 2), (["--revision", "14"], 14, 2), (["--revision", "13"], 13, 0),
+			(["--revision", "26"], 26, 2), (["--revision", "27"], 27, 2), (["--resume-pauses"], 27, 0)):
 		run = subprocess.run([sys.executable, "-B", pc.__file__, path, "--json", *args], stdout=subprocess.PIPE)
 		require(run.returncode == code, args, run)
 		data = json.loads(run.stdout)
 		require(data["revision"] == revision and data["job"]["state"] == (2 if code == 2 else 3), data)
 		require(data["resumed"] == int("--resume-pauses" in args) and path.read_bytes() == b"M25", data)
 	require(pc.preview(path)["job"]["state"] == 2)
-	print("PASS DEV-14 default, explicit DEV-13, DEV-14 and DEV-26, pause exit status and resume", flush=True)
+	print("PASS DEV-27 default, explicit DEV-13, DEV-14, DEV-26 and DEV-27, pause exit status and resume", flush=True)
 
 
 def run():
@@ -322,13 +341,15 @@ def run():
 		folder = Path(work)
 		cli(folder)
 		legacy = pc.compile_model(13)
-		current = pc.compile_model(26)
-		for model in (legacy, default, current):
+		previous = pc.compile_model(14)
+		nozzle = pc.compile_model(26)
+		for model in (legacy, previous, nozzle, default):
 			inputs(model, folder)
 			large(model, folder)
 		compare(legacy, folder, *images(True, revision=13))
-		candidate(default, folder, *images(True, revision=14))
-		pla_paths(current, folder, *images(True, revision=26))
+		candidate(previous, folder, *images(True, revision=14))
+		for revision, model in ((26, nozzle), (27, default)):
+			pla_paths(model, folder, *images(True, revision=revision), revision=revision)
 
 
 if __name__ == "__main__":

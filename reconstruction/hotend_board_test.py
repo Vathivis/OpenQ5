@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise DEV-26 through the linked ARM monitor, USB UART, ADC and GPIO."""
+"""Exercise the hotend and fan through linked ARM with modeled UART, ADC and GPIO."""
 from itertools import pairwise
 from pathlib import Path
 import re
@@ -21,7 +21,6 @@ from firmware_bench_test import CANCEL, KEY, WATCHDOG
 from usb_f103 import unpack_slot
 
 
-IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-26"
 FAN, HEATER = (B, 1, 0), (C, 3, 0)
 RUN_OUTPUT = {"FANCHECK": FAN, "HOTEND": HEATER}
 WATCHDOG_MIN_US = 3200*16*1_000_000//60_000
@@ -32,6 +31,9 @@ NOZZLE = re.compile(r"NOZZLE MS:(\d+) BASE:(-?\d+) T:(-?\d+) B:(-?\d+) PEAK:(-?\
 
 
 class HotendGuard(dma.DmaGuard):
+	def companions_held(self, output):
+		return all(self.held(pin) for pin in (*OUTPUTS, FAN) if pin != output)
+
 	def outputs_match(self):
 		for port, pin, off in (*OUTPUTS, FAN):
 			level = self.board.requested.get((port, pin, off), off)
@@ -53,7 +55,7 @@ class HotendGuard(dma.DmaGuard):
 			"Output enabled outside the validated clock and ADC window", output)
 		check(b.dry_end-b.dry_start == 160*32 and len(b.dma.records) >= 320,
 			"Output enabled before the locked scans finish", len(b.dma.records))
-		check(all(self.held(pin) for pin in (*OUTPUTS, FAN) if pin != output), "Companion output active", output)
+		check(self.companions_held(output), "Companion output active", output)
 		port, pin, _ = output
 		check(self.held((port, pin, int(b.requested[output]))), "Unexpected output mode or latch", output)
 		if output == HEATER:
@@ -363,12 +365,14 @@ def fault_vector(image, slot, mode):
 	print("PASS", slot, mode, "HardFault vector locks before peripheral release", flush=True)
 
 
-def verify(image, *, directory=None, slot=None):
+def verify(image, *, directory=None, slot=None, revision=26):
 	"""Check either linked slot or both by default. No build is started here."""
-	directory = Path(directory) if directory is not None else firmware_f103.TARGETS[26][0]
+	directory = Path(directory) if directory is not None else firmware_f103.TARGETS[revision][0]
 	slots = (slot,) if slot is not None else ("A", "B")
-	with clock72.watchdog_schedule(26), patch.object(Board, "output", directory), \
-			patch.object(fast, "Fast", Board), patch.object(fast, "IDENTITY", IDENTITY):
+	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
+	with clock72.watchdog_schedule(revision), patch.object(Board, "output", directory), \
+			patch.object(Board, "release_id", f"dev-{revision}"), patch.object(fast, "Fast", Board), \
+			patch.object(fast, "IDENTITY", identity):
 		for name in slots:
 			preflight(image, name)
 			fan_only(image, name)

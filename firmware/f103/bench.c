@@ -2,6 +2,10 @@
 // narrower than the mechanical limits in the planner.
 #include "bench.h"
 #include "serial.h"
+#if OPENQ5_REVISION >= 27
+#include "feed_control.h"
+static Q5FeedCheck feed_check;
+#endif
 #if OPENQ5_REVISION >= 26
 #include "hotend_control.h"
 #endif
@@ -112,6 +116,14 @@ static const char *check(Q5State *app, int route) {
 		return error;
 	if (!stock_wiring(&m))
 		return "WIRING";
+#if OPENQ5_REVISION >= 27
+	if (route == 4) {
+		feed_check.minimum = q5_saved_feed_min();
+		if (m.steps[3] != 1000*Q5_FEED_STEPS || !feed_check.minimum)
+			return "FEED PROFILE";
+		route = 0;
+	}
+#endif
 #if OPENQ5_REVISION >= 13
 	// The path following alignment uses the same geometry after check returns.
 	static Q5Delta d;
@@ -366,12 +378,23 @@ static int level(unsigned port, unsigned pin, unsigned high) {
 		!!(REG32(port+8) & BIT(pin)) == high;
 }
 
+#if OPENQ5_REVISION >= 27
+static int output_levels(int moving, int tool, int bed, int extruding) {
+#else
 static int levels(int moving, int tool, int bed) {
+	const int extruding = 0;
+#endif
 	return level(GPIOC, 3, tool) && level(GPIOA, 0, bed) && level(GPIOB, 0, 0) &&
 		level(GPIOE, 4, !moving) && level(GPIOE, 1, !moving) && level(GPIOB, 8, !moving) &&
-		level(GPIOB, 3, 1) && level(GPIOA, 3, 1) && level(GPIOE, 3, 0) &&
+		level(GPIOB, 3, !extruding) && level(GPIOA, 3, 1) && level(GPIOE, 3, 0) &&
 		level(GPIOE, 0, 0) && level(GPIOB, 5, 0) && level(GPIOD, 6, 0) && level(GPIOA, 6, 0);
 }
+
+#if OPENQ5_REVISION >= 27
+static int levels(int moving, int tool, int bed) {
+	return output_levels(moving, tool, bed, 0);
+}
+#endif
 
 static int clear_panel(Q5State *app) {
 	diag_touch(&app->io);
@@ -681,12 +704,80 @@ static Q5Hotend hotend;
 static int fan_output;
 
 static int nozzle_check(enum Q5Check which) {
+#if OPENQ5_REVISION >= 27
+	if (which == FEED)
+		return 1;
+#endif
 	return which == FANCHECK || which == HOTEND;
 }
 
 static int nozzle_pins(void) {
+#if OPENQ5_REVISION >= 27
+	if (feed_check.enabled)
+		return output_levels(0, hotend.on, 0, 1) && level(GPIOB, 1, 0) && level(GPIOD, 3, 0);
+#endif
 	return levels(0, hotend.on, 0) && level(GPIOB, 1, hotend.fan);
 }
+
+#if OPENQ5_REVISION >= 27
+static void disable_feed(void) {
+	BSRR(GPIOB) = BIT(3);
+	BSRR(GPIOD) = BIT(22);
+	feed_check.enabled = 0;
+}
+
+static int feed_output(unsigned *start) {
+	enum Q5FeedAction action = q5_feed_check_next(&feed_check, &hotend, scan.tool);
+	if (action == Q5_FEED_WAIT)
+		return 1;
+	if (action == Q5_FEED_TEMP)
+		return refuse("FEED TEMP");
+	if (action == Q5_FEED_TIME)
+		return refuse("FEED TIME");
+	if (!nozzle_pins())
+		return refuse("FEED PINS");
+	if (action == Q5_FEED_ENABLE) {
+		// With E0 still disabled, preload forward (inverted DIR) and
+		// verify STEP idle. The first rising edge needs another scan.
+		BSRR(GPIOD) = BIT(19);
+		if (REG32(GPIOD+12) & BIT(3))
+			return refuse("FEED DIR");
+		pin_mode(GPIOD, 3, 2);
+		q5_bench_delay_us(5);
+		if (!level(GPIOD, 3, 0) || !nozzle_pins())
+			return refuse("FEED DIR");
+		BSRR(GPIOB) = BIT(19);
+		feed_check.enabled = 1;
+	} else if (action == Q5_FEED_PULSE) {
+		BSRR(GPIOD) = BIT(6);
+		q5_feed_record(&feed_check, &hotend);
+		q5_bench_delay_us(5);
+		int high = level(GPIOD, 6, 1);
+		BSRR(GPIOD) = BIT(22);
+		q5_bench_delay_us(5);
+		if (!high || !nozzle_pins())
+			return refuse("FEED PINS");
+		if (feed_check.steps == Q5_FEED_STEPS)
+			disable_feed();
+	} else {
+		return refuse("FEED STATE");
+	}
+	// Start a full interval after each output, never catch up on delay.
+	*start = micros();
+	q5_bench_delay_us(5);
+	return nozzle_pins() || refuse("FEED PINS");
+}
+
+static void feed_report(void) {
+	char text[96];
+	char *p = number(append(text, "FEED STEPS:"), feed_check.steps);
+	p = number(append(p, " START:"), feed_check.start);
+	p = number(append(p, " END:"), feed_check.end);
+	p = number(append(p, " MIN:"), feed_check.low);
+	number(append(p, " MAX:"), feed_check.high);
+	q5_line(text);
+}
+#endif
 
 static int nozzle_progress(void) {
 	if (hotend.loop.at >= next_log && hotend.loop.samples) {
@@ -711,9 +802,14 @@ static int nozzle_progress(void) {
 }
 
 // Do not change the bootloader's PB1 mode until after local approval.
-// PC3 and PB1 are mutually exclusive. No part of this path enables
-// motor drivers or enters the motion or bed control loop.
+// PC3 and PB1 are mutually exclusive. Only FEED may enable E0.
+// The tower drivers and the bed heater stay off for all three checks.
+#if OPENQ5_REVISION >= 27
+static int run_hotend(Q5State *app, unsigned *heartbeat, enum Q5Check which) {
+	int fan = which == FANCHECK;
+#else
 static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
+#endif
 	reset_scan();
 	BSRR(GPIOB) = BIT(17);
 	if (REG32(GPIOB+12) & BIT(1))
@@ -722,6 +818,9 @@ static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
 	fan_output = 1;
 	q5_bench_delay_us(5);
 	q5_hotend_start(&hotend, fan, micros());
+#if OPENQ5_REVISION >= 27
+	hotend.feeding = which == FEED;
+#endif
 	for (;;) {
 		unsigned start = micros(), previous = hotend.loop.at;
 		unsigned prior = hotend.on, blower = hotend.fan;
@@ -747,6 +846,10 @@ static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
 			if (!nozzle_pins())
 				return refuse("NOZ PINS");
 		}
+#if OPENQ5_REVISION >= 27
+		if (which == FEED && !feed_output(&start))
+			return 0;
+#endif
 		if (result == 2)
 			return 1;
 		if (!nozzle_progress())
@@ -824,7 +927,10 @@ static int run_reference(Q5State *app, unsigned *heartbeat, unsigned *done) {
 #if OPENQ5_REVISION >= 18
 	if (!fast_locked_scan(app, heartbeat))
 		return 0;
-#if OPENQ5_REVISION >= 26
+#if OPENQ5_REVISION >= 27
+	if (nozzle_check(which))
+		return run_hotend(app, heartbeat, which);
+#elif OPENQ5_REVISION >= 26
 	if (nozzle_check(which))
 		return run_hotend(app, heartbeat, which == FANCHECK);
 #endif
@@ -1177,6 +1283,10 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 	if (nozzle_check(which)) {
 		BSRR(GPIOC) = BIT(19);
 		BSRR(GPIOB) = BIT(17);
+#if OPENQ5_REVISION >= 27
+		if (which == FEED)
+			disable_feed();
+#endif
 	}
 #endif
 #if OPENQ5_REVISION >= 25
@@ -1199,6 +1309,14 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 				hotend.loop.target[0] || hotend.loop.duty[0] || !fan_output))
 			ok = refuse("NOZ FINAL");
 		nozzle_report();
+#if OPENQ5_REVISION >= 27
+		if (which == FEED) {
+			done = feed_check.steps;
+			if (ok && done != Q5_FEED_STEPS)
+				ok = refuse("FEED FINAL");
+			feed_report();
+		}
+#endif
 		scan_result();
 	}
 #endif
@@ -1272,7 +1390,9 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
-#if OPENQ5_REVISION >= 22
+#if OPENQ5_REVISION >= 27
+	const char *error = check(app, which == FEED ? 4 : ring_check(which) ? 3 : which == GRID ? 2 : 0);
+#elif OPENQ5_REVISION >= 22
 	const char *error = check(app, ring_check(which) ? 3 : which == GRID ? 2 : 0);
 #elif OPENQ5_REVISION >= 16
 	const char *error = check(app, which == GRID ? 2 : 0);

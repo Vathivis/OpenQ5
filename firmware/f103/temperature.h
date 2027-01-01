@@ -47,6 +47,12 @@ int q5_heat_guard(Q5Thermal *t, unsigned now, unsigned stop);
 int q5_heat_sample(Q5Thermal *t, unsigned now, int tool, int bed, unsigned bad);
 int q5_heat_set(Q5Thermal *t, unsigned channel, int target, unsigned now);
 int q5_heat_ready(const Q5Thermal *t, unsigned channel, unsigned now);
+// Preserve the behavior of archived images and explicit legacy previews.
+#if defined(OPENQ5_REVISION) && OPENQ5_REVISION < 27
+enum { Q5_FEED_MIN = 1700 };
+#else
+enum { Q5_FEED_MIN = 1750 };
+#endif
 int q5_extrusion_ready(const Q5Thermal *t, unsigned now);
 
 #endif

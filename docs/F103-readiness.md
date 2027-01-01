@@ -24,12 +24,12 @@ A test in one row cannot close a different row. In particular, a successful USB 
 
 ## First print on the native controller
 
-**DEV-26 cannot print.** The Q5 has completed a two-pass home, a heated bed survey and a separate [stationary fan and nozzle test](F103-hotend.md#dev-26-on-the-q5). The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
+**DEV-27 cannot print.** The Q5 has completed a two-pass home, a heated bed survey and a separate [stationary fan and nozzle test](F103-hotend.md#dev-26-on-the-q5). The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
 
 A proposed first test is a single 20 mm square outline centered on the bed. The initial test can use a fixed path and a measured center height. It does not need the complete stock application or a general SD print menu.
 
-1. Enforce the machine profile’s [minimum extrusion temperature](#extruder-permission-in-dev-26) in the physical feed driver. Verify the feed controls and stop path in the linked program before enabling the extruder.
-2. Check extruder direction and feed at 215 °C with the head stationary and the bed heater off. Verify that a cold request produces no extrusion and that a stop cuts off heat and motor pulses.
+1. DEV-27 enforces the [175 °C extrusion limit](F103-job-preview.md#dev-27-extrusion-limit). Its [fixed feed test](F103-feed.md) also checks the saved limits and the latest ADC window. The linked ARM tests use simulated sensors and motor signals.
+2. Check the physical feed direction and filament movement at 215 °C. Keep the head still and the bed heater off. Check the actual feed distance separately before relying on 367 steps/mm.
 3. Establish the nozzle height at the center under the intended thermal conditions. Measure the physical clearance. The [four inner probe readings](F103-heated-survey.md#cold-and-heated-measurements) and the saved probe offset cannot supply that clearance by themselves.
 4. Verify the same square above the bed with extrusion off. Check the combined outputs and stop path before a supervised first layer. Keep the 208-point measurements separate from the nozzle height. Verify compensation before extending the test across the bed.
 
@@ -45,7 +45,7 @@ These are simulated values. No physical nozzle temperature, feed, first layer or
 
 A second PC and ARM check used `G28`, relative extrusion and `G1 E1 F30` on a virtual card. After `M109 S215`, the interpreter requested 367 extruder steps. The tower counts stayed at the homing totals. The same move produced zero extruder steps when cold, after `M104 S215` without a wait, after switch-off, after `M112` or after `M84`.
 
-The [native model](../firmware/f103/temperature.c) checks a minimum of 170 °C at both the target and the sensor. On both emulated slots, a 170 °C target stopped the file. Targets of 171, 174 and 175 °C allowed the move. The [supplied Q5 profile](../reconstruction/thermal_board_profile.py) specifies 175 °C. A future feed driver must account for the configured minimum before it can enable the extruder. DEV-26 has no physical feed command.
+The DEV-26 [native model](../firmware/f103/temperature.c) checks a minimum of 170 °C at both the target and the sensor. On both emulated slots, a 170 °C target stopped the file. Targets of 171, 174 and 175 °C allowed the move. The [supplied Q5 profile](../reconstruction/thermal_board_profile.py) specifies 175 °C. DEV-26 has no physical feed command. [DEV-27](F103-feed.md) uses the higher minimum and adds a separate supervised feed.
 
 ## Why the count stopped at 942
 

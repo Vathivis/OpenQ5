@@ -13,8 +13,8 @@ import sys
 from controller_client import grid_profile, result
 from usb_client import UpdateError, require
 
-DEFAULT_REVISION = 14
-REVISIONS = (13, 14, 26)
+DEFAULT_REVISION = 27
+REVISIONS = (13, 14, 26, 27)
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/"build/openq5-f103/pc"
 UNITS = ("executor", "override", "feed", "travel", "path", "arc", "delta", "survey", "homing",
@@ -27,7 +27,7 @@ SOURCES = [f"firmware/f103/{s}.c" for s in UNITS]+["src/f103/sd_file.c", "src/f1
 def compile_model(revision=DEFAULT_REVISION):
 	require(revision in REVISIONS, "Unsupported interpreter revision")
 	# The later level controller links the ring and two-contact probe paths.
-	extra = ("firmware/f103/rings.c", "firmware/f103/grid_route.c", "firmware/f103/center.c") if revision == 26 else ()
+	extra = ("firmware/f103/rings.c", "firmware/f103/grid_route.c", "firmware/f103/center.c") if revision >= 26 else ()
 	# wasm32 uses the same pointer size and file layouts as the Cortex-M3.
 	# Keep the firmware's static layout and atomic-access assertions enabled.
 	OUT.mkdir(parents=True, exist_ok=True)

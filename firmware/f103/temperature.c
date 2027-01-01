@@ -251,5 +251,6 @@ int q5_heat_ready(const Q5Thermal *t, unsigned i, unsigned now) {
 }
 
 int q5_extrusion_ready(const Q5Thermal *t, unsigned now) {
-	return q5_heat_ready(t, TOOL, now) && t->target[TOOL] >= 1700 && t->temperature[TOOL] >= 1700;
+	return q5_heat_ready(t, TOOL, now) && t->target[TOOL] >= Q5_FEED_MIN &&
+		t->temperature[TOOL] >= Q5_FEED_MIN;
 }

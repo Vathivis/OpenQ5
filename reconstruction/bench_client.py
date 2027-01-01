@@ -12,7 +12,7 @@ from bed_results import BedTrace
 
 from grid_results import (GRIDS, PAIRED_PROBE_RELEASES, RINGS_RELEASES, RINGS_ROW_COUNT, RINGS_TOTAL,
 	check_grid, inner_mean, save)
-from hotend_results import BUDGET_SECONDS as NOZZLE_BUDGET_SECONDS, NozzleTrace
+from hotend_results import BUDGET_SECONDS as NOZZLE_BUDGET_SECONDS, FEED_STEPS, NozzleTrace
 import usb_client as usb
 from usb_client import UpdateError, require
 
@@ -26,7 +26,8 @@ ACTIONS = {"dev-03": TOOLS, "dev-07": ("watch", "descend"), "dev-08": ("watch", 
 	**dict.fromkeys(GRIDS, GRID_ACTIONS), **dict.fromkeys(RINGS_RELEASES, (*GRID_ACTIONS, "rings", "dma"))}
 HEATED_ACTIONS = ("checkbed", "hotrings")
 ACTIONS["dev-25"] = (*ACTIONS["dev-25"], *HEATED_ACTIONS)
-ACTIONS["dev-26"] = (*ACTIONS["dev-25"], *NOZZLE_BUDGET_SECONDS)
+ACTIONS["dev-26"] = (*ACTIONS["dev-25"], "fancheck", "hotend")
+ACTIONS["dev-27"] = (*ACTIONS["dev-26"], "feed")
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -57,7 +58,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
-WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26")
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -382,18 +383,19 @@ class Session:
 				break
 			self.bed_trace.receive(row)
 		end = self.clock()+RINGS_REPORT_TIMEOUT
-		return self.stationary_result(end, "bed") if stationary else self.read_line(end)
+		return self.locked_result(end, "bed") if stationary else self.read_line(end)
 
-	def stationary_result(self, end, test):
+	def locked_result(self, end, test, *, feed_steps=0):
 		row = self.read_line(end)
 		guard = RELAXED_SCAN.fullmatch(row)
 		require(guard, f"Missing {test} check guard")
 		self.report(row)
 		row = self.read_line(end)
-		require(row in ("DONE GROUPS 0 LOCKED RESET", "ABORT GROUPS 0 LOCKED RESET"),
-			f"Unexpected motion or missing {test} lock")
+		expected = FEED_STEPS if test == "feed" else 0
+		require(row in (f"DONE GROUPS {expected} LOCKED RESET", f"ABORT GROUPS {feed_steps} LOCKED RESET"),
+			f"Unexpected pulse count or missing {test} lock")
 		if row.startswith("DONE "):
-			require(int(guard[1]) > 0, "Empty stationary sample count")
+			require(int(guard[1]) > 0, "Empty sample count")
 			check_relaxed_scan(guard[0], int(guard[1]), fast=True, report=self.report)
 		return row
 
@@ -407,7 +409,13 @@ class Session:
 			if row.startswith("NOZZLE "):
 				self.nozzle_trace.finish(row)
 				self.report(row)
-				return self.stationary_result(self.clock()+RINGS_REPORT_TIMEOUT, "nozzle")
+				end = self.clock()+RINGS_REPORT_TIMEOUT
+				if test == "feed":
+					row = self.read_line(end)
+					steps = self.nozzle_trace.finish_feed(row)
+					self.report(row)
+					return self.locked_result(end, test, feed_steps=steps)
+				return self.locked_result(end, "nozzle")
 			self.nozzle_trace.receive(row)
 			self.report(row)
 
@@ -626,6 +634,8 @@ class Session:
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
 			require(inputs == CLEAR, "Check the final switch states")
+		if action == "feed":
+			feed_result = self.nozzle_trace.verify_feed(done=row.startswith("DONE "))
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in HEATED_ACTIONS:
 			self.bed_trace.verify(t, b, self.report)
@@ -641,6 +651,8 @@ class Session:
 		if nozzle_check:
 			self.report(row)
 			self.report(nozzle_result)
+		if action == "feed":
+			self.report(feed_result)
 		if survey:
 			datum = f"Center {inner_mean(z)/80:.4f}" if len(z) == 25 else f"Mean of four inner points {inner_mean(z)/80:.6f}"
 			condition = "heated" if action == "hotrings" else "cold"

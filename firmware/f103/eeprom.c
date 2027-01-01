@@ -111,7 +111,10 @@ static const char *read_fields(uint8_t *image) {
 	// The separate configuration copy has no EPR checksum. Require two
 	// identical observations for sensor, driver and polarity fields.
 	static const struct { uint16_t at, length; } groups[] = {
-		{0x66c, 13}, {0x6a0, 49}, {0x78c, 9}, {0x7a8, 1}
+		{0x66c, 13}, {0x6a0, 49}, {0x78c, 9}, {0x7a8, 1},
+#if OPENQ5_REVISION >= 27
+		{0x68c, 13},  // Saved temperature limits and extruder count
+#endif
 	};
 	uint8_t second[49];
 	for (unsigned i = 0; i < sizeof(groups)/sizeof(*groups); ++i) {
@@ -127,6 +130,18 @@ static const char *read_fields(uint8_t *image) {
 
 #ifdef OPENQ5_CONTROLLER
 static uint8_t image[2048];
+
+#if OPENQ5_REVISION >= 27
+// Only use the twice-read fields after a successful settings check.
+int q5_saved_feed_min(void) {
+	int32_t low, high;
+	if (image[0x698] != 1 || !milli(image+0x68c, &low) || !milli(image+0x690, &high) ||
+			low <= 0 || low > 214000 || high < 215000)
+		return 0;
+	int minimum = (low+99)/100;
+	return minimum < Q5_FEED_MIN ? Q5_FEED_MIN : minimum;
+}
+#endif
 
 #ifdef OPENQ5_TIMED
 int q5_saved_heat(Q5HeatGain gain[2]) {
