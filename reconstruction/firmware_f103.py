@@ -39,6 +39,7 @@ BUTTONS = OUT/"dev24"
 HEATED = OUT/"dev25"
 HOTEND = OUT/"dev26"
 FEED = OUT/"dev27"
+LIVE = OUT/"dev28"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -91,6 +92,7 @@ TARGETS[24] = (BUTTONS, TARGETS[23][1])
 TARGETS[25] = (HEATED, TARGETS[24][1]+(NATIVE/"bed_control.c",))
 TARGETS[26] = (HOTEND, TARGETS[25][1]+(NATIVE/"hotend_control.c",))
 TARGETS[27] = (FEED, TARGETS[26][1]+(NATIVE/"feed_control.c",))
+TARGETS[28] = (LIVE, TARGETS[27][1])
 
 
 def application(revision):
@@ -175,8 +177,12 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 					for label in (b"BENCH CHECKBED\0", b"BENCH HOTRINGS\0"):
 						check((label in data) == (revision >= 25), "Unexpected heater request", label)
 					check(("q5_bed_update" in syms) == (revision >= 25), "Unexpected bed regulator")
-					for label in (b"BENCH FANCHECK\0", b"BENCH HOTEND\0", b"NOZZLE 60 THEN 215 C\0"):
+					for label in (b"BENCH FANCHECK\0", b"BENCH HOTEND\0"):
 						check((label in data) == (revision >= 26), "Unexpected fan or nozzle request", label)
+					check((b"NOZZLE 60 THEN 215 C\0" in data) == (26 <= revision < 28))
+					for label in (b"NOZZLE / 215 C\0", b"TARGET 215 C\0", b"FEED DONE\0"):
+						check((label in data) == (revision >= 28), "Unexpected live panel label", label)
+					check(("q5_bench_live" in syms) == (revision >= 28), "Unexpected live thermal display")
 					for symbol in ("q5_hotend_start", "q5_hotend_tick"):
 						check((symbol in syms) == (revision >= 26), "Unexpected nozzle regulator", symbol)
 					for label in (b"BENCH FEED\0", b"FEED 1 MM / 215 C\0", b"FEED STEPS:\0"):

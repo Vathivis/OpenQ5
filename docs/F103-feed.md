@@ -1,24 +1,60 @@
-# DEV-27 extruder check
+# Q5 extruder checks
 
 DEV-27 adds one supervised feed of 1 mm of filament at a nozzle target of 215 °C. The bed heater, spare heater, part blower and tower motors stay off. The check cannot move the head or print a file. The extruder has no feedback sensor. A count of 367 step commands cannot establish direction, distance or flow through the nozzle.
 
-## Conditions for this check
+## DEV-28 live temperatures
 
-The [DEV-26 fan and nozzle checks](F103-hotend.md#dev-26-on-the-q5) identified the part blower and the fan on the metal fins. The operator must check that the latter is running. The controller cannot detect a stopped fan. Start cold with PLA loaded, the leveling probe and lead removed, and space for hot filament below the nozzle. Keep hands and tools clear. Stay at the power switch. Switch off if the fan stops, the head moves, the drive continues or heat does not stop.
+The nozzle and feed checks go directly to 215 °C. Both accept residual heat after a reset. The bed stays off. A second request no longer requires a return to room temperature or a stop at 60 °C. The operator still confirms each feed on the printer.
 
-Only the confirmed DEV-27 image accepts the PC action `feed`. It sends one fixed `BENCH FEED` request. The command accepts no length, speed, target or G-code. A local hold and release on **FEED 1 MM / 215 C** is necessary within one minute. After the start, a touch stops the test. The PC must continue sending heartbeats. There is no automatic retry.
+| Panel | What to expect |
+| --- | --- |
+| Approval | Current nozzle and bed readings update every 200 ms. Hold the yellow button until it turns green, then release it once. |
+| Heating | The large values show the nozzle and bed sensor readings. The smaller line shows the requested target and phase. A touch stops the test. |
+| `WAIT COOL` | The nozzle is above the target or needs to show a temperature change. Heater power stays off. |
+| `SETTLING` | Three readings are within 1 °C of the target. The five-second timer restarts if the temperature leaves the band. |
+| `FEED 1 MM` and `FEED DONE` | The motor receives one set of 367 step commands. The second label means the controller sent all commands. Check the filament separately. |
+| `HEAT OFF` and `COOLING` | The controller checks the temperature drop for 20 seconds, then restarts. The nozzle is still hot. |
 
-## Temperature and timing
+### How the warm start works
+
+The [bench](../firmware/f103/bench.c) and the [PC client](../reconstruction/bench_client.py) accept nozzle readings from 5 °C up to, but below, 225 °C. The idle bed can be between 5 °C and 70 °C, with 70 °C excluded. These ranges apply to the stationary nozzle and feed checks and the locked status, sensor and watchdog checks. Motion, bed heating and the separate fan test keep their original starting conditions.
+
+The [controller](../firmware/f103/hotend_control.c) first takes three samples with power off. If the nozzle starts above 210 °C, it waits for a 2 °C fall from the peak and a reading at or below 215 °C. If those conditions are missing after 20 seconds, it stops without heating or feeding. For a start at or below 210 °C, the sensor must show a rise of at least 2 °C after 10 seconds. The 175 °C feed limit and the 214–216 °C feed band still apply.
+
+When taking control close to the target, the regulator has little time to build its integral term. It now starts that term at zero up to 205 °C, increases the initial value linearly to 90 duty units at 210 °C and uses 90 above that point. The median hold requests on this Q5 were 87 and 89 out of 255 in the DEV-26 and DEV-27 runs. The regulator still limits duty to 192. The initial value does not switch on a pin.
+
+The [display](../firmware/f103/display.c) uses the same accepted averages as the controller. It refreshes one changed character per pass. The bus timing changes with the drivers off before the first active heater sample. The 72 MHz timing uses `ADDSET=15` and `DATAST=71`. The timing fields follow [ST application note AN2790, page 14](https://www.st.com/resource/en/application_note/an2790-tft-lcd-interfacing-with-the-highdensity-stm32f10xxx-fsmc-stmicroelectronics.pdf#page=14). The firmware checks the register values before it enables any output.
+
+### DEV-28 offline checks
+
+The [ARM tests](../reconstruction/warm_start_test.py) use modeled sensors and the compiled controller. A constant 214.5 °C input previously allowed a complete feed. The revised controller stopped after 20 seconds with no heater or feed commands. Responsive models starting at 210.0, 210.1, 215 and 220 °C issued all 367 commands and completed cooling.
+
+The [linked tests](../reconstruction/live_temperature_test.py) read the text that the ARM code writes to the simulated panel. They compare the temperatures with sensor averages, check the displayed phase and check that the stop control stays visible. A failed display timing readback blocked heater setup. The simulator cannot measure the physical panel signal timing.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev28
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 28
+```
+
+## DEV-27 cold start
+
+### Conditions for this check
+
+The [DEV-26 fan and nozzle checks](F103-hotend.md#dev-26-on-the-q5) identified the part blower and the fan on the metal fins. The operator must check that the latter is running. The controller cannot detect a stopped fan. For DEV-27, start cold. For either version, load PLA, remove the leveling probe and lead, and leave space for hot filament below the nozzle. Keep hands and tools clear. Stay at the power switch. Switch off if the fan stops, the head moves, the drive continues or heat does not stop.
+
+Confirmed DEV-27 and DEV-28 images accept the PC action `feed`. The client sends one fixed `BENCH FEED` request. The command accepts no length, speed, target or G-code. A local hold and release on **FEED 1 MM / 215 C** is necessary within one minute. After the start, a touch stops the test. The PC must continue sending heartbeats. There is no automatic retry.
+
+### Temperature and timing
 
 - The [file model](../firmware/f103/temperature.c) and the [physical feed check](../firmware/f103/feed_control.c) require a target and a measured temperature of at least 175 °C. The model uses a fixed floor. The physical check also reads the saved limits and tool count twice. It rejects inconsistent reads, an invalid range, more or fewer than one tool and any value other than 367 steps/mm for E0. A lower saved minimum cannot lower the floor.
-- The [nozzle controller](../firmware/f103/hotend_control.c) first checks the response at 60 °C. After the change to 215 °C it needs three consecutive control samples in the 214–216 °C band. The reading must then stay in that band for five seconds before the hold starts. A reading outside the band restarts this interval. A loss of readiness during the feed stops the request.
+- On DEV-27 the [nozzle controller](../firmware/f103/hotend_control.c) first checks the response at 60 °C. After the change to 215 °C it needs three consecutive control samples in the 214–216 °C band. The reading must then stay in that band for five seconds before the hold starts. A reading outside the band restarts this interval. A loss of readiness during the feed stops the request.
 - Before each pulse the controller checks a new 16-pair ADC window against the effective minimum. It also checks the latest control average, its age, the switch inputs, link, clock and outputs. A control average older than 125 ms cannot authorize a pulse. A gap of 500 ms without a heartbeat stops the request.
 - The [bench driver](../firmware/f103/bench.c) sets direction with E0 disabled. It enables E0, waits for another sensor window and sends one rising edge at a time. It checks the high and low levels of STEP. A new interval of at least 4 ms starts after each pulse. The feed must finish within two seconds of the start of the hold. There are no catch-up pulses.
 - E0 switches off after the last pulse. The 30-second hold includes the feed. The controller then switches off the heater and checks cooling for 20 seconds. An abort disables the outputs before the final report. The watchdog restarts the controller.
 
 The [reconstructed GPIO table](../src/f103/gpio.c) and [extruder code](../src/f103/thermal_extruders.c) give PD6 for STEP, PD3 low for forward with the saved inversion, and PB3 low for enable. The [Klipper Q5 configuration](https://github.com/Klipper3d/klipper/blob/master/config/printer-flsun-q5-2020.cfg#L73-L80) uses the same pins and polarity. The step count comes from this Q5's saved settings.
 
-## Read the result
+### Read the result
 
 The [PC reader](../reconstruction/hotend_results.py) checks the `NOZZLE` report, then the `FEED` report, scan status and final lock. It checks the image, reset, switches and heater power again before it reports success.
 
@@ -30,7 +66,7 @@ The [PC reader](../reconstruction/hotend_results.py) checks the `NOZZLE` report,
 
 All four timing and temperature fields are zero if there was no edge. Even `ABORT GROUPS 367` is a failed test. Do not assume the filament returned to its starting point. The controller does not retract it.
 
-## Offline verification
+### Offline verification
 
 Run these commands from the repository root with the dependencies cached.
 

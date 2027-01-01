@@ -3,6 +3,7 @@
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
 """Exercise the hotend and fan through linked ARM with modeled UART, ADC and GPIO."""
+from contextlib import nullcontext
 from itertools import pairwise
 from pathlib import Path
 import re
@@ -14,10 +15,12 @@ import clock72_board_test as clock72
 import dma_board_test as dma
 import fast_board_test as fast
 import firmware_f103
+import diagnostic_panel
 from diagnostic_f103 import check
 from diagnostic_gpio import A, B, C, E, OUTPUTS, RCC, Guard
 from diagnostic_test import USART, VTOR
 from firmware_bench_test import CANCEL, KEY, WATCHDOG
+from live_temperature_test import FastPanel, LiveFields, direct_heat_input
 from usb_f103 import unpack_slot
 
 
@@ -88,9 +91,12 @@ class HotendGuard(dma.DmaGuard):
 class Board(clock72.ButtonBoard):
 	release_id = "dev-26"
 	mode = None
+	live_feed = False
 
 	def __init__(self, *args, **kwargs):
-		super().__init__(*args, **kwargs)
+		panel = patch.object(diagnostic_panel, "Panel", FastPanel) if self.release_id == "dev-28" else nullcontext()
+		with panel:
+			super().__init__(*args, **kwargs)
 		self.guard = HotendGuard(self)
 		self.requested = {FAN: False, HEATER: False}
 		self.fan_configured = False
@@ -100,15 +106,19 @@ class Board(clock72.ButtonBoard):
 		self.row_started_locked = False
 		self.controller = self.last_tick = None
 		self.fault_release = None
+		self.live_fields = None
 
 	def observe(self, slot):
 		super().observe(slot)
-		_, symbols = unpack_slot((self.output/(slot+".elf")).read_bytes(), slot)
+		elf_path = self.output/(slot+".elf")
+		_, symbols = unpack_slot(elf_path.read_bytes(), slot)
 		stop = symbols["q5_stop"] & ~1
 		self.u.hook_add(UC_HOOK_CODE, self.observe_stop, begin=stop, end=stop)
 		tick = symbols["q5_hotend_tick"] & ~1
 		self.u.hook_add(UC_HOOK_CODE, self.observe_tick, begin=tick, end=tick)
 		self.fault_release = symbols["diag_release_io"] & ~1
+		if self.release_id == "dev-28":
+			self.live_fields = LiveFields(self, symbols, elf_path, feed=self.live_feed)
 
 	def observe_tick(self, u, pc, width, context):
 		state = u.reg_read(arm.UC_ARM_REG_R0)
@@ -127,21 +137,32 @@ class Board(clock72.ButtonBoard):
 				if self.cool_start is None:
 					self.cool_start = self.clock
 				value = 336+min(200, (self.clock-self.cool_start)//100000)
+			elif self.release_id == "dev-28":
+				value = direct_heat_input(ms, warm=True)
 			elif ms < 14000:
 				value = 3936-min(508, max(0, ms-600)*508//7000)
 			else:
 				value = 3428-min(3092, (ms-14000)*3092//32000)
 			self.sensors.inputs[11] = value
+			if self.release_id == "dev-28" and ms >= 8000:
+				self.sensors.inputs[10] = 3932
 
 	def observe_stop(self, u, pc, width, context):
 		if self.watch:
 			check(not any(self.requested.values()) and not self.dma.gated, "Stop entered with active output or DMA")
 			self.guard.locked_outputs()
+			if self.live_fields:
+				self.live_fields.stop_prompt()
 			self.stop_at = self.clock
 
 	def fast_time(self):
 		previous_ping = self.ping
 		super().fast_time()
+		if self.release_id == "dev-28" and self.fault == "full trace" and self.last_tick is not None and not self.dma.gated:
+			# Retain the ADC and end of each period at full resolution.
+			elapsed = self.clock-self.last_tick
+			if 250 <= elapsed < 3400:
+				self.advance_us(min(375, 3400-elapsed))
 		if not self.actuator_edges:
 			return
 		elapsed = self.clock-self.actuator_edges[0][0]
@@ -160,9 +181,10 @@ class Board(clock72.ButtonBoard):
 				check(self.rx.pop() == (ord("."), 0))
 				if self.injected_at is None:
 					self.injected_at = self.clock
-		if elapsed < 8_000 or not any(self.requested.values()) or self.injected_at is not None:
+		fault_delay = 450_000 if self.fault == "live touch" else 8_000
+		if elapsed < fault_delay or not any(self.requested.values()) or self.injected_at is not None:
 			return
-		if self.fault == "touch":
+		if self.fault in ("touch", "live touch"):
 			self.sensors.touch[0xd0], self.sensors.touch[0x90] = CANCEL
 		elif self.fault == "ADC rail":
 			self.sensors.inputs[11] = 4095
@@ -240,11 +262,15 @@ def preflight(image, slot):
 	for command in ("M104 S60", "M109 S215", "M140 S65", "M106 S255", "M107", "M42 P1 S255", "G28", "G29",
 			"BENCH HOTEND 60", "BENCH FANCHECK 8"):
 		b.expect(command, "Error:Command disabled")
-	b.sensors.inputs[11] = 3600
+	b.sensors.inputs[11] = 4050 if b.release_id == "dev-28" else 3600
 	check(b.send() == ["CHECKING LOCKED", "Error:Bench blocked SENSOR"])
 	check(not b.watch and not b.actuator_edges and not b.authorized and not b.fast)
 	locked(b)
 	b = fixture(image, slot, "FANCHECK")
+	if b.release_id == "dev-28":
+		b.sensors.inputs[11] = 450
+		check(b.send() == ["CHECKING LOCKED", "Error:Bench blocked SENSOR"], "Fan check accepted a warm nozzle")
+		b.sensors.inputs[11] = 3936
 	b.put(RCC+0x24, 0, 4)
 	check(b.send() == ["CHECKING LOCKED", "Error:Bench blocked WATCHDOG CHECK"])
 	check(not b.watch and not b.actuator_edges and not b.authorized and not b.fast)
@@ -286,6 +312,8 @@ def fan_only(image, slot):
 	check(progress and all(m and m.group(4, 5, 6) == ("1", "0", "1") for m in progress), rows)
 	times = [int(m[1]) for m in progress]
 	check(7 <= len(times) <= 8 and all(1000 <= y-x <= 1125 for x, y in pairwise(times)), times)
+	if b.live_fields:
+		b.live_fields.complete(fan=True)
 	print("PASS", slot, "eight-second fan-only cycle and shutdown before report", flush=True)
 
 
@@ -293,9 +321,13 @@ def complete_nozzle(image, slot):
 	from hotend_client_test import Bench
 
 	b = fixture(image, slot, "HOTEND", "full trace")
+	direct = b.release_id == "dev-28"
+	if direct:
+		b.sensors.inputs[11] = 450
+		b.expect("BENCH?", "CHECKING LOCKED", "INPUTS OPEN SETTINGS OK SD OK", "ok")
 	rows = run(b, "OK")
 	progress = [NOZ.fullmatch(row) for row in rows[6:-3]]
-	check(all(progress) and {m[4] for m in progress} == {"2", "3", "4", "5"}, rows)
+	check(all(progress) and {m[4] for m in progress} == ({"3", "4", "5"} if direct else {"2", "3", "4", "5"}), rows)
 	check(b.cool_start and b.actuator_edges and not b.actuator_edges[-1][2])
 	check(all(pin == HEATER for _, pin, _ in b.actuator_edges))
 	check(b.actuator_edges[-1][0] <= b.cool_start and b.stop_at-b.cool_start >= 19_990_000)
@@ -306,10 +338,20 @@ def complete_nozzle(image, slot):
 	summary = NOZZLE.fullmatch(rows[-3])
 	check(abs(high-1000*int(summary[6])) < 1000*len(b.actuator_edges)//2 and high > 0)
 	check(int(summary[15])-int(summary[3]) >= 50, rows[-3])
-	wire = Bench("hotend", rows)
+	if b.live_fields:
+		b.live_fields.complete()
+	if direct:
+		from bench_client import WARM_SUCCESS
+
+		check(1950 <= int(summary[2]) <= 2000 and min(int(m[2]) for m in progress) < int(summary[2]), rows[-3])
+		wire = Bench("hotend", rows, release=b.release_id, before=(int(summary[2])/10, int(progress[0][3])/10),
+			preflight=WARM_SUCCESS)
+	else:
+		wire = Bench("hotend", rows)
 	wire.run()
 	check(wire.resets == 1 and wire.reports[-2] == rows[-1], wire.reports)
-	print("PASS", slot, "linked 60 C, 215 C hold, power off and cooldown through PC parser", rows[-3], flush=True)
+	heating = "warm direct start" if direct else "60 C stage"
+	print("PASS", slot, heating, "215 C hold, power off and cooldown through PC parser", rows[-3], flush=True)
 
 
 def active_fault(image, slot, mode, fault, reason):
@@ -325,15 +367,27 @@ def active_fault(image, slot, mode, fault, reason):
 	check(off-b.injected_at <= limit, fault, off-b.injected_at)
 	if fault == "modulation":
 		check(len(b.actuator_edges) >= 8, rows, b.actuator_edges)
+		stage, minimum, maximum = ("3", 69_000, 77_000) if b.release_id == "dev-28" else ("2", 44_000, 50_000)
 		for i in range(0, 6, 2):
 			(rise, _, high), (fall, _, low), (next_rise, _, _) = b.actuator_edges[i:i+3]
-			check(high and not low and 44_000 <= fall-rise <= 50_000, b.actuator_edges[:8])
+			check(high and not low and minimum <= fall-rise <= maximum, b.actuator_edges[:8])
 			check(99_000 <= next_rise-rise <= 126_000, b.actuator_edges[:8])
-		check(any(m and m[4] == "2" and m[5] != "0" and m[6] == "0"
+		check(any(m and m[4] == stage and m[5] != "0" and m[6] == "0"
 			for m in map(NOZ.fullmatch, rows)), rows)
 	if fault == "DMA transfer":
 		check(b.dma.injected == 1, rows)
+	if fault == "live touch":
+		phase = "FAN TEST" if mode == "FANCHECK" else "HEATING"
+		check(phase in b.live_fields.frames, "Touch stop did not exercise a completed live field", mode)
 	print("PASS", slot, mode, fault, "locks before report", flush=True)
+
+
+def wrong_display_timing(image, slot):
+	b = fixture(image, slot, "HOTEND", "lcd timing readback")
+	run(b, "LCD TIMING")
+	check(b.panel.fast_timing and b.panel.timing_readback_failed and b.controller is None
+		and not b.actuator_edges and not b.fan_configured, "Failed LCD timing readback allowed an actuator")
+	print("PASS", slot, "LCD timing readback failure stops before heater and fan setup", flush=True)
 
 
 def fault_vector(image, slot, mode):
@@ -380,6 +434,10 @@ def verify(image, *, directory=None, slot=None, revision=26):
 					("DMA transfer", "ADC DMA"), ("wrong output", "NOZ PINS"), ("modulation", "LINK")):
 				active_fault(image, name, "HOTEND", fault, reason)
 			active_fault(image, name, "FANCHECK", "touch", "PANEL")
+			if revision == 28:
+				wrong_display_timing(image, name)
+				active_fault(image, name, "HOTEND", "live touch", "PANEL")
+				active_fault(image, name, "FANCHECK", "live touch", "PANEL")
 			for mode in ("FANCHECK", "HOTEND"):
 				fault_vector(image, name, mode)
 		complete_nozzle(image, slots[-1])

@@ -13,14 +13,14 @@ import repeat_client_test
 import repeat_probe_test
 
 
-def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev23=False, dev24=False, dev25=False, dev26=False, dev27=False):
+def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev23=False, dev24=False, dev25=False, dev26=False, dev27=False, dev28=False):
 	start = monotonic()
-	if dev22 or dev23 or dev24 or dev25 or dev26 or dev27:
+	if dev22 or dev23 or dev24 or dev25 or dev26 or dev27 or dev28:
 		import relaxed_client_test
 		import rings_client_test
 		import rings_route_test
 
-		revision = 27 if dev27 else 26 if dev26 else 25 if dev25 else 24 if dev24 else 23 if dev23 else 22
+		revision = 28 if dev28 else 27 if dev27 else 26 if dev26 else 25 if dev25 else 24 if dev24 else 23 if dev23 else 22
 		rings_route_test.run(revision=revision)
 		probe_client_test.faults("dev-22")
 		relaxed_client_test.verify(revision=22)
@@ -42,10 +42,14 @@ def run(*, dev18=False, dev19=False, dev20=False, dev21=False, dev22=False, dev2
 
 			hotend_control_test.verify()
 			hotend_client_test.verify()
-		if dev27:
+		if revision >= 27:
 			import feed_control_test
 
 			feed_control_test.verify()
+		if dev28:
+			import warm_start_test
+
+			warm_start_test.verify()
 	elif dev20 or dev21:
 		revision = 21 if dev21 else 20
 		import fast_route_test
@@ -95,4 +99,5 @@ if __name__ == "__main__":
 	version.add_argument("--dev25", action="store_true", help="Check the heated 208-point survey and bed regulator")
 	version.add_argument("--dev26", action="store_true", help="Check stationary nozzle control, fan and prior surveys")
 	version.add_argument("--dev27", action="store_true", help="Check the feed gate, nozzle and prior surveys")
+	version.add_argument("--dev28", action="store_true", help="Check direct nozzle heating, warm starts and the feed limit")
 	run(**vars(parser.parse_args()))

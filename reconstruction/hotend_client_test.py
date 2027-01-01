@@ -1,11 +1,15 @@
-"""Exercise DEV-26 and DEV-27 nozzle, part fan and feed checks with no serial device."""
-from bench_client import ACTIONS, CLEAR, Session, UpdateError, WATCH_CLOCK, require
+"""Exercise DEV-26 through DEV-28 nozzle, part fan and feed checks with no serial device."""
+from functools import partial
+
+from bench_client import ACTIONS, CLEAR, SUCCESS, WARM_SUCCESS, Session, UpdateError, WATCH_CLOCK, require
 from bench_client_test import Transport
 import usb_client as usb
 
 
 RELEASE = "dev-26"
 FEED_RELEASE = "dev-27"
+WARM_RELEASE = "dev-28"
+WARM_READINGS = (198.0, 60.0)
 HEAD = ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL", "TOOL 17.0 C", "BED 15.0 C", "START"]
 GUARD = "WINDOWS 2001 SINGLE 0 MAXUS 525 D10 2000 SLOW 0 LATE 0 LAGUS 0 GUARD OK"
 DONE = "DONE GROUPS 0 LOCKED RESET"
@@ -20,10 +24,14 @@ def fan_rows():
 	return [*HEAD, *live, final, GUARD, DONE]
 
 
-def hotend_rows():
+def hotend_rows(*, direct=False):
+	head = HEAD if not direct else [*HEAD[:3], "TOOL 198.0 C  ADC 462", "BED  60.0 C  ADC 2841", "START"]
+	base, bed = (1980, 600) if direct else (170, 150)
 	live = []
 	for ms in range(100, 170100, 1000):
-		if ms < 30100:
+		if direct and ms < 120100:
+			stage, power, tool = 3, 0 if ms == 100 else 192, min(2149, base+(ms-100)//100)
+		elif ms < 30100:
 			stage, power, tool = 2, 128, min(600, 170+ms//60)
 		elif ms < 120100:
 			stage, power, tool = 3, 192, min(2149, 600+(ms-30100)//56)
@@ -31,18 +39,20 @@ def hotend_rows():
 			stage, power, tool = 4, 192, 2150
 		else:
 			stage, power, tool = 5, 0, 2150-(ms-150100)//63
-		live.append(f"NOZ MS:{ms} T:{tool} B:150 ST:{stage} PWM:{power} FAN:0")
-	final = ("NOZZLE MS:170100 BASE:170 T:1830 B:160 PEAK:2160 ON:86000 FAN:0 HOLD:120100 OFF:150100 "
+		live.append(f"NOZ MS:{ms} T:{tool} B:{bed} ST:{stage} PWM:{power} FAN:0")
+	final = (f"NOZZLE MS:170100 BASE:{base} T:1830 B:{bed+10} PEAK:2160 ON:86000 FAN:0 HOLD:120100 OFF:150100 "
 		"MIN:2140 MAX:2160 SUM:645000 N:300 GAP:101 CUT:2150")
-	return [*HEAD, *live, final, GUARD, DONE]
+	return [*head, *live, final, GUARD, DONE]
 
 
 class Bench(Transport):
-	def __init__(self, action, rows, *, release=RELEASE, selected=None, fail="", panel_delay=0, silence=None):
+	def __init__(self, action, rows, *, release=RELEASE, selected=None, fail="", panel_delay=0, silence=None,
+		before=(17.0, 15.0), after=None, preflight=SUCCESS):
 		super().__init__(fail, release)
 		self.action, self.rows = action, rows
 		self.selected = selected or release
 		self.panel_delay, self.silence = panel_delay, silence
+		self.before, self.after, self.preflight = before, after, preflight
 		self.reports = []
 		self.started_at = None
 		self.locked_at = None
@@ -57,11 +67,16 @@ class Bench(Transport):
 	def send(self, line):
 		if line == "M105":
 			require(not self.input, "Temperature query while a report was pending")
-			tool = 183.0 if self.resets and self.action in ("hotend", "feed") else 17.0
-			power = int(self.resets and self.fail == "reset-power")
-			self.input.append(f"ok T:{tool:.1f} /0.0 B:15.0 /0.0 @:{power} B@:0\r\n".encode("ascii"))
+			tool, bed = self.before
+			if self.resets:
+				tool, bed = self.after or (183.0 if self.action in ("hotend", "feed") else tool, bed)
+			power = int(self.fail == ("reset-power" if self.resets else "start-power"))
+			self.input.append(f"ok T:{tool:.1f} /0.0 B:{bed:.1f} /0.0 @:{power} B@:0\r\n".encode("ascii"))
+		elif line == "BENCH?" and self.preflight != SUCCESS:
+			require(not self.input, "Preflight query while a report was pending")
+			self.input.extend((row+"\r\n").encode("ascii") for row in ["CHECKING LOCKED", self.preflight, "ok"])
 		elif line == "M119":
-			require(self.resets == 1 and not self.input, "Input query before restart")
+			require((self.resets == 1 or self.action == "check") and not self.input, "Input query before restart")
 			self.final_inputs = True
 			rows = CLEAR.copy()
 			if self.fail == "last-switch":
@@ -76,7 +91,8 @@ class Bench(Transport):
 				if i == self.silence:
 					self.input.extend([b""]*round(4/self.timeout))
 				self.input.append((row+"\r\n").encode("ascii"))
-			self.input.append(None)
+			if self.action != "sense":
+				self.input.append(None)
 		else:
 			super().send(line)
 
@@ -213,7 +229,7 @@ def verify_feed():
 	require(ACTIONS[release] == (*ACTIONS[RELEASE], "feed"), "Wrong DEV-27 action list")
 	nozzle = hotend_rows()
 	rows = [*nozzle[:-2], FEED_ROW, GUARD, FEED_DONE]
-	for older in ACTIONS.keys()-{release}:
+	for older in (build for build in ACTIONS if "feed" not in ACTIONS[build]):
 		reject(Bench("feed", rows, release=older), "Invalid action", started=False)
 	reject(Bench("feed", rows, release=RELEASE, selected=release), "Expected confirmed DEV-27", started=False)
 	reject(Bench("feed", rows, release=release, fail="wrong-slot-crc"), "Unknown or ambiguous installed application",
@@ -265,13 +281,20 @@ def verify_feed():
 	require(gap.pulses and gap.pulses[-1] < gap.started_at+2.06, "Feed telemetry silence did not stop heartbeats")
 
 
-def verify_feed_abort():
-	nozzle = hotend_rows()
+def verify_feed_abort(release=FEED_RELEASE):
+	direct = release == WARM_RELEASE
+	bench = partial(Bench, release=release)
+	if direct:
+		bench = partial(bench, before=WARM_READINGS, preflight=WARM_SUCCESS)
+	nozzle = hotend_rows(direct=direct)
 	guard = GUARD.replace("GUARD OK", "GUARD LINK")
 	zero_summary = ("NOZZLE MS:5000 BASE:170 T:250 B:150 PEAK:250 ON:4800 FAN:0 HOLD:0 OFF:0 "
 		"MIN:0 MAX:0 SUM:0 N:0 GAP:100 CUT:0")
 	partial_summary = ("NOZZLE MS:121500 BASE:170 T:2150 B:150 PEAK:2150 ON:62000 FAN:0 HOLD:120100 OFF:0 "
 		"MIN:2150 MAX:2150 SUM:30100 N:14 GAP:100 CUT:0")
+	if direct:
+		zero_summary = zero_summary.replace("BASE:170 T:250 B:150 PEAK:250", "BASE:1980 T:2030 B:600 PEAK:2030")
+		partial_summary = partial_summary.replace("BASE:170 T:2150 B:150", "BASE:1980 T:2150 B:600")
 	for steps, samples, summary, start, end, tool in (
 			(0, nozzle[:11], zero_summary, 0, 0, 0),
 			(1, nozzle[:128], partial_summary, 120104, 120104, 2150),
@@ -280,19 +303,83 @@ def verify_feed_abort():
 		feed = f"FEED STEPS:{steps} START:{start} END:{end} MIN:{tool} MAX:{tool}"
 		abort = f"ABORT GROUPS {steps} LOCKED RESET"
 		rows = [*samples, summary, feed, guard, abort]
-		wire = Bench("feed", rows, release=FEED_RELEASE)
+		wire = bench("feed", rows)
 		reject(wire, "Test stopped before completion")
 		require(wire.resets == 1 and wire.final_inputs and feed in wire.reports and abort in wire.reports
 			and not wire.input, "Missing verified restart after feed abort")
 		bad_group = damage(rows, -1, f"GROUPS {steps}", f"GROUPS {steps+1}")
-		reject(Bench("feed", bad_group, release=FEED_RELEASE), "missing feed lock")
+		reject(bench("feed", bad_group), "missing feed lock")
 		if not steps:
 			bad = damage(rows, -3, "START:0", "START:1")
-			reject(Bench("feed", bad, release=FEED_RELEASE), "Unexpected feed data before the first pulse")
+			reject(bench("feed", bad), "Unexpected feed data before the first pulse")
 		else:
 			bad = damage(rows, -3, f"END:{end}", "END:0")
-			reject(Bench("feed", bad, release=FEED_RELEASE), "outside nozzle hold")
-		reject(Bench("feed", rows, release=FEED_RELEASE, fail="last-switch"), "final switch states")
+			reject(bench("feed", bad), "outside nozzle hold")
+		reject(bench("feed", rows, fail="last-switch"), "final switch states")
+
+
+def verify_warm():
+	release = WARM_RELEASE
+	require(ACTIONS[release] == ACTIONS[FEED_RELEASE], "DEV-28 changed the available actions")
+	bench = partial(Bench, release=release, before=WARM_READINGS, preflight=WARM_SUCCESS)
+	nozzle = hotend_rows(direct=True)
+	feed = [*nozzle[:-2], FEED_ROW, GUARD, FEED_DONE]
+	for action, rows in (("hotend", nozzle), ("feed", feed)):
+		for preflight in (SUCCESS, WARM_SUCCESS):
+			wire = bench(action, rows, preflight=preflight, panel_delay=59.985)
+			wire.run()
+			require(wire.actions == [f"BENCH {action.upper()}"] and wire.resets == 1 and wire.final_inputs
+				and not wire.input and wire.timeout == .25, "Warm nozzle check did not finish locked")
+			require(all(beat <= wire.locked_at for beat in wire.pulses), "Warm nozzle heartbeat continued after lock")
+			require(any(row.startswith("Nozzle peak") for row in wire.reports)
+				and (wire.reports[-1].startswith("Extruder commanded") == (action == "feed")), "Missing warm result")
+		reject(bench(action, rows, before=(225.0, 60.0)), "outside start limits", started=False)
+		reject(bench(action, rows, before=(198.0, 70.0)), "outside start limits", started=False)
+		reject(bench(action, rows, before=(4.9, 60.0)), "outside start limits", started=False)
+		reject(bench(action, rows, before=(198.0, 4.9)), "outside start limits", started=False)
+		reject(bench(action, rows, preflight="INPUTS ACTIVE"), "Preflight did not pass", started=False)
+		reject(bench(action, rows, fail="start-power"), "Unexpected temperature or power report", started=False)
+		reject(bench(action, rows, fail="reset-power"), "Unexpected temperature or power report")
+		reject(bench(action, rows, fail="last-switch"), "final switch states")
+		reject(bench(action, rows, after=(183.0, 70.0)), "Check nozzle and bed temperatures after restart")
+		reject(Bench(action, rows, release=FEED_RELEASE, before=WARM_READINGS), "Start with a cold printer", started=False)
+		reject(Bench(action, rows, release=FEED_RELEASE, preflight=WARM_SUCCESS), "Preflight did not pass", started=False)
+		reject(Bench(action, rows, release=FEED_RELEASE), "Unexpected live nozzle or bed temperature")
+		reject(Bench(action, damage(rows, 6, "B:600", "B:150"), release=FEED_RELEASE), "Wrong initial nozzle stage")
+		reject(Bench(action, rows, release=FEED_RELEASE, selected=release), "Expected confirmed DEV-28", started=False)
+		reject(bench(action, rows, selected=FEED_RELEASE), "Expected confirmed DEV-27", started=False)
+		for index, old, new, error in (
+				(3, "198.0", "225.0", "outside panel start limits"),
+				(4, "60.0", "70.0", "outside panel start limits"),
+				(4, "60.0", "ERR", "Malformed nozzle or bed start reading"),
+				(6, "ST:3", "ST:2", "Wrong initial nozzle stage"),
+				(6, "PWM:0", "PWM:1", "power present before target acceptance"),
+				(6, "B:600", "B:700", "Unexpected live nozzle or bed temperature"),
+				(7, "ST:3", "ST:2", "stage moved backwards")):
+			reject(bench(action, damage(rows, index, old, new)), error)
+		summary = -4 if action == "feed" else -3
+		for old, new in (("BASE:1980", "BASE:2250"), ("B:610", "B:700"),
+				("BASE:1980", "BASE:2180"), ("PEAK:2160", "PEAK:1979")):
+			reject(bench(action, damage(rows, summary, old, new)), "Inconsistent nozzle temperatures")
+		reject(bench(action, rows, silence=7), "Missing or incomplete reply")
+	for old, new, error in (("STEPS:367", "STEPS:366", "Incomplete feed pulse count"),
+			("END:121568", "END:121567", "duration outside limits"), ("MAX:2160", "MAX:2161", "Feed temperatures")):
+		reject(bench("feed", damage(feed, -3, old, new)), error)
+	for action, rows in (("check", []), ("watch", WATCH),
+			("sense", ["CHECKING LOCKED", "SAMPLING LOCKED", WATCH[-2], "ok"])):
+		for endpoint in ((5.0, 5.0), (224.9, 69.9)):
+			wire = bench(action, rows, before=endpoint)
+			wire.run()
+			require(wire.actions == ([] if action == "check" else [f"BENCH {action.upper()}"])
+				and wire.resets == int(action == "watch") and not wire.pulses and not wire.input,
+				"Unexpected warm passive check")
+		reject(Bench(action, rows, release=FEED_RELEASE, before=WARM_READINGS), "Start with a cold printer", started=False)
+	for action in ("fancheck", "preview", "reference", "center", "grid", "rings", "checkbed", "hotrings"):
+		reject(bench(action, []), "Start with a cold printer", started=False)
+		reject(bench(action, [], before=(17.0, 15.0)), "Preflight did not pass", started=False)
+	wire = Bench("fancheck", fan_rows(), release=release)
+	wire.run()
+	require(wire.reports[-1].startswith("Part fan drive reported"), "DEV-28 changed the cold fan check")
 
 
 def verify():
@@ -303,6 +390,10 @@ def verify():
 	verify_feed()
 	verify_feed_abort()
 	print("PASS DEV-27 feed, limited motion reports, guarded abort and restart, corruption and release isolation",
+		flush=True)
+	verify_warm()
+	verify_feed_abort(WARM_RELEASE)
+	print("PASS DEV-28 direct warm hotend and feed, guarded abort, temperature limits and isolated passive checks",
 		flush=True)
 
 

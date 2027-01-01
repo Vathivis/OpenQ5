@@ -20,10 +20,10 @@ from diagnostic_f103 import check
 from diagnostic_gpio import B, D, OUTPUTS, field
 from diagnostic_test import USART, VTOR
 from firmware_bench_test import CANCEL, COUNTER, WATCHDOG
+from live_temperature_test import direct_heat_input
 from usb_f103 import unpack_slot
 
 
-IDENTITY = "FIRMWARE_NAME:OpenQ5 F103 DEV-27"
 EN, STEP, DIR = (B, 3, 1), (D, 6, 0), (D, 3, 0)
 MOTION = EN, STEP
 COUNT = 367
@@ -81,6 +81,7 @@ class FeedGuard(nozzle.HotendGuard):
 class Board(nozzle.Board):
 	release_id = "dev-27"
 	mode = "HOTEND"
+	live_feed = True
 	tests = {"LOWER": "FEED"}
 
 	def __init__(self, *args, **kwargs):
@@ -95,6 +96,7 @@ class Board(nozzle.Board):
 		self.checkpoint = self.seed = None
 		self.link_at = None
 		self.bad_readback = False
+		self.fault_edge = 80 if self.fault == "feed live touch" else FAULT_EDGE
 
 	def observe(self, slot):
 		super().observe(slot)
@@ -141,11 +143,15 @@ class Board(nozzle.Board):
 			if self.cool_start is None:
 				self.cool_start = self.clock
 			value = 336+min(200, (self.clock-self.cool_start)//100000)
+		elif self.release_id == "dev-28":
+			value = direct_heat_input(ms)
 		elif ms < 14000:
 			value = 3936-min(508, max(0, ms-600)*508//7000)
 		else:
 			value = 3428-min(3092, (ms-14000)*3092//32000)
 		self.sensors.inputs[11] = value
+		if self.release_id == "dev-28" and ms >= 8000:
+			self.sensors.inputs[10] = 3932
 		if self.get(state+STAGE) == HIGH and self.get(state+STABLE) and 2140 <= self.get(state+TOOL) <= 2160:
 			self.checkpoint = bytes(u.mem_read(state, STATE_SIZE))
 
@@ -224,7 +230,7 @@ class Board(nozzle.Board):
 				self.rises.append((self.clock, len(self.dma.records), self.get(self.controller+MS),
 					self.get(self.controller+CONTROL_TOOL)))
 				check(len(self.rises) <= COUNT, "Extra E0 pulse")
-				if len(self.rises) == FAULT_EDGE:
+				if len(self.rises) == self.fault_edge:
 					self.inject_feed_fault(u)
 			elif self.step_on and not active:
 				self.step_on = False
@@ -238,7 +244,7 @@ class Board(nozzle.Board):
 			self.rx.append((ord("M"), 0))
 		elif self.fault == "feed link":
 			self.link_at = self.heard
-		elif self.fault == "feed touch":
+		elif self.fault in ("feed touch", "feed live touch"):
 			self.sensors.touch[0xd0], self.sensors.touch[0x90] = CANCEL
 		elif self.fault == "feed DMA":
 			self.dma.inject("transfer second", window=len(self.dma.records))
@@ -260,7 +266,8 @@ def preflight(image, slot):
 	b = fixture(image, slot)
 	for command in ("G1 E1", "M17", "M302 S0", "BENCH FEED 1", "BENCH FEED S215"):
 		b.expect(command, "Error:Command disabled")
-	for channel, invalid in ((11, 3600), (11, 4050), (10, 3600), (10, 4050)):
+	direct = b.release_id == "dev-28"
+	for channel, invalid in ((11, 274 if direct else 3600), (11, 4050), (10, 3000 if direct else 3600), (10, 4050)):
 		before = b.sensors.inputs[channel]
 		b.sensors.inputs[channel] = invalid
 		check(b.send() == ["CHECKING LOCKED", "Error:Bench blocked SENSOR"], channel, invalid)
@@ -285,9 +292,13 @@ def preflight(image, slot):
 		check(bytes(b.bus.bytes) == before and not b.watch and not b.authorized and not b.actuator_edges)
 		nozzle.locked(b)
 	b = fixture(image, slot, "cancel")
+	if direct:
+		b.sensors.inputs[11] = 450
 	check(b.send(budget=170_000_000) == ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL",
 		"Error:Bench blocked PANEL CANCEL"])
 	check(not b.watch and not b.actuator_edges and not b.authorized and b.enable_start is None)
+	if direct:
+		check(b.live_fields.approval_checked, "Warm feed request did not show approval temperatures")
 	nozzle.locked(b)
 	print("PASS", slot, "FEED rejects invalid profiles, cold-range failures, panel cancellation and ordinary commands", flush=True)
 
@@ -329,6 +340,7 @@ def complete(image, slot):
 	from hotend_client_test import Bench
 
 	b = fixture(image, slot)
+	direct = b.release_id == "dev-28"
 	rows, meters = run(b, "OK")
 	edges(b)
 	check(len(b.rises) == COUNT and b.checkpoint is not None)
@@ -338,15 +350,18 @@ def complete(image, slot):
 		"Feed did not preserve the hotend hold and cooldown", rows[-4])
 	check(all(pin == nozzle.HEATER for _, pin, _ in b.actuator_edges) and b.cool_start and b.actuator_edges)
 	progress = list(map(nozzle.NOZ.fullmatch, rows[6:-4]))
-	check(progress and all(progress) and {m[4] for m in progress} == {"2", "3", "4", "5"}, rows)
+	check(progress and all(progress) and {m[4] for m in progress} == ({"3", "4", "5"} if direct else {"2", "3", "4", "5"}), rows)
 	check(all(m[6] == "0" for m in progress), rows)
+	if b.live_fields:
+		b.live_fields.complete()
 	# Replay the linked report through the host parser. Only the USB
 	# transport and the post-reset status responses are simulated here.
-	wire = Bench("feed", rows, release="dev-27")
+	wire = Bench("feed", rows, release=b.release_id)
 	wire.run()
 	check(wire.resets == 1 and wire.reports[-3] == rows[-1] and wire.actions == ["BENCH FEED"])
 	check(wire.reports[-1].startswith("Extruder commanded 367 pulses"), wire.reports[-3:])
-	print("PASS", slot, "full 60/215 C heat, hold, 367 E0 edges, cooldown, shutdown and PC parser", rows[-3], flush=True)
+	heating = "cold direct start" if direct else "60 C stage"
+	print("PASS", slot, heating, "215 C hold, 367 E0 edges, cooldown, shutdown and PC parser", rows[-3], flush=True)
 	return b.checkpoint
 
 
@@ -363,13 +378,15 @@ def active_fault(image, slot, seed, fault, reason):
 		check(FAULT_EDGE < len(b.rises) < COUNT and b.link_at is not None)
 		check(500_000 <= b.enable_end-b.link_at <= 505_000, "Wrong lost-link stop time", b.enable_end-b.link_at)
 	else:
-		expected = COUNT if fault == "feed last readback" else FAULT_EDGE
+		expected = COUNT if fault == "feed last readback" else b.fault_edge
 		check(len(b.rises) == expected and b.enable_end-b.rises[-1][0] <= 2*nozzle.POLL_US,
 			"Feed continued after fault", fault, len(b.rises), b.enable_end-b.rises[-1][0])
 	if fault in ("feed readback", "feed last readback"):
 		check(b.bad_readback)
 	elif fault == "feed DMA":
 		check(b.dma.injected == 1)
+	if fault == "feed live touch":
+		check("FEED 1 MM" in b.live_fields.frames, "Touch stop did not exercise a completed feed display")
 	print("PASS", slot, fault, "during feed, outputs locked before partial report; thermal checkpoint replay", flush=True)
 
 
@@ -400,12 +417,14 @@ def fault_vector(image, slot, seed):
 	print("PASS", slot, "HardFault with STEP high locks before I/O release; thermal checkpoint replay", flush=True)
 
 
-def verify(image, *, directory=None, slot=None):
+def verify(image, *, directory=None, slot=None, revision=27):
 	"""Check either linked slot or both by default. No build is started here."""
-	directory = Path(directory) if directory is not None else firmware_f103.TARGETS[27][0]
+	directory = Path(directory) if directory is not None else firmware_f103.TARGETS[revision][0]
 	slots = (slot,) if slot is not None else ("A", "B")
-	with clock72.watchdog_schedule(27), patch.object(Board, "output", directory), \
-			patch.object(fast, "Fast", Board), patch.object(fast, "IDENTITY", IDENTITY):
+	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
+	with clock72.watchdog_schedule(revision), patch.object(Board, "output", directory), \
+			patch.object(Board, "release_id", f"dev-{revision}"), patch.object(fast, "Fast", Board), \
+			patch.object(fast, "IDENTITY", identity):
 		seed = complete(image, slots[-1])
 		for name in slots:
 			preflight(image, name)
@@ -413,6 +432,8 @@ def verify(image, *, directory=None, slot=None):
 					("feed DMA", "ADC DMA"), ("feed readback", "FEED PINS"), ("feed last readback", "FEED PINS"),
 					("feed cold", "FEED TEMP"), ("feed cold entry", "FEED TEMP")):
 				active_fault(image, name, seed, fault, reason)
+			if revision == 28:
+				active_fault(image, name, seed, "feed live touch", "PANEL")
 			fault_vector(image, name, seed)
 
 

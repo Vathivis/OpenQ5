@@ -34,6 +34,11 @@ int q5_bench_touch(const DiagReadings *r);
 void q5_bench_screen(enum Q5Check which);
 void q5_bench_prompt(int release);
 void q5_bench_running(void);
+#if OPENQ5_REVISION >= 28
+void q5_bench_temperatures(int tool, int bed);
+int q5_bench_display_fast(void);
+void q5_bench_live(unsigned at, int tool, int bed, const char *phase);
+#endif
 void q5_bench_exit(void);
 void q5_bench_check(Q5State *app, int path);
 void q5_bench_request(Q5State *app, enum Q5Check which);

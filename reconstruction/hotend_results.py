@@ -37,11 +37,13 @@ class Feed(NamedTuple):
 
 
 class NozzleTrace:
-	def __init__(self, action):
+	def __init__(self, action, *, direct=False):
 		require(action in BUDGET_SECONDS, "Unknown nozzle test")
 		self.fan = action == "fancheck"
+		self.direct = direct
 		self.maximum = BUDGET_SECONDS[action]*1000+(CONTROL_MAX-1 if self.fan else 0)
 		self.tool_limit = 400 if self.fan else 2250
+		self.bed_limit = 700 if self.direct else 400
 		self.samples = []
 		self.summary = None
 		self.feed = None
@@ -50,7 +52,7 @@ class NozzleTrace:
 		match = LIVE.fullmatch(row)
 		require(match and self.summary is None, "Missing or malformed nozzle telemetry")
 		sample = Sample(*map(int, match.groups()))
-		require(50 <= sample.tool < self.tool_limit and 50 <= sample.bed < 400,
+		require(50 <= sample.tool < self.tool_limit and 50 <= sample.bed < self.bed_limit,
 			"Unexpected live nozzle or bed temperature")
 		if self.samples:
 			previous = self.samples[-1]
@@ -59,15 +61,19 @@ class NozzleTrace:
 			require(sample.stage >= previous.stage, "Nozzle stage moved backwards")
 		else:
 			require(CONTROL_MIN <= sample.ms <= CONTROL_MAX, "Missing first nozzle sample")
-			require(sample.stage == (FAN if self.fan else LOW_HEAT), "Wrong initial nozzle stage")
+			initial = HIGH_HEAT if self.direct else FAN if self.fan else LOW_HEAT
+			require(sample.stage == initial, "Wrong initial nozzle stage")
+			if self.direct:
+				require(sample.pwm == 0, "Nozzle power present before target acceptance")
 		require(sample.ms <= self.maximum and sample.pwm <= PWM_LIMIT[sample.stage],
 			"Nozzle runtime or PWM outside limits")
 		if self.fan:
 			require(sample.stage == FAN and sample.fan == 1, "Invalid part fan pulse")
 		else:
 			require(sample.stage != FAN and sample.fan == 0, "Part fan active during the nozzle check")
-			require(sample.stage == LOW_HEAT or sample.ms >= 5000, "Nozzle left the 60 C stage too early")
-			require(sample.stage != LOW_HEAT or sample.tool < 700, "Nozzle outside 60 C approach limits")
+			if not self.direct:
+				require(sample.stage == LOW_HEAT or sample.ms >= 5000, "Nozzle left the 60 C stage too early")
+				require(sample.stage != LOW_HEAT or sample.tool < 700, "Nozzle outside 60 C approach limits")
 			require(sample.stage != HOLD or 2100 <= sample.tool <= 2200, "Nozzle outside hold band")
 		self.samples.append(sample)
 
@@ -105,10 +111,11 @@ class NozzleTrace:
 		ms, base, tool, bed, peak, on, fan, hold, off, low, high, total, count, gap, cut = self.summary
 		require(0 <= ms-self.samples[-1].ms <= LIVE_PERIOD+CONTROL_MAX and CONTROL_MIN <= gap <= CONTROL_MAX,
 			"Missing terminal nozzle samples or stale thermal control")
-		require(ms <= self.maximum and 120 <= base <= 320 and 50 <= tool <= peak < self.tool_limit
-			and 50 <= bed < 400 and base <= peak and max(sample.tool for sample in self.samples) <= peak,
+		base_ok = 50 <= base < self.tool_limit if self.direct else 120 <= base <= 320
+		require(ms <= self.maximum and base_ok and 50 <= tool <= peak < self.tool_limit
+			and 50 <= bed < self.bed_limit and base <= peak and max(sample.tool for sample in self.samples) <= peak,
 			"Inconsistent nozzle temperatures or duration")
-		require(5 <= tool_after < self.tool_limit/10 and 5 <= bed_after < 40,
+		require(5 <= tool_after < self.tool_limit/10 and 5 <= bed_after < self.bed_limit/10,
 			"Check temperatures after shutdown")
 		if self.fan:
 			require(8000 <= ms and 7900 <= fan <= ms and on == hold == off == low == high == total == count == cut == 0,

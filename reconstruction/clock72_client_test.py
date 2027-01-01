@@ -79,10 +79,10 @@ class DmaBench(RelaxedBench):
 
 
 def retained_actions(release):
-	extra = ("checkbed", "hotrings") if release in ("dev-25", "dev-26", "dev-27") else ()
-	if release in ("dev-26", "dev-27"):
+	extra = ("checkbed", "hotrings") if release in ("dev-25", "dev-26", "dev-27", "dev-28") else ()
+	if release in ("dev-26", "dev-27", "dev-28"):
 		extra += ("fancheck", "hotend")
-	if release == "dev-27":
+	if release in ("dev-27", "dev-28"):
 		extra += ("feed",)
 	require(ACTIONS[release] == (*ACTIONS[PRIOR], *extra), "Unexpected bench actions")
 	rows = ring_rows()
@@ -131,7 +131,7 @@ def panel_approval(release):
 
 
 def verify(revision=23):
-	require(revision in (23, 24, 25, 26, 27), "Expected DEV-23 through DEV-27")
+	require(revision in (23, 24, 25, 26, 27, 28), "Expected DEV-23 through DEV-28")
 	release = f"dev-{revision}"
 	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	meta = usb.RELEASES.get(release)

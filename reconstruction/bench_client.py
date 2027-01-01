@@ -28,6 +28,7 @@ HEATED_ACTIONS = ("checkbed", "hotrings")
 ACTIONS["dev-25"] = (*ACTIONS["dev-25"], *HEATED_ACTIONS)
 ACTIONS["dev-26"] = (*ACTIONS["dev-25"], "fancheck", "hotend")
 ACTIONS["dev-27"] = (*ACTIONS["dev-26"], "feed")
+ACTIONS["dev-28"] = ACTIONS["dev-27"]
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -47,7 +48,11 @@ CENTER_SETTINGS = (
 	"ENDSTOP STEPS XYZ 26 18 0",
 )
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
+WARM_SUCCESS = "INPUTS OPEN SETTINGS OK SD OK"
+WARM_ACTIONS = ("check", "sense", "watch", "hotend", "feed")
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
+START_TEMPERATURES = re.compile(r"TOOL +([0-9]+\.[0-9]) C(?: +ADC [0-9]+)?\n"
+	r"BED +([0-9]+\.[0-9]) C(?: +ADC [0-9]+)?")
 READS = ("M105", "M119", "M503", "SETTINGS?", "SWITCHES?", "UART?", "BENCH?", "RESET?", "PATH?")
 FAST_SCAN_MAX_US = 525
 FAST_STEP_MIN_US = 625
@@ -58,7 +63,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
-WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27")
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -101,6 +106,10 @@ def check_relaxed_scan(row, windows=160, *, fast=False, motion=False, report=Non
 
 def within_cold_limits(nozzle, bed, release):
 	return 12 <= nozzle <= 32 and 12 <= bed <= 32 and (release in INDEPENDENT_COLD_RELEASES or abs(nozzle-bed) <= 5)
+
+
+def within_warm_limits(nozzle, bed):
+	return 5 <= nozzle < 225 and 5 <= bed < 70
 
 
 def check_fast(row, seek_groups, level_groups):
@@ -328,12 +337,17 @@ class Session:
 			rows.append(row)
 		raise UpdateError("Too many rows")
 
-	def idle(self):
+	def idle(self, *, warm=False):
 		t, b = self.query("M105")
-		require(within_cold_limits(t, b, self.release), "Start with a cold printer")
-		self.report(f"Cold nozzle {t:.1f} C, bed {b:.1f} C. Both targets and power reports are zero.")
+		if warm:
+			require(within_warm_limits(t, b), f"Nozzle {t:.1f} C or bed {b:.1f} C outside start limits")
+		else:
+			require(within_cold_limits(t, b, self.release), "Start with a cold printer")
+		label = "Nozzle" if warm else "Cold nozzle"
+		self.report(f"{label} {t:.1f} C, bed {b:.1f} C. Both targets and power reports are zero.")
 		rows = self.query("BENCH?")
-		require(rows == ["CHECKING LOCKED", SUCCESS], "Preflight did not pass")
+		require(len(rows) == 2 and rows[0] == "CHECKING LOCKED"
+			and (rows[1] == SUCCESS or (warm and rows[1] == WARM_SUCCESS)), "Preflight did not pass")
 		self.report(rows[-1])
 
 	def reference_profile(self, *, center=False, grid=False):
@@ -400,7 +414,7 @@ class Session:
 		return row
 
 	def nozzle_check(self, test):
-		self.nozzle_trace = NozzleTrace(test)
+		self.nozzle_trace = NozzleTrace(test, direct=self.release == "dev-28" and test in ("hotend", "feed"))
 		end = self.clock()+NOZZLE_BUDGET_SECONDS[test]+2
 		while True:
 			# Allow serial scheduling time beyond the 1.125 s wire cadence.
@@ -469,6 +483,11 @@ class Session:
 		end = self.clock()+(62 if self.release in LONG_PANEL_RELEASES else 32)
 		before = [self.read_line(end, True), self.read_line(end, True)]
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
+		if self.release == "dev-28" and test in ("hotend", "feed"):
+			match = START_TEMPERATURES.fullmatch("\n".join(before))
+			require(match, "Malformed nozzle or bed start reading")
+			t, b = map(float, match.groups())
+			require(within_warm_limits(t, b), f"Nozzle {t:.1f} C or bed {b:.1f} C outside panel start limits")
 		require(self.read_line(end, True) == "START", "No start report")
 		self.report("Before", *before)
 		reference_time = 122 if self.release in ("dev-11", "dev-12", *TWO_PASS) else 16
@@ -585,7 +604,8 @@ class Session:
 			require(match and all(4 <= int(v) <= 4088 for v in match.groups()), "Invalid DMA sensor report")
 			self.report(rows[0])
 			return tuple(map(int, match.groups()))
-		self.idle()
+		warm = self.release == "dev-28" and action in WARM_ACTIONS
+		self.idle(warm=warm)
 		if action == "check":
 			for command in ("RESET?", "M119", "M503", "SWITCHES?", "UART?"):
 				self.report(*self.query(command))
@@ -609,12 +629,14 @@ class Session:
 			self.link.port.timeout = timeout
 		if action == "sense":
 			self.identify(image)
-			self.idle()
+			self.idle(warm=warm)
 			return
 		nozzle_check = action in NOZZLE_BUDGET_SECONDS
 		if not nozzle_check or row.startswith("ABORT "):
 			self.report(row)
 		t, b = self.check_reset(image)
+		if warm:
+			require(within_warm_limits(t, b), "Check nozzle and bed temperatures after restart")
 		z = None
 		if action in REFERENCE_ACTIONS:
 			inputs = self.query("M119")

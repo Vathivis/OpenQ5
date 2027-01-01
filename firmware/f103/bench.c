@@ -36,6 +36,18 @@ int q5_cold(const Q5State *app) {
 #endif
 }
 
+// The stationary nozzle operations and the locked checks can start
+// with residual heat. Keep cold-only admission for motion and the fan.
+static int start_temperature(const Q5State *app, int warm) {
+#if OPENQ5_REVISION >= 28
+	if (warm)
+		return !app->adc.rail && q5_nozzle_inputs(app->io.temperature[0], app->io.temperature[1]);
+#else
+	(void)warm;
+#endif
+	return q5_cold(app);
+}
+
 static int stock_wiring(const Q5Machine *m) {
 	if (m->probe_high || m->hotend != 1 || m->bed != 1 || m->invert[3] != 1 || m->enable[3])
 		return 0;
@@ -92,7 +104,7 @@ static int preview(const Q5Delta *d, const Q5Machine *m, Q5State *app) {
 
 static int levels(int moving, int tool, int bed);
 
-static const char *check(Q5State *app, int route) {
+static const char *check(Q5State *app, int route, int warm) {
 	if (app->stopped || app->trial || !usb_safe())
 		return "INHIBIT";
 	if (!q5_bench_panel() || REG16(0x1ffff7e0) != 512 || REG32(RCC+4) != 0 ||
@@ -105,7 +117,7 @@ static const char *check(Q5State *app, int route) {
 	if (q5_rx_errors() || q5_rx_drops())
 		return "SERIAL";
 	q5_sense(app);
-	if (!q5_cold(app))
+	if (!start_temperature(app, warm))
 		return "SENSOR";
 	q5_card(app);
 	if (!q5_equal(app->io.card.status, "SD READY") || app->update_pending)
@@ -153,7 +165,7 @@ static const char *check(Q5State *app, int route) {
 	if (route && !preview(&d, &m, app))
 		return "PATH";
 	q5_sense(app);
-	if (!q5_cold(app) || !q5_open_inputs() || !usb_safe())
+	if (!start_temperature(app, warm) || !q5_open_inputs() || !usb_safe())
 		return "STATE CHANGED";
 	return 0;
 }
@@ -166,11 +178,15 @@ static void block(const char *error) {
 
 void q5_bench_check(Q5State *app, int route) {
 	q5_line("CHECKING LOCKED");
-	const char *error = check(app, route);
+	const char *error = check(app, route, !route);
 	if (error)
 		block(error);
 	else {
+#if OPENQ5_REVISION >= 28
+		q5_line(q5_cold(app) ? "COLD INPUTS OPEN SETTINGS OK SD OK" : "INPUTS OPEN SETTINGS OK SD OK");
+#else
 		q5_line("COLD INPUTS OPEN SETTINGS OK SD OK");
+#endif
 		q5_line("ok");
 	}
 }
@@ -231,7 +247,7 @@ enum { PANEL_WINDOW_US = 30000000 };
 
 // Require an untouched panel, a new hold inside the marked rectangle
 // and a release. No output is active while the prompt is open.
-static int permission(Q5State *app, unsigned *heartbeat) {
+static int permission(Q5State *app, unsigned *heartbeat, int warm) {
 	unsigned prior = micros(), elapsed = 0, touched = 0, clear = 0, release = 0;
 	unsigned sample = 0, next_sensor = 0;
 	*heartbeat = prior;
@@ -257,8 +273,11 @@ static int permission(Q5State *app, unsigned *heartbeat) {
 #endif
 		if (elapsed >= next_sensor) {
 			q5_sense(app);
-			if (!q5_cold(app))
+			if (!start_temperature(app, warm))
 				return cancelled("PANEL SENSOR");
+#if OPENQ5_REVISION >= 28
+			q5_bench_temperatures(app->io.temperature[0], app->io.temperature[1]);
+#endif
 			next_sensor = elapsed+200000;
 		}
 		if (elapsed < sample)
@@ -511,7 +530,7 @@ static int locked_scan(Q5State *app) {
 
 void q5_bench_sense(Q5State *app) {
 	q5_line("CHECKING LOCKED");
-	const char *error = check(app, 0);
+	const char *error = check(app, 0, 1);
 	if (error) {
 		block(error);
 		return;
@@ -801,6 +820,23 @@ static int nozzle_progress(void) {
 	return 1;
 }
 
+#if OPENQ5_REVISION >= 28
+static const char *nozzle_phase(void) {
+	switch (hotend.stage) {
+	case Q5_NOZ_FAN: return "FAN TEST";
+	case Q5_NOZ_COOL: return "COOLING";
+	case Q5_NOZ_HOLD:
+		if (hotend.feeding)
+			return feed_check.steps == Q5_FEED_STEPS ? "FEED DONE" : "FEED 1 MM";
+		return "HOLDING";
+	default:
+		if (!hotend.loop.target[0] && (hotend.base > 2100 || hotend.tool > 2150))
+			return "WAIT COOL";
+		return hotend.stable ? "SETTLING" : "HEATING";
+	}
+}
+#endif
+
 // Do not change the bootloader's PB1 mode until after local approval.
 // PC3 and PB1 are mutually exclusive. Only FEED may enable E0.
 // The tower drivers and the bed heater stay off for all three checks.
@@ -809,6 +845,10 @@ static int run_hotend(Q5State *app, unsigned *heartbeat, enum Q5Check which) {
 	int fan = which == FANCHECK;
 #else
 static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
+#endif
+#if OPENQ5_REVISION >= 28
+	if (!q5_bench_display_fast())
+		return refuse("LCD TIMING");
 #endif
 	reset_scan();
 	BSRR(GPIOB) = BIT(17);
@@ -854,6 +894,10 @@ static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
 			return 1;
 		if (!nozzle_progress())
 			return 0;
+#if OPENQ5_REVISION >= 28
+		if (hotend.loop.samples)
+			q5_bench_live(hotend.loop.at, hotend.tool, hotend.bed, nozzle_phase());
+#endif
 		if (hotend.loop.at != previous) {
 			if (DIVIDER != 2 || RELOAD != WATCH_RELOAD || (REG32(0xe0042004) & BIT(8)))
 				return refuse("WATCHDOG");
@@ -1390,14 +1434,19 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
-#if OPENQ5_REVISION >= 27
-	const char *error = check(app, which == FEED ? 4 : ring_check(which) ? 3 : which == GRID ? 2 : 0);
-#elif OPENQ5_REVISION >= 22
-	const char *error = check(app, ring_check(which) ? 3 : which == GRID ? 2 : 0);
-#elif OPENQ5_REVISION >= 16
-	const char *error = check(app, which == GRID ? 2 : 0);
+#if OPENQ5_REVISION >= 28
+	int warm = which == FEED || which == HOTEND || which == TIMER;
 #else
-	const char *error = check(app, 0);
+	int warm = 0;
+#endif
+#if OPENQ5_REVISION >= 27
+	const char *error = check(app, which == FEED ? 4 : ring_check(which) ? 3 : which == GRID ? 2 : 0, warm);
+#elif OPENQ5_REVISION >= 22
+	const char *error = check(app, ring_check(which) ? 3 : which == GRID ? 2 : 0, warm);
+#elif OPENQ5_REVISION >= 16
+	const char *error = check(app, which == GRID ? 2 : 0, warm);
+#else
+	const char *error = check(app, 0, warm);
 #endif
 	if (error || !levels(0, 0, 0) || (REG32(0xe0042004) & BIT(8)) || !clear_panel(app)) {
 		block(error ? error : "PIN OR PANEL");
@@ -1472,7 +1521,7 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 #endif
 	q5_bench_screen(which);
 	unsigned heartbeat;
-	if (!permission(app, &heartbeat)) {
+	if (!permission(app, &heartbeat, warm)) {
 		q5_stop(app);
 		q5_bench_exit();
 #if OPENQ5_REVISION >= 11
@@ -1484,7 +1533,7 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	}
 	q5_bench_running();
 	q5_sense(app);
-	if (!q5_cold(app) || !q5_open_inputs() || !levels(0, 0, 0) || !clear_panel(app) ||
+	if (!start_temperature(app, warm) || !q5_open_inputs() || !levels(0, 0, 0) || !clear_panel(app) ||
 			!connected(&heartbeat)) {
 		q5_stop(app);
 		q5_bench_exit();

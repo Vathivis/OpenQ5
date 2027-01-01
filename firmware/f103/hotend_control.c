@@ -18,9 +18,17 @@ void q5_hotend_start(Q5Hotend *h, unsigned fan, unsigned counter) {
 	for (unsigned i = 0; i < sizeof(*h); ++i)
 		((volatile unsigned char *)h)[i] = 0;
 	h->ticks = counter;
+#if OPENQ5_REVISION >= 28
+	h->stage = fan ? Q5_NOZ_FAN : Q5_NOZ_HIGH;
+#else
 	h->stage = fan ? Q5_NOZ_FAN : Q5_NOZ_LOW;
+#endif
 	if (!q5_heat_init(&h->loop, gain, 0))
 		fail(h, "NOZ PROFILE");
+#if OPENQ5_REVISION >= 28
+	if (!fan)
+		h->loop.loop[0].gain.maximum = 192;
+#endif
 }
 
 // At each target, start the settling interval only after three readings
@@ -29,7 +37,9 @@ static int settled(Q5Hotend *h, int target) {
 	if (h->tool < target-50 || h->tool > target+50)
 		h->stable = 0;
 	if (!q5_heat_ready(&h->loop, 0, h->ms)) {
-#if OPENQ5_REVISION >= 27
+#if OPENQ5_REVISION >= 28
+		h->stable = 0;
+#elif OPENQ5_REVISION >= 27
 		// FEED needs five continuous seconds in the same band as the
 		// pulses. A brief return through the band cannot start E0.
 		if (h->feeding && target == HIGH)
@@ -42,13 +52,44 @@ static int settled(Q5Hotend *h, int target) {
 	return h->ms-h->stable >= 5000;
 }
 
+#if OPENQ5_REVISION >= 28
+static int direct_target(Q5Hotend *h) {
+	enum { WARM = HIGH-50, PRELOAD = WARM-50, HOLD_DUTY = 90 };
+	int t = h->tool;
+	if (!h->loop.target[0]) {
+		// Near the target, a stuck reading could pass the feed test
+		// without a response. Check for 2 C of passive cooling first.
+		if (h->loop.samples < 3 || t > HIGH || (h->base > WARM && h->peak-t < 20))
+			return h->ms < COOL_MS || fail(h, "NOZ COOLING");
+		if (!q5_heat_set(&h->loop, 0, HIGH, h->ms))
+			return fail(h, "NOZ TARGET");
+		// A short approach from 205..210 C cannot build the usual
+		// integral. Blend in the observed Q5 holding duty. This seeds
+		// the regulator once and never drives the pin directly.
+		if (t > PRELOAD) {
+			int span = WARM-PRELOAD;
+			int delta = t > WARM ? span : t-PRELOAD;
+			h->loop.loop[0].integral = HOLD_DUTY*100000*delta/span;
+		}
+	}
+	if (h->base <= WARM && h->ms >= 10000 && t-h->base < 20)
+		return fail(h, "NOZ RESPONSE");
+	return 1;
+}
+#endif
+
 static int control(Q5Hotend *h) {
 	unsigned now = h->ms;
 	int t = (h->tool_sum+h->windows/2)/h->windows;
 	int b = (h->bed_sum+h->windows/2)/h->windows;
 	h->windows = h->tool_sum = h->bed_sum = 0;
 	if (!h->loop.samples) {
+#if OPENQ5_REVISION >= 28
+		if (h->stage != Q5_NOZ_FAN ? !q5_nozzle_inputs(t, b) :
+				(t < 120 || t > 320 || b < 120 || b > 320))
+#else
 		if (t < 120 || t > 320 || b < 120 || b > 320)
+#endif
 			return fail(h, "NOZ BASELINE");
 		h->base = t;
 		h->cold_bed = b;
@@ -78,6 +119,11 @@ static int control(Q5Hotend *h) {
 		}
 		return 1;
 	}
+#if OPENQ5_REVISION >= 28
+	if (h->stage == Q5_NOZ_HIGH && !direct_target(h))
+		return 0;
+	if (h->stage == Q5_NOZ_HIGH && settled(h, HIGH)) {
+#else
 	if (h->stage == Q5_NOZ_LOW) {
 		if (h->loop.samples == 3 && !h->loop.target[0] && !q5_heat_set(&h->loop, 0, LOW, now))
 			return fail(h, "NOZ TARGET");
@@ -93,6 +139,7 @@ static int control(Q5Hotend *h) {
 			h->stage = Q5_NOZ_HIGH;
 		}
 	} else if (h->stage == Q5_NOZ_HIGH && settled(h, HIGH)) {
+#endif
 		h->stage = Q5_NOZ_HOLD;
 		h->hold = now;
 		h->low = h->high = t;
@@ -138,8 +185,12 @@ int q5_hotend_tick(Q5Hotend *h, unsigned counter, unsigned fresh, int tool, int 
 		return fail(h, "NOZ CLOCK");
 	if (h->ms > 300000)
 		return fail(h, "NOZ TIME");
+#if OPENQ5_REVISION >= 28
+	if (!q5_nozzle_inputs(tool, bed) || (h->stage == Q5_NOZ_FAN && (tool >= 400 || bed >= 400)))
+#else
 	int limit = h->stage == Q5_NOZ_FAN ? 400 : h->stage == Q5_NOZ_LOW ? 700 : 2250;
 	if (tool < 50 || tool >= limit || bed < 50 || bed >= 400)
+#endif
 		return fail(h, "NOZ LIMIT");
 	h->tool_sum += tool;
 	h->bed_sum += bed;

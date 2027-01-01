@@ -693,12 +693,99 @@ int q5_bench_touch(const DiagReadings *r) {
 #endif
 }
 
+#if OPENQ5_REVISION >= 28
+static int show_nozzle, fan_only;
+
+// The prompt still uses the normal 8 MHz panel setup. Its temperatures
+// are the same readings that qualify the next hold or release.
+void q5_bench_temperatures(int tool, int bed) {
+	if (!show_nozzle)
+		return;
+	char value[8];
+	decimal(value, tool);
+	field(0, 60, 104, 2, 5, value, WHITE, BACKGROUND);
+	decimal(value, bed);
+	field(1, 204, 104, 2, 5, value, WHITE, BACKGROUND);
+}
+
+// Change the bus timing only with the drivers off, before starting the
+// regulator at 72 MHz. DATAST=71 keeps a 1 us data phase.
+int q5_bench_display_fast(void) {
+	const unsigned timing = (71u << 8) | 15u;
+	const unsigned mode = BIT(12) | BIT(4) | BIT(0);
+	if (!show_nozzle || !q5_bench_panel() || (BCR & mode) != mode)
+		return 0;
+	BCR = 0;
+	(void)BCR;
+	BTR = timing;
+	BCR = mode;
+	return (BCR & mode) == mode && (BTR & 0xff0f) == timing;
+}
+
+static const struct {
+	uint16_t x, y, size, cells, ink;
+} live_field[] = {
+	{12, 68, 3, 5, WHITE}, {172, 68, 3, 5, WHITE},
+	{12, 102, 2, 12, AMBER}, {172, 102, 2, 11, MINT}
+};
+
+static void live_screen(void) {
+	box(0, 34, 320, 119, BACKGROUND);
+	label(12, 44, 2, "NOZZLE C", ACCENT, BACKGROUND);
+	label(172, 44, 2, "BED C", ACCENT, BACKGROUND);
+	label(12, 131, 1, "KEEP CLEAR UNTIL RESET. NOZZLE MAY BE HOT.", AMBER, BACKGROUND);
+	for (unsigned r = 0; r < 4; ++r)
+		for (unsigned i = 0; i < live_field[r].cells; ++i)
+			previous[r][i] = ' ';
+}
+
+// Use a snapshot from the control loop. Never start a second ADC read
+// for the display. One changed character per pass leaves time for the
+// next input, link and thermal checks even when all digits change.
+void q5_bench_live(unsigned at, int tool, int bed, const char *phase) {
+	static unsigned frame, row, cell;
+	static char text[4][13];
+	if (!frame || row == 4) {
+		if (at == frame)
+			return;
+		frame = at;
+		decimal(text[0], tool);
+		decimal(text[1], bed);
+		append(text[2], fan_only || q5_equal(phase, "COOLING") ? "HEAT OFF" : "TARGET 215 C");
+		append(text[3], phase);
+		row = 0;
+	}
+	while (row < 4) {
+		unsigned r = row, i = cell, size = live_field[r].size;
+		char c = text[r][i];
+		if (!c) {
+			c = ' ';
+			text[r][i+1] = 0;
+		}
+		if (++cell == live_field[r].cells) {
+			cell = 0;
+			++row;
+		}
+		if (previous[r][i] == c)
+			continue;
+		char glyph[] = {c, 0};
+		label(live_field[r].x+i*6*size, live_field[r].y, size, glyph, live_field[r].ink, BACKGROUND);
+		previous[r][i] = c;
+		break;
+	}
+}
+#endif
+
 void q5_bench_prompt(int release) {
 	box(HOLD_X, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, release ? MINT : AMBER);
 	label(185, 172, 2, release ? "RELEASE" : "HOLD 1 S", BACKGROUND, release ? MINT : AMBER);
 }
 
 void q5_bench_screen(enum Q5Check which) {
+#if OPENQ5_REVISION >= 28
+	fan_only = which == FANCHECK;
+	show_nozzle = fan_only || which == FEED || which == HOTEND;
+#endif
 	box(0, 0, 320, 240, BACKGROUND);
 	box(0, 0, 320, 34, DARK);
 	label(12, 10, 2, "SUPERVISED TEST", WHITE, DARK);
@@ -718,7 +805,11 @@ void q5_bench_screen(enum Q5Check which) {
 		label(12, 50, 2, "FAN CHECK / 8 S", AMBER, BACKGROUND);
 		label(12, 71, 1, "WATCH BOTH FANS. HEAT AND MOTORS OFF.", WHITE, BACKGROUND);
 	} else if (which == HOTEND) {
+#if OPENQ5_REVISION >= 28
+		label(12, 50, 2, "NOZZLE / 215 C", AMBER, BACKGROUND);
+#else
 		label(12, 50, 2, "NOZZLE 60 THEN 215 C", AMBER, BACKGROUND);
+#endif
 		label(12, 71, 1, "PROBE OFF. HEATSINK FAN ON. NO MOTION.", WHITE, BACKGROUND);
 	} else
 #endif
@@ -778,8 +869,17 @@ void q5_bench_screen(enum Q5Check which) {
 		which == NOZZLE ? "NOZZLE PULSE 0.4 S" : "BED PULSE 0.7 S", AMBER, BACKGROUND);
 #endif
 	label(12, 84, 1, "KEEP CLEAR. STAY AT THE POWER SWITCH.", WHITE, BACKGROUND);
-	label(12, 104, 1, "HOLD UNTIL GREEN. RELEASE TO START.", WHITE, BACKGROUND);
-	label(12, 124, 1, "TOUCH AGAIN TO STOP. RESET FOLLOWS.", MUTED, BACKGROUND);
+#if OPENQ5_REVISION >= 28
+	if (show_nozzle) {
+		colors[0] = colors[1] = 0;
+		label(12, 104, 2, "NOZ       C BED       C", ACCENT, BACKGROUND);
+		label(12, 128, 1, "HOLD UNTIL GREEN. RELEASE TO START.", WHITE, BACKGROUND);
+	} else
+#endif
+	{
+		label(12, 104, 1, "HOLD UNTIL GREEN. RELEASE TO START.", WHITE, BACKGROUND);
+		label(12, 124, 1, "TOUCH AGAIN TO STOP. RESET FOLLOWS.", MUTED, BACKGROUND);
+	}
 	box(CANCEL_X, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT, HEADER);
 	label(44, 172, 2, "CANCEL", WHITE, HEADER);
 	q5_bench_prompt(0);
@@ -788,20 +888,27 @@ void q5_bench_screen(enum Q5Check which) {
 
 void q5_bench_running(void) {
 #ifdef OPENQ5_REFERENCE
-	box(12, 104, 296, 12, BACKGROUND);
-#if OPENQ5_REVISION >= 26
-	label(12, 104, 1, "KEEP CLEAR UNTIL RESET. BED OR NOZZLE MAY BE HOT.", AMBER, BACKGROUND);
-#elif OPENQ5_REVISION >= 25
-	label(12, 104, 1, "KEEP CLEAR UNTIL RESET. BED MAY BE HOT.", AMBER, BACKGROUND);
-#elif OPENQ5_REVISION >= 15
-	label(12, 104, 1, "KEEP CLEAR UNTIL THE MOTORS STOP.", AMBER, BACKGROUND);
-#elif OPENQ5_REVISION >= 13
-	label(12, 104, 1, "TWO APPROACHES THEN DOWN WITH OFFSETS.", AMBER, BACKGROUND);
-#elif OPENQ5_REVISION >= 10
-	label(12, 104, 1, "EACH TOWER UP. THEN ALL DOWN 10 MM.", AMBER, BACKGROUND);
-#else
-	label(12, 104, 1, "TWO MOVES UP AND DOWN. KEEP CLEAR.", AMBER, BACKGROUND);
+#if OPENQ5_REVISION >= 28
+	if (show_nozzle)
+		live_screen();
+	else
 #endif
+	{
+		box(12, 104, 296, 12, BACKGROUND);
+#if OPENQ5_REVISION >= 26
+		label(12, 104, 1, "KEEP CLEAR UNTIL RESET. BED OR NOZZLE MAY BE HOT.", AMBER, BACKGROUND);
+#elif OPENQ5_REVISION >= 25
+		label(12, 104, 1, "KEEP CLEAR UNTIL RESET. BED MAY BE HOT.", AMBER, BACKGROUND);
+#elif OPENQ5_REVISION >= 15
+		label(12, 104, 1, "KEEP CLEAR UNTIL THE MOTORS STOP.", AMBER, BACKGROUND);
+#elif OPENQ5_REVISION >= 13
+		label(12, 104, 1, "TWO APPROACHES THEN DOWN WITH OFFSETS.", AMBER, BACKGROUND);
+#elif OPENQ5_REVISION >= 10
+		label(12, 104, 1, "EACH TOWER UP. THEN ALL DOWN 10 MM.", AMBER, BACKGROUND);
+#else
+		label(12, 104, 1, "TWO MOVES UP AND DOWN. KEEP CLEAR.", AMBER, BACKGROUND);
+#endif
+	}
 #endif
 	box(9, 155, 302, 48, DANGER);
 	label(40, 172, 2, "TOUCH SCREEN TO STOP", BACKGROUND, DANGER);

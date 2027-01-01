@@ -5,6 +5,13 @@
 
 // Fixed stationary checks. Temperatures are tenths of a degree C.
 // FAN and the heating sequence are separate, single-use requests.
+#if OPENQ5_REVISION >= 28
+// Bed power stays off. A warm bed may still be cooling from a survey.
+static inline int q5_nozzle_inputs(int tool, int bed) {
+	return tool >= 50 && tool < 2250 && bed >= 50 && bed < 700;
+}
+#endif
+
 enum Q5HotendStage {
 	Q5_NOZ_IDLE, Q5_NOZ_FAN, Q5_NOZ_LOW, Q5_NOZ_HIGH, Q5_NOZ_HOLD,
 	Q5_NOZ_COOL, Q5_NOZ_DONE, Q5_NOZ_FAULT

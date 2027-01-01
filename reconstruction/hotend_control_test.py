@@ -14,13 +14,13 @@ FAN, LOW, HIGH, HOLD, COOL, DONE, FAULT = range(1, 8)
 
 
 class Nozzle:
-	def __init__(self, arm, fan=False):
+	def __init__(self, arm, fan=False, *, direct=False):
 		self.arm = arm
 		self.counter = 901
 		arm.set(STATE, bytes([0xab])*300)
 		arm.call("hotend_start", STATE, int(fan), self.counter)
 		self.read()
-		require(self.stage == (FAN if fan else LOW) and not (self.on or self.fan or self.ms))
+		require(self.stage == (FAN if fan else HIGH if direct else LOW) and not (self.on or self.fan or self.ms))
 
 	def read(self):
 		# Q5Thermal has a 40-byte prefix and two 60-byte regulators.

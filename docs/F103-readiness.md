@@ -25,11 +25,11 @@ A test in one row cannot close a different row. In particular, a successful USB 
 
 ## First print on the native controller
 
-**DEV-27 cannot print.** The Q5 has completed a two-pass home, a heated bed survey, a [stationary fan and nozzle test](F103-hotend.md#dev-26-on-the-q5) and a [stationary extruder command](F103-feed.md#first-stationary-feed). The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
+**DEV-28 cannot print.** The Q5 has completed a two-pass home, a heated bed survey, a [stationary fan and nozzle test](F103-hotend.md#dev-26-on-the-q5) and a [stationary extruder command](F103-feed.md#first-stationary-feed). The [file interpreter](F103-native-executor.md) can calculate four-axis movement and heater requests. Its file preview has no physical output driver.
 
 A proposed first test is a single 20 mm square outline centered on the bed. The initial test can use a fixed path and a measured center height. It does not need the complete stock application or a general SD print menu.
 
-1. DEV-27 enforces the [175 °C extrusion limit](F103-job-preview.md#dev-27-extrusion-limit). Its [fixed feed test](F103-feed.md) also checks the saved limits and the latest ADC window. The linked ARM tests use simulated sensors and motor signals.
+1. DEV-27 and DEV-28 enforce the [175 °C extrusion limit](F103-job-preview.md#dev-27-extrusion-limit). The [fixed feed test](F103-feed.md) also checks the saved limits and the latest ADC window. The linked ARM tests use simulated sensors and motor signals.
 2. Check the physical feed direction and filament movement at 215 °C. The first run confirmed the commands. Measure the actual feed distance separately before relying on 367 steps/mm.
 3. Establish the nozzle height at the center under the intended thermal conditions. Measure the physical clearance. The [four inner probe readings](F103-heated-survey.md#cold-and-heated-measurements) and the saved probe offset cannot supply that clearance by themselves.
 4. Verify the same square above the bed with extrusion off. Check the combined outputs and stop path before a supervised first layer. Keep the 208-point measurements separate from the nozzle height. Verify compensation before extending the test across the bed.
