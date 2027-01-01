@@ -217,6 +217,18 @@ def feed_only_cases(start, revision):
 			# target. Check the actual ARM operands below.
 			blocked = target <= 175 if revision == 27 else target == 170
 			yield slot, job, cold if blocked else "COMPLETE", (*home, 0 if blocked else 367)
+	if revision == 27:
+		# Approach the limit from above. Forward and reverse motion
+		# must stop at the first reading below the floor.
+		for slot, direction in (("A", 1), ("B", -1)):
+			for target in (175, 176):
+				length = direction if target == 175 else -direction
+				setup = wait+f"M109 R{target}\n".encode("ascii")
+				job = start+setup+feed.replace(b"E1 ", f"E{length} ".encode("ascii"))
+				if target == 175:
+					yield slot, job, "EXTRUSION TEMP LOST", (*home, 201)
+				else:
+					yield slot, job, "COMPLETE", (*home, 367)
 
 
 def pla_paths(model, folder, raw, slots, names, *, revision):
@@ -248,7 +260,8 @@ def pla_paths(model, folder, raw, slots, names, *, revision):
 			board = ref.ReferenceBoard(image, names, 0x8552).boot(slot)
 		fixture(board, job)
 		at_gate = []
-		if revision == 27 and (b"M109 S175\n" in job or b"M109 S176\n" in job):
+		if revision == 27 and any(command in job for command in
+				(b"M109 S175\n", b"M109 S176\n", b"M109 R175\n", b"M109 R176\n")):
 			_, symbols = unpack_slot((TARGETS[revision][0]/(slot+".elf")).read_bytes(), slot)
 			address = symbols["q5_extrusion_ready"] & ~1
 
@@ -268,6 +281,11 @@ def pla_paths(model, folder, raw, slots, names, *, revision):
 			require(at_gate == [(1750, 1740)], at_gate)
 		if revision == 27 and b"M109 S176\n" in job:
 			require(at_gate[0] == (1760, 1750) and all(t >= 1750 for _, t in at_gate), at_gate)
+		if revision == 27 and b"M109 R175\n" in job:
+			require(at_gate[0] == (1750, 1758) and at_gate[-1] == (1750, 1749)
+				and all(t >= 1750 for _, t in at_gate[:-1]), at_gate)
+		if revision == 27 and b"M109 R176\n" in job:
+			require(at_gate[0] == (1760, 1768) and min(t for _, t in at_gate) == 1753, at_gate)
 		require(observed == result, slot, observed, result)
 		board.expect("STATUS", LOCKS, "ok")
 		board.expect("M114", "Position unknown. Not homed.", "ok")

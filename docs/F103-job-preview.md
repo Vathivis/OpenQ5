@@ -122,6 +122,8 @@ Both the requested and measured temperatures must reach 175 °C. Three fresh rea
 | 175 °C | 174.0 °C | `COLD EXTRUSION`, zero steps |
 | 176 °C | 175.0 °C | Complete, 367 steps |
 
+The [preview tests](../reconstruction/preview_job_test.py) also approach the limit from 215 °C. With `M109 R175`, the simulated sensor read 175.8 °C at the start of the move. The first reading below the limit was 174.9 °C. Both the forward and reverse moves stopped at 201 of 367 steps with `EXTRUSION TEMP LOST`. With `M109 R176`, the lowest reading during the move was 175.3 °C. Both moves completed. The PC and the two linked ARM slots agreed.
+
 These readings describe the simulated ramp. A separate [controller test](../reconstruction/feed_control_test.py) accepts 175.0 °C at both inputs. It rejects 174.9 °C at either input. The [physical extruder check](F103-feed.md) has a fixed target of 215 °C and cannot execute this file.
 
 ## What runs
