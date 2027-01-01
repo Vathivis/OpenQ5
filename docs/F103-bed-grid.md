@@ -2,7 +2,7 @@
 
 DEV-17 through DEV-24 can measure 100 switch positions on the FLSUN Q5. DEV-22 through DEV-24 also have a separate 208-point test. A complete survey returns the results to the PC. The printer keeps its previous settings. This test does not apply compensation, save an offset, move the extruder or heat the printer.
 
-[DEV-23 passed the 72 MHz test](#dev-23-on-the-q5) in slot A. [DEV-22](#dev-22-on-the-q5) remains in B. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
+[DEV-24 completed the 208-point survey](#first-complete-208-point-survey) in slot B. [DEV-23](#dev-23-on-the-q5) remains in A. [DEV-21 completed the full 10 × 10 survey](#full-grid-on-the-q5) in slot A. DEV-17 completed a [two-stage center test](#two-stage-center-result) and [stopped at point 94](#stop-at-point-94) of the grid. [DEV-15 completed two separate center runs](F103-center.md#physical-center-results). DEV-16 stayed offline.
 
 ## DEV-22 three-ring survey
 
@@ -281,6 +281,35 @@ The [route test](../reconstruction/grid_route_test.py) covers 18 combinations of
 The [linked center test](../reconstruction/repeat_center_board_test.py) used a first height of 1,547 and a second height of 1,546. It observed 15,135 steps down, 160 up, 161 down and 15,136 up. The full report had 31,794 groups and 31,817 sensor windows. The test clock initially charged 200 µs per timer read. A heartbeat caused a modeled 5,200 µs interval before the next pulse. The firmware stopped at its 5,000 µs limit. The corrected idle wait starts at the same timer sample as the firmware. The center model charges 80 µs per read. An injected 1,200 µs delay still prevented the pulse.
 
 The [linked grid test](../reconstruction/grid_board_test.py) derives both probe contacts from the simulated GPIO edges. The development run reached 60 of 100 positions with no assertion failure before we stopped the run to use faster checks. It did not produce a final linked grid report. The duplicate package run also stopped early. The full ARM algorithm test above completed separately. A missing release, a displaced second contact and a loss of the USB heartbeat on the second approach each blocked publication. The [PC tests](../reconstruction/repeat_client_test.py) check center results and the long grid heartbeat. The [grid receiver tests](../reconstruction/grid_client_test.py) check the 100 CSV coordinates and reject all 36 single-line drops and duplications after the start report. These models do not measure physical timing or motion.
+
+## DEV-24 on the Q5
+
+On 31 December 2026 the Q5 accepted the 73,824-byte USB image in slot B. Confirmation took 3.478 seconds. The monitor and application both selected B, sequence 24, CRC `596F563F`. Slot A retained DEV-23. The saved tower trims remained 26, 18 and 0 steps. The saved home, XY and probe speeds remained 30, 15 and 2 mm/s.
+
+With outputs locked, the longest of 160 sensor checks took 2,414 µs at 8 MHz and 243 µs at 72 MHz. The fast test reported `CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9`. The watchdog restarted the controller at 8 MHz. All four switches were open. The USB serial port reported no errors or dropped bytes.
+
+The first 208-point request ended with `PANEL TIMEOUT` before `START`. The PC sent 1,088 heartbeats. The longest gap was 63.74 ms. The controller reported locked outputs and no serial errors. It restarted in B with all switches open. No movement or measurement occurred.
+
+The next request reached `START`. The operator switched off the printer during the survey. The PC lost the serial connection 593.37 seconds into the request. It had sent 10,691 heartbeats with a maximum gap of 67.28 ms. No rows arrived before power went off. The survey stores intermediate heights in RAM, so the next run had to start at the first point.
+
+On 1 January 2027 the Q5 restarted from slot B. The 72 MHz watchdog check passed with a maximum of 244 µs for 160 sensor windows. One survey request then ended with `PANEL SENSOR` before motion. The controller did not report the rejected ADC values. After restart, 60 temperature pairs passed. The lowest nozzle and bed readings were 13.2 °C and 12.6 °C.
+
+### First complete 208-point survey
+
+On 1 January 2027 the Q5 completed the [three-ring route](#dev-22-three-ring-survey). The PC sent one `BENCH RINGS` request. The 836.41 seconds included the approval screen, two-pass home, both contacts at each point, return and restart. The nozzle and bed readings before motion were 14.7 °C and 13.5 °C. Both heaters stayed off.
+
+| Area | Points | Lowest contact (mm) | Highest contact (mm) |
+| --- | ---: | ---: | ---: |
+| Inner grid through 77 mm | 100 | 18.7875 | 19.3875 |
+| 83 mm ring | 36 | 18.7125 | 19.2750 |
+| 89 mm ring | 36 | 18.6250 | 19.2625 |
+| 95 mm ring | 36 | 18.5500 | 19.2250 |
+
+The four inner points averaged **19.334375 mm**. The full range was **0.8375 mm**. The lowest contact was visit 191 at X +27.2375, Y −91.0000 mm. The previous [100-point survey](#full-grid-on-the-q5) also measured 18.5500 mm at its lowest point, 2.94 mm away. The two locations differ. This comparison cannot establish repeatability at one coordinate.
+
+The PC checked all 208 slow readings against the serial report. They account for 106,285 steps down and the same number up during probing. There were 191,217 horizontal pulse groups and 14,802 steps each way between the parked and survey heights. With homing, the total was 448,439 pulse groups. The longest of 450,148 sensor windows took 246 µs. The first pair was outside the cold range in 55,229 windows. The controller reported no slow windows or late step warnings. The largest step delay was 94 µs.
+
+The PC sent 15,259 heartbeats with a maximum gap of 64.19 ms. The Q5 locked the outputs, restarted in B and reported all switches open. The serial port reported no errors or dropped bytes. The controller cleared the position. The PC saved the CSV. This run did not change the stored calibration or apply compensation.
 
 ## DEV-23 on the Q5
 
