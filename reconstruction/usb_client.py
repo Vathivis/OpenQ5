@@ -399,14 +399,26 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 
 
 class SerialLink:
-	def __init__(self, port, pause=time.sleep, *, quick_blocks=False):
+	def __init__(self, port, pause=time.sleep, *, quick_blocks=False, block_writes=False):
+		require(not block_writes or port.stopbits == 2, "USB block writes require two stop bits")
 		self.port = port
 		self.pause = pause
 		self.quick_blocks = quick_blocks
+		self.block_writes = block_writes
+
+	def slow_down(self):
+		# Keep the fallback through the flash pass. Do not reopen the
+		# port or change its framing while the monitor has a transfer.
+		self.quick_blocks = self.block_writes
+		self.block_writes = False
 
 	def send(self, line):
-		# USB1 polls USART3. Entire CH340 bursts caused ERR LINE on the Q5.
-		# Space the characters but keep the packet and its CRC unchanged.
+		# With two stop bits the CH340 can send a complete data line.
+		# Commands and confirmation retain their measured pacing.
+		if self.block_writes and line.startswith("!D"):
+			data = (line+"\n").encode("ascii")
+			require(self.port.write(data) == len(data), "Short USB block write")
+			return
 		delay = 0.0024 if line.startswith("!") else 0.0012
 		# The short confirmation goes to the running touch application.
 		# Its first 2.4 ms transfer timed out. A 0.65 ms interval succeeded.
@@ -468,9 +480,7 @@ class SerialLink:
 					return row
 			if rejected_line:
 				if line.startswith("!D"):
-					# Keep the longer spacing for all following data blocks,
-					# including the write pass after the RAM verification.
-					self.quick_blocks = False
+					self.slow_down()
 				require(attempt < 7, "Repeated serial line errors")
 				self.pause(0.13)
 				continue
@@ -478,7 +488,7 @@ class SerialLink:
 			# The transfer code separately handles duplicate data blocks.
 			if not query:
 				if line.startswith("!D"):
-					self.quick_blocks = False
+					self.slow_down()
 				break
 			self.pause(0.13)
 			self.port.write(b"\n")
@@ -487,25 +497,36 @@ class SerialLink:
 		raise TimeoutError(f"USB response incomplete ({len(partial)} trailing bytes)")
 
 
-def main():
+def update_link(device, *, mode="block"):
+	"""Configure a closed port so DTR and RTS stay off when it opens."""
 	import serial
+	require(mode in ("block", "quick", "slow"), "Unknown USB transfer mode")
+	stopbits = serial.STOPBITS_TWO if mode == "block" else serial.STOPBITS_ONE
+	port = serial.Serial(port=None, baudrate=115200, stopbits=stopbits, timeout=0.25, write_timeout=2)
+	port.dtr = port.rts = False
+	port.port = device
+	return SerialLink(port, quick_blocks=mode == "quick", block_writes=mode == "block")
+
+
+def main():
 	from serial.tools.list_ports import comports
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("action", choices=("status", "check", "install", "recover"))
 	parser.add_argument("--port", required=True, help="Q5 CH340 port, for example COM7")
 	parser.add_argument("--release", choices=RELEASES, default="usb1", help="Reviewed slot pair for check or install")
-	parser.add_argument("--quick-blocks", action="store_true",
-		help="Try 0.65 ms per data character. A line error or timeout restores 2.4 ms.")
+	pacing = parser.add_mutually_exclusive_group()
+	pacing.add_argument("--quick-blocks", dest="mode", action="store_const", const="quick",
+		help="Use legacy 8N1 with a 0.65 ms data delay instead of default 8N2 block writes.")
+	pacing.add_argument("--slow-blocks", dest="mode", action="store_const", const="slow",
+		help="Use original 8N1 with a 2.4 ms data delay.")
 	args = parser.parse_args()
 	slots = load_bundle(release=args.release) if args.action in ("install", "check") else None
 	found = [p for p in comports() if p.device.casefold() == args.port.casefold()
 		and (p.vid, p.pid) == (0x1a86, 0x7523)]
 	require(len(found) == 1, "Specified Q5 CH340 port not present")
-	port = serial.Serial(port=None, baudrate=115200, timeout=0.25, write_timeout=2)
-	port.dtr = port.rts = False
-	port.port = found[0].device
-	with port:
-		link = SerialLink(port, quick_blocks=args.quick_blocks)
+	mode = (args.mode or "block") if slots else "slow"
+	link = update_link(found[0].device, mode=mode)
+	with link.port as port:
 		# Leave time for the startup monitor and diagnostic display.
 		time.sleep(3.2)
 		port.reset_input_buffer()
@@ -515,9 +536,15 @@ def main():
 		if args.action == "status":
 			print(status(link))
 			return
+		started = time.monotonic()
+		phase = "RAM"
 		def progress(n, total):
+			nonlocal phase
 			if n == total or n%4096 == 0:
-				print("Transferred", n, "of", total, flush=True)
+				elapsed = time.monotonic()-started
+				print(f"{phase} {n} of {total} bytes, {elapsed:.1f} s total", flush=True)
+			if n == total:
+				phase = "Flash"
 		result = update(link, slots, install=args.action == "install", progress=progress, release=args.release)
 		print("Confirmed default" if args.action == "install" else "RAM check passed. Default unchanged.", result)
 

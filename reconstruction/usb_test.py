@@ -79,6 +79,168 @@ class Cable:
 		self.pending.clear()
 
 
+class BlockCable(Cable):
+	"""Check bulk writes at the PC boundary and pass the same bytes to the ARM monitor."""
+	stopbits = 2
+
+	def __init__(self, board):
+		super().__init__(board)
+		self.blocks = []
+
+	def client(self):
+		return SerialLink(self, pause=self.delays.add, block_writes=True)
+
+	def write(self, data):
+		if len(data) == 1:
+			return super().write(data)
+		check(not self.partial and not self.pending and data.startswith(b"!D"))
+		check(data.endswith(b"\n") and data.count(b"\n") == 1 and len(data) <= 531)
+		self.blocks.append(data)
+		self.partial.extend(data[:-1])
+		super().write(b"\n")
+		return len(data)
+
+
+def serial_modes():
+	from types import SimpleNamespace
+	from unittest.mock import patch
+	from usb_client import update_link
+
+	# Use a stand-in for the optional pyserial dependency. Opening with
+	# asserted control lines can restart the Q5 before the first query.
+	def closed(**settings):
+		check(settings["port"] is None and settings["baudrate"] == 115200)
+		return SimpleNamespace(**settings)
+
+	serial = SimpleNamespace(Serial=closed, STOPBITS_ONE=1, STOPBITS_TWO=2)
+	with patch.dict(sys.modules, {"serial": serial}):
+		for mode in (None, "block", "quick", "slow"):
+			link = update_link("SIM") if mode is None else update_link("SIM", mode=mode)
+			check(link.port.port == "SIM" and link.port.dtr is False and link.port.rts is False)
+			check(link.block_writes == (mode in (None, "block")) and link.quick_blocks == (mode == "quick"))
+			check(link.port.stopbits == (2 if link.block_writes else 1))
+		check("Unknown USB transfer mode" in rejected(update_link, "SIM", mode="unknown"))
+	print("PASS closed 115200 port, control lines, default block mode and legacy 8N1 modes", flush=True)
+
+
+def block_pacing():
+	from unittest.mock import patch
+
+	class Wire(BlockCable):
+		def __init__(self, responses):
+			super().__init__(None)
+			self.responses = deque(responses)
+			self.times, self.intervals = [], []
+
+		def write(self, data):
+			if len(data) != 1:
+				check(data.startswith(b"!D") and data.endswith(b"\n"))
+				self.blocks.append(data)
+			self.partial.extend(data)
+			if data.endswith(b"\n"):
+				self.records.append(bytes(self.partial))
+				self.partial.clear()
+				self.intervals.append(set(self.times))
+				self.times.clear()
+				reply = self.responses.popleft()
+				if reply:
+					self.pending.append(reply)
+			return len(data)
+
+		def delay(self, seconds):
+			if seconds != .13:
+				self.times.append(seconds)
+
+	part = bytes(range(256))
+	line = packet("D00000000"+part.hex().upper())
+	frame = (line+"\n").encode()
+	ack = b"OK D 00000100\r\n"
+	check(len(frame) == 531)
+	w = Wire([b"ERR LINE\r\n", b"ERR LINE\r\n", ack, b"OK W\r\n", ack])
+	link = SerialLink(w, pause=w.delay, block_writes=True)
+	check(link.request(line) == ack.decode().strip())
+	check(link.request("!W") == "OK W" and link.request(line) == ack.decode().strip())
+	check(w.blocks == [frame] and w.records == [frame, frame, frame, b"!W\n", frame])
+	check(w.intervals == [set(), {.00065}, {.0024}, {.0024}, {.0024}] and not link.block_writes and not link.quick_blocks)
+	w = Wire([None, ack])
+	link = SerialLink(w, pause=w.delay, block_writes=True)
+	with patch("usb_client.time.monotonic", side_effect=(0, 0, 4)):
+		try:
+			link.request(line)
+		except TimeoutError:
+			check(not link.block_writes and link.quick_blocks)
+		else:
+			raise AssertionError("Missing data reply")
+	check(link.request(line) == ack.decode().strip() and w.records == [frame, frame])
+	check(w.intervals == [set(), {.00065}])
+	with patch.object(w, "write", return_value=len(frame)-1) as short:
+		check("Short USB block write" in rejected(w.client().request, line))
+		short.assert_called_once_with(frame)
+	w.stopbits = 1
+	check("two stop bits" in rejected(w.client))
+	item = Image("B", 2, len(part), zlib.crc32(part))
+	for reply, reason in ((b"OK D 00000101\r\n", "Wrong block acknowledgement"), (b"ERR Q5\r\n", "ERR Q5")):
+		w = Wire([b"OK V\r\n", reply])
+		check(reason in rejected(transfer, w.client(), item, part, False))
+		check(w.blocks == [frame] and len(w.records) == 2)
+	w = Wire([b"OK V\r\n", ack, b"CHECKED 00000000\r\n"])
+	check("Final checksum mismatch" in rejected(transfer, w.client(), item, part, False))
+	check(w.blocks == [frame] and len(w.records) == 3 and w.records[-1].startswith(b"!F"))
+	print("PASS block writes, short write, wrong ACK, bad CRC, lost reply and two pacing fallbacks", flush=True)
+
+
+def block_update(raw, slots, names):
+	first, second = target(slots, "A", 1), target(slots)
+	b = start(raw, names, first, 0x8552)
+	active = b.flash_snapshot("A")
+	cable = BlockCable(b)
+	check(update(cable.client(), slots, install=True) == second)
+	data = slots["B"]
+	expected = [(packet(f"D{i:08X}"+data[i:i+256].hex().upper())+"\n").encode()
+		for i in range(0, len(data), 256)]
+	check(cable.blocks == expected+expected and len(expected[-1]) < 531)
+	check(b.flash_snapshot("A") == active and b.flash_snapshot("B")[PREFIX:PREFIX+len(data)] == data)
+	check(b.erase == pages(len(data)) and b.flash_snapshot("B")[:32] == header("B", data, 2))
+	check(status(cable.client()).startswith("OpenQ5 USB APP B sequence 2 "))
+	print("PASS bulk RAM and flash packets match, protected slot intact and ARM default confirmed", flush=True)
+
+
+def lost_flash_ack(raw, slots, names):
+	from itertools import count
+	from unittest.mock import patch
+
+	# Lose the first reply after the monitor actually programs data.
+	# The retry must repeat that line without a second erase or program.
+	class LostReply(BlockCable):
+		lost = None
+		retried = False
+
+		def read_until(self, sep, limit):
+			reply = super().read_until(sep, limit)
+			if not reply.startswith(b"OK D ") or not self.board.program:
+				return reply
+			state = self.records[-1], reply, self.board.erase, self.board.program
+			if self.lost is None:
+				self.lost = state
+				return b""
+			if not self.retried:
+				check(state == self.lost and self.records[-2] == self.records[-1])
+				self.retried = True
+			return reply
+
+	first = target(slots, "A", 1)
+	b = start(raw, names, first)
+	active = b.flash_snapshot("A")
+	cable = LostReply(b)
+	link = cable.client()
+	with patch("usb_client.time.monotonic", side_effect=count(step=0.1)):
+		check(update(link, slots, install=True) == target(slots))
+	check(cable.retried and link.quick_blocks and not link.block_writes and .00065 in cable.delays)
+	check(b.erase == pages(len(slots["B"])) and b.flash_snapshot("A") == active)
+	check(b.flash_snapshot("B")[PREFIX:PREFIX+len(slots["B"])] == slots["B"])
+	print("PASS lost flash reply, duplicate acknowledged without a second erase or program", flush=True)
+
+
 def pacing():
 	# Data is the only traffic that changes. On a rejected line the PC
 	# must resend the same bytes more slowly and keep the slower setting.
@@ -402,6 +564,10 @@ def verify():
 	for slot in slots:
 		validate(slot, slots[slot])
 	pacing()
+	serial_modes()
+	block_pacing()
+	block_update(raw, slots, names)
+	lost_flash_ack(raw, slots, names)
 	fragmented_replies()
 	bundles(slots)
 	print("PASS USB archive and five invalid bundles", flush=True)
