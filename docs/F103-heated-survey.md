@@ -24,6 +24,35 @@ Check the physical response and sensor channel before the full survey. The firmw
 - A missed temperature update over 125 ms, a serial error, a missing heartbeat for 500 ms, a panel stop, an ADC fault, an output mismatch or a failed motion check ends the test. The firmware clears PA0 before common shutdown. The PC checks the watchdog restart and zero power reports before it releases the heights. GPIO checks cannot establish the voltage at a heater connector.
 - At 72 MHz the 24-bit timer wraps after 1.864 seconds. DEV-25 uses 3200 watchdog counts at LSI/16. For the [specified 30–60 kHz LSI range](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf#page=63) the interval is about 0.853–1.707 seconds. The previous 3600 counts could exceed one timer wrap. The independent watchdog does not depend on USB traffic.
 
+## DEV-25 on the Q5
+
+On 1 January 2027 the USB updater checked the 76,692-byte image in RAM and wrote it to slot A. The Q5 confirmed sequence 25 with CRC `B6705A03`. Slot B retained DEV-24. The 72 MHz check completed 160 sensor windows with a maximum of 246 µs. The watchdog restarted the controller with zero heater targets and power readings. The idle bed reading was 15.0 °C. The operator reported 17.2 °C ambient. This difference is not a calibration correction.
+
+### Stationary bed check
+
+The Q5 accepted one `BENCH CHECKBED` request. The bed controller measured 15.6 °C at the start. It requested power for 9.618 seconds. The bed reading peaked at 20.7 °C during the 20.038-second check and ended at 20.4 °C. The nozzle readings in the one-second reports stayed between 16.7 and 17.4 °C. The controller reported zero motion groups and locked the outputs. Eight readings after the watchdog restart ranged from 20.0 to 21.1 °C at the bed. The target and power reports were zero.
+
+### Heated survey
+
+The PC sent one `BENCH HOTRINGS` request. The bed started at 20.3 °C. Warmup and the hold took 384.699 seconds. Homing, probing and the return took 768.406 seconds. The full request took 1,170.21 seconds including panel approval and restart. During motion the control loop recorded **7,371 bed readings from 64.5 to 65.8 °C, with a mean of 65.11 °C**. The longest interval was 111 ms. The five-second nozzle readings stayed between 17.0 and 22.0 °C over the full test.
+
+The controller reported 102,021 probe steps in each direction, 191,217 horizontal pulse groups and 14,802 steps each way between the parked and survey heights. With homing, the total was 427,467 groups. No timing warnings occurred. The PC sent 20,948 heartbeats with a maximum gap of 88.21 ms. The controller locked the outputs, restarted in A and reported the switches open. The serial port reported no errors or dropped bytes. After the restart the bed read 64.4 °C. Eight follow-up checks over 56.2 seconds showed zero heater targets and power. The bed cooled from 62.7 to 58.9 °C during these checks.
+
+### Cold and heated measurements
+
+The PC checked the 22 height rows from each USB report against the two CSV files and paired all 208 positions in the same visit order. The [cold run](F103-bed-grid.md#first-complete-208-point-survey) started at 13.5 °C on the bed sensor. The cold firmware did not collect a temperature average during motion. Both runs used endstop trims of 26, 18 and 0 steps. Visit numbers here start at 1. The CSV `order` field starts at 0.
+
+| Measurement | Cold (mm) | Heated (mm) | Change (mm) |
+| --- | ---: | ---: | ---: |
+| Mean of the four innermost points | 19.334375 | 19.600000 | +0.265625 |
+| Highest minus lowest contact | 0.8375 | 0.7875 | −0.0500 |
+| Visit 143 relative to center, X −89, Y 0 | −0.234375 | −0.275000 | −0.040625 |
+| Visit 191 relative to center, X +27.2375, Y −91 | −0.784375 | −0.750000 | +0.034375 |
+
+Every contact was higher in the heated run. The raw changes ranged from +0.1875 to +0.3000 mm. At visit 143 the contact rose by 0.2250 mm. The center rose by 0.265625 mm, so the left edge was 0.040625 mm lower **relative to the center**. Visits 142 and 144 also fell relative to the center, by 0.053125 and 0.040625 mm. The largest relative drop was 0.078125 mm near the rear at visits 170 and 208. All 20 positions with a relative change of at least 0.05 mm in magnitude were on the outer rings.
+
+Visit 191 was the lowest contact in both runs. The measured range decreased by four probe steps. This pair of runs cannot separate bed expansion, probe and frame effects, or homing variation. The test did not change the stored map or the probe offset.
+
 ## Compare two PC exports
 
 Use the same probe, mounting position, geometry, switches and survey pattern for both runs. The comparison checks the CSV schema, XY coordinates, visit order, contact steps and derived fields for every point. It refuses to overwrite an existing output.

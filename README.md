@@ -4,7 +4,7 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
-**[DEV-25 adds a supervised 65 °C bed survey](docs/F103-heated-survey.md).** It uses the same 208 points as DEV-24. The nozzle heater stays off. The bed stays under temperature control through the return. The [comparison tool](reconstruction/compare_surveys.py) reports both the change in contact height and the change in shape relative to the center. This is a development test.
+**[DEV-25 completed the 65 °C survey on the Q5](docs/F103-heated-survey.md#heated-survey).** The bed averaged 65.11 °C during motion. The PC [compared all 208 points](docs/F103-heated-survey.md#cold-and-heated-measurements) with the cold run. The four inner points rose by 0.266 mm on average. The full range decreased from 0.8375 to 0.7875 mm. Both runs had the same lowest point. The controller returned, locked the outputs and restarted. The [comparison tool](reconstruction/compare_surveys.py) leaves the saved calibration unchanged.
 
 **[The Q5 completed the 208-point survey](docs/F103-bed-grid.md#first-complete-208-point-survey).** DEV-24 measured 100 inner positions and 36 positions on each of three outer rings. The PC verified all 208 second contacts. Heights ranged from 18.5500 to 19.3875 mm. The Q5 returned and restarted with the outputs locked. The survey left the saved calibration unchanged.
 
