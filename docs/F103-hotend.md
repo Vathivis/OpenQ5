@@ -50,6 +50,8 @@ The [ARM controller tests](../reconstruction/hotend_control_test.py) use a synth
 
 The USB client accepts DEV-26 over a confirmed DEV-25. The update test starts with A25 and B24. It writes the new application to B and keeps A25 available.
 
+The first offline update reached the emulator limit of 16 million instructions during the final checksum. The application had written its confirmation word. It still had 1,116 bytes to check. The same run returned `OK K` in fewer than 125,000 more instructions with no further flash writes. The [emulator](../reconstruction/usb_model.py) now permits 18 million instructions for a confirmation. This change leaves other commands, explicit test limits and the real USB timeout unchanged.
+
 | Application | Bytes | CRC32 | SHA-256 |
 | --- | ---: | --- | --- |
 | A | 79,676 | `E41C0961` | `af3e999b03f98987eb8caeffbefdc0ee1bfbc7d49dd37d83040cb3a8bf79c45a` |

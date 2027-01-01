@@ -86,7 +86,12 @@ class Machine(Board):
 		self.program += 1
 		self.busy, self.flags = 1, 4 if self.failed == "program" else 32
 
-	def transact(self, data=b"", *, errors=None, budget=16000000):
+	def transact(self, data=b"", *, errors=None, budget=None):
+		# Confirmation checks the old slot once and the new slot before
+		# and after writing the marker. DEV-25 to DEV-26 needs just over
+		# 16 million instructions. Keep explicit test limits unchanged.
+		if budget is None:
+			budget = 18_000_000 if data.startswith(b"!K") else 16_000_000
 		start = self.u.reg_read(arm.UC_ARM_REG_PC) | 1 if self.started else self.start
 		self.started = True
 		self.empty = 0
