@@ -19,7 +19,7 @@ uv run --python 3.15t reconstruction/preview_job.py "C:\Jobs\part.gcode" --profi
 - `--profile` runs the survey on the model surface before the job. The points are synthetic. Each run starts with a new model.
 - `--correct` applies that map from the start of the job. Without this option, correction starts off. A file can switch it with `M323 S1` or `M323 S0`. It cannot enable correction without a completed map.
 - The model stops at the first pause. To start over and continue through all virtual pauses, add `--resume-pauses`.
-- The default is DEV-27. Select `--revision 26`, `--revision 14` or `--revision 13` to reproduce earlier file checks. The PC selection does not change the [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller).
+- The default is DEV-28. Select `--revision 27`, `--revision 26`, `--revision 14` or `--revision 13` to reproduce earlier file checks. The PC selection does not change the [firmware on the printer](F103-readiness.md#first-print-on-the-native-controller).
 - `--json` returns the selected revision, the complete survey and job reports and the number of pauses resumed.
 
 ## Read the result
@@ -125,6 +125,19 @@ Both the requested and measured temperatures must reach 175 °C. Three fresh rea
 The [preview tests](../reconstruction/preview_job_test.py) also approach the limit from 215 °C. With `M109 R175`, the simulated sensor read 175.8 °C at the start of the move. The first reading below the limit was 174.9 °C. Both the forward and reverse moves stopped at 201 of 367 steps with `EXTRUSION TEMP LOST`. With `M109 R176`, the lowest reading during the move was 175.3 °C. Both moves completed. The PC and the two linked ARM slots agreed.
 
 These readings describe the simulated ramp. A separate [controller test](../reconstruction/feed_control_test.py) accepts 175.0 °C at both inputs. It rejects 174.9 °C at either input. The [physical extruder check](F103-feed.md) has a fixed target of 215 °C and cannot execute this file.
+
+## DEV-28 feed direction
+
+The PC and both linked DEV-28 slots agreed on 26 file results. These include the four square cases, 16 feed checks, four cooling cases and two changes of direction. The test read the direction bit at [each simulated step acknowledgment](../firmware/f103/pulse_clock.c) on the ARM controller. The PC report still counts steps in both directions together.
+
+| Virtual file at 215 °C | Forward | Reverse | Total | Net |
+| --- | ---: | ---: | ---: | ---: |
+| Relative extrusion on A, +1 mm then −1 mm | 367 | 367 | 734 | 0 |
+| Absolute extrusion on B, from 0 to 1 mm and back to 0 | 367 | 367 | 734 | 0 |
+| 20 mm square on B, four sides at 0.700 mm each | 1,027 | 0 | 1,027 | 1,027 |
+| Same square on A, stop after one side | 256 | 0 | 256 | 256 |
+
+In the first two files the test requires all 367 forward events before the first reverse event. A total of 734 alone would also accept the wrong direction. The file preview leaves the motor outputs locked. The [stationary feed test](F103-feed.md#check-the-filament-direction) uses a separate driver and needs a physical measurement.
 
 ## What runs
 

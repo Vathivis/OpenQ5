@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise DEV-27 feed through the linked ARM monitor and modeled GPIO."""
+"""Exercise DEV-27 and DEV-28 feeds through the linked ARM monitor and modeled GPIO."""
 from ctypes import c_int32
 from itertools import pairwise
 from pathlib import Path
@@ -200,6 +200,14 @@ class Board(nozzle.Board):
 
 	def read(self, u, access, addr, width, value, context):
 		super().read(u, access, addr, width, value, context)
+		# Hold the physical DIR input high while leaving its programmed
+		# low latch intact. The mismatch can precede enable or follow a pulse.
+		if addr == D+8 and self.fault in ("feed direction start", "feed direction running"):
+			before = self.fault == "feed direction start" and self.enable_start is None
+			during = self.fault == "feed direction running" and self.enable_on and len(self.rises) >= FAULT_EDGE
+			if (before or during) and self.guard.held(DIR):
+				self.put(addr, self.get(addr) | (1 << DIR[1]), 4)
+				self.bad_readback = True
 		if addr == B+8 and self.fault == "feed readback" and self.enable_on and len(self.rises) >= FAULT_EDGE:
 			check(not self.get(B+12) & 8, "Readback injection requires a low E0 enable latch")
 			self.put(addr, self.get(addr) | 8, 4)
@@ -368,6 +376,10 @@ def complete(image, slot):
 def active_fault(image, slot, seed, fault, reason):
 	b = fixture(image, slot, fault, seed)
 	run(b, reason)
+	if fault == "feed direction start":
+		check(b.bad_readback and b.enable_start is None and not b.rises and not b.falls)
+		print("PASS", slot, "wrong direction input before enable, driver stayed off and no pulses", flush=True)
+		return
 	if fault == "feed cold entry":
 		check(not b.rises and not b.falls and b.enable_start is not None and b.enable_end is not None)
 		check(0 <= b.enable_end-b.enable_start <= 2*nozzle.POLL_US, "E0 stayed enabled after a cold reading")
@@ -381,7 +393,7 @@ def active_fault(image, slot, seed, fault, reason):
 		expected = COUNT if fault == "feed last readback" else b.fault_edge
 		check(len(b.rises) == expected and b.enable_end-b.rises[-1][0] <= 2*nozzle.POLL_US,
 			"Feed continued after fault", fault, len(b.rises), b.enable_end-b.rises[-1][0])
-	if fault in ("feed readback", "feed last readback"):
+	if fault in ("feed readback", "feed last readback", "feed direction running"):
 		check(b.bad_readback)
 	elif fault == "feed DMA":
 		check(b.dma.injected == 1)
@@ -430,6 +442,7 @@ def verify(image, *, directory=None, slot=None, revision=27):
 			preflight(image, name)
 			for fault, reason in (("feed stop", "LINK"), ("feed link", "LINK"), ("feed touch", "PANEL"),
 					("feed DMA", "ADC DMA"), ("feed readback", "FEED PINS"), ("feed last readback", "FEED PINS"),
+					("feed direction start", "FEED DIR"), ("feed direction running", "FEED PINS"),
 					("feed cold", "FEED TEMP"), ("feed cold entry", "FEED TEMP")):
 				active_fault(image, name, seed, fault, reason)
 			if revision == 28:

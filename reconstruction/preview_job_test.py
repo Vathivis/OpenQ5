@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Compare PC job previews with linked DEV-13, DEV-14, DEV-26 and DEV-27 ARM images. No physical I/O."""
+"""Compare PC job previews with linked DEV-13, DEV-14 and DEV-26 through DEV-28 ARM images. No physical I/O."""
 import json
 from pathlib import Path
 import subprocess
@@ -198,7 +198,7 @@ def final_pauses(model, folder, raw, slots, names):
 
 
 def feed_only_cases(start, revision):
-	# Keep DEV-26's lower threshold reproducible. DEV-27 must refuse
+	# Keep DEV-26's lower threshold reproducible. Later builds must refuse
 	# a settled temperature below the stock 175 C minimum.
 	feed = b"G1 E1 F30\nM400\nM104 S0\nM84\n"
 	wait = b"M109 S215\n"
@@ -215,9 +215,9 @@ def feed_only_cases(start, revision):
 			job = start+f"M109 S{target}\n".encode("ascii")+feed
 			# At the first in-band wait, this ramp is still 1 C below
 			# target. Check the actual ARM operands below.
-			blocked = target <= 175 if revision == 27 else target == 170
+			blocked = target <= 175 if revision >= 27 else target == 170
 			yield slot, job, cold if blocked else "COMPLETE", (*home, 0 if blocked else 367)
-	if revision == 27:
+	if revision >= 27:
 		# Approach the limit from above. Forward and reverse motion
 		# must stop at the first reading below the floor.
 		for slot, direction in (("A", 1), ("B", -1)):
@@ -238,6 +238,7 @@ def pla_paths(model, folder, raw, slots, names, *, revision):
 
 	path = folder/"PLATE000.GCO"
 	identity = RELEASES[f"dev-{revision}"].identity
+	symbols = {slot: unpack_slot((TARGETS[revision][0]/(slot+".elf")).read_bytes(), slot)[1] for slot in slots}
 	start = b"G21\nG90\nM83\nG92 E0\nG28\n"
 	heat = b"M140 S65\nM104 S215\nM190 S65\nM109 S215\n"
 	travel = b"G1 Z30 F1200\nG1 X-10 Y-10 F1200\n"
@@ -251,6 +252,14 @@ def pla_paths(model, folder, raw, slots, names, *, revision):
 		("B", heated+square+end, "COMPLETE", (23625, 23248, 22919, 1027)),
 		("A", heated+edges[0]+b"M112\n"+b"".join(edges[1:])+end, "STOP COMMAND", (19502, 19125, 18643, 256)),
 	)
+	# Either sign gives identical step totals. Check the actual direction
+	# of every extruder event in the linked DEV-28 preview.
+	reversals = {}
+	if revision == 28:
+		for slot, mode, back in (("A", b"M83", b"-1"), ("B", b"M82", b"0")):
+			job = start+b"M109 S215\n"+mode+b"\nG1 E1 F30\nM400\nG1 E"+back+b" F30\nM400\nM104 S0\nM84\n"
+			reversals[job] = [1]*367+[-1]*367
+			cases += ((slot, job, "COMPLETE", (832, 816, 780, 734)),)
 	for slot, job, status, steps in (*cases, *feed_only_cases(start, revision)):
 		path.write_bytes(job)
 		result = pc.preview(path, binary=model)["job"]
@@ -260,10 +269,23 @@ def pla_paths(model, folder, raw, slots, names, *, revision):
 			board = ref.ReferenceBoard(image, names, 0x8552).boot(slot)
 		fixture(board, job)
 		at_gate = []
-		if revision == 27 and any(command in job for command in
+		directions = []
+		if revision == 28:
+			ack = symbols[slot]["q5_clock_ack"] & ~1
+
+			def observe_step(cpu, pc, width, context):
+				# Q5PulseClock.step and .positive are the fifth and sixth 32-bit words.
+				step = cpu.reg_read(arm.UC_ARM_REG_R2)
+				if step & 8:
+					clock = cpu.reg_read(arm.UC_ARM_REG_R0)
+					require(step == board.get(clock+16))
+					directions.append(1 if board.get(clock+20) & 8 else -1)
+
+			board.u.hook_add(UC_HOOK_CODE, observe_step, begin=ack, end=ack)
+
+		if revision >= 27 and any(command in job for command in
 				(b"M109 S175\n", b"M109 S176\n", b"M109 R175\n", b"M109 R176\n")):
-			_, symbols = unpack_slot((TARGETS[revision][0]/(slot+".elf")).read_bytes(), slot)
-			address = symbols["q5_extrusion_ready"] & ~1
+			address = symbols[slot]["q5_extrusion_ready"] & ~1
 
 			def observe(cpu, pc, width, context):
 				heat = cpu.reg_read(arm.UC_ARM_REG_R0)
@@ -273,19 +295,24 @@ def pla_paths(model, folder, raw, slots, names, *, revision):
 					at_gate.append((target, board.get(heat+16)))
 
 			board.u.hook_add(UC_HOOK_CODE, observe, begin=address, end=address)
+
 		touch(board, 85, 140)
 		touch(board, 77, 66)
 		open_job(board)
 		observed = snapshot(board, 3 if status == "COMPLETE" else 4)
-		if revision == 27 and b"M109 S175\n" in job:
+		if revision >= 27 and b"M109 S175\n" in job:
 			require(at_gate == [(1750, 1740)], at_gate)
-		if revision == 27 and b"M109 S176\n" in job:
+		if revision >= 27 and b"M109 S176\n" in job:
 			require(at_gate[0] == (1760, 1750) and all(t >= 1750 for _, t in at_gate), at_gate)
-		if revision == 27 and b"M109 R175\n" in job:
+		if revision >= 27 and b"M109 R175\n" in job:
 			require(at_gate[0] == (1750, 1758) and at_gate[-1] == (1750, 1749)
 				and all(t >= 1750 for _, t in at_gate[:-1]), at_gate)
-		if revision == 27 and b"M109 R176\n" in job:
+		if revision >= 27 and b"M109 R176\n" in job:
 			require(at_gate[0] == (1760, 1768) and min(t for _, t in at_gate) == 1753, at_gate)
+		if revision == 28:
+			sign = -1 if b"G1 E-1 " in job else 1
+			expected = reversals.get(job, [sign]*steps[3])
+			require(directions == expected, slot, job, len(directions), sum(directions))
 		require(observed == result, slot, observed, result)
 		board.expect("STATUS", LOCKS, "ok")
 		board.expect("M114", "Position unknown. Not homed.", "ok")
@@ -342,15 +369,16 @@ def cli(folder):
 	# A final pause with no newline distinguishes DEV-13 from later interpreters.
 	path = folder/"last line.gcode"
 	path.write_bytes(b"M25")
-	for args, revision, code in (([], 27, 2), (["--revision", "14"], 14, 2), (["--revision", "13"], 13, 0),
-			(["--revision", "26"], 26, 2), (["--revision", "27"], 27, 2), (["--resume-pauses"], 27, 0)):
+	for args, revision, code in (([], 28, 2), (["--revision", "14"], 14, 2), (["--revision", "13"], 13, 0),
+			(["--revision", "26"], 26, 2), (["--revision", "27"], 27, 2),
+			(["--revision", "28"], 28, 2), (["--resume-pauses"], 28, 0)):
 		run = subprocess.run([sys.executable, "-B", pc.__file__, path, "--json", *args], stdout=subprocess.PIPE)
 		require(run.returncode == code, args, run)
 		data = json.loads(run.stdout)
 		require(data["revision"] == revision and data["job"]["state"] == (2 if code == 2 else 3), data)
 		require(data["resumed"] == int("--resume-pauses" in args) and path.read_bytes() == b"M25", data)
 	require(pc.preview(path)["job"]["state"] == 2)
-	print("PASS DEV-27 default, explicit DEV-13, DEV-14, DEV-26 and DEV-27, pause exit status and resume", flush=True)
+	print("PASS DEV-28 default, explicit DEV-13, DEV-14, DEV-26, DEV-27 and DEV-28, pause exit status and resume", flush=True)
 
 
 def run():
@@ -361,12 +389,13 @@ def run():
 		legacy = pc.compile_model(13)
 		previous = pc.compile_model(14)
 		nozzle = pc.compile_model(26)
-		for model in (legacy, previous, nozzle, default):
+		feed = pc.compile_model(27)
+		for model in (legacy, previous, nozzle, feed, default):
 			inputs(model, folder)
 			large(model, folder)
 		compare(legacy, folder, *images(True, revision=13))
 		candidate(previous, folder, *images(True, revision=14))
-		for revision, model in ((26, nozzle), (27, default)):
+		for revision, model in ((26, nozzle), (27, feed), (28, default)):
 			pla_paths(model, folder, *images(True, revision=revision), revision=revision)
 
 

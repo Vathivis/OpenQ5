@@ -66,6 +66,18 @@ Confirmed DEV-27 and DEV-28 images accept the PC action `feed`. The client sends
 
 The [reconstructed GPIO table](../src/f103/gpio.c) and [extruder code](../src/f103/thermal_extruders.c) give PD6 for STEP, PD3 low for forward with the saved inversion, and PB3 low for enable. The [Klipper Q5 configuration](https://github.com/Klipper3d/klipper/blob/master/config/printer-flsun-q5-2020.cfg#L73-L80) uses the same pins and polarity. The step count comes from this Q5's saved settings.
 
+### Check the filament direction
+
+The [bench driver](../firmware/f103/bench.c) checks for the saved inversion and a low level on PD3. It compares the pin mode, output latch and digital input before it enables E0 and during the feed. A successful report establishes which signal the controller sent. It cannot detect a reversed motor cable, a slipping drive or movement of the filament.
+
+For a separate supervised check, use a fine line on the filament and a fixed reference at the extruder inlet. With the printer cold and idle, put the line about 20 mm from the inlet on the spool side. Record the distance along the filament or take a close photo with a scale. Remove the scale before the test. Keep clear of the drive during the feed. Compare the same points after the drive stops and the printer is idle.
+
+- A smaller distance means the drive pulled the filament toward the nozzle. For a 1 mm feed, a change from 20 mm to 19 mm is the expected result.
+- A larger distance means the filament moved toward the spool.
+- If the change is too small to measure, record the result as inconclusive. The sound of the motor and PLA at the nozzle cannot establish the direction.
+
+This short test can check direction. A longer measured feed is needed to calibrate steps per millimeter.
+
 ### Read the result
 
 The [PC reader](../reconstruction/hotend_results.py) checks the `NOZZLE` report, then the `FEED` report, scan status and final lock. It checks the image, reset, switches and heater power again before it reports success.
@@ -91,6 +103,8 @@ uv run --offline --python 3.15t reconstruction/controller_package.py --revision 
 The [controller tests](../reconstruction/feed_control_test.py) check the 174.9 and 175.0 °C boundary directly. In the first design a simulated eight-second cycle of ±2 °C around the target started the feed and stopped it after 299 steps. The revised controller issued no steps on that trace. With a ±0.5 °C cycle it requested all 367.
 
 The [linked tests](../reconstruction/feed_board_test.py) observe GPIO writes in an emulator. The default run uses slot B for a complete synthetic heat and feed cycle. We also ran that cycle separately in slot A. Both images issued 367 pulses. Fault cases use a saved thermal state just before the hold. The firmware still performs admission, panel approval and watchdog setup. For both slots, the tests cover the stop byte, a missing heartbeat, a touch, a DMA error, a cold reading, failed readback and the fault vector with STEP high. A mismatch between two reads of a saved temperature limit or the tool count blocked the test before the panel prompt. The [client tests](../reconstruction/hotend_client_test.py) use scripted serial reports. These checks cannot measure motor or filament movement.
+
+On both DEV-27 and DEV-28 slots, a simulated high PD3 input with a low output latch gave `FEED DIR` before motor enable. The driver stayed off and the step count was zero. The same mismatch after pulse 12 gave `FEED PINS`. The driver switched off without pulse 13. The [file preview](F103-job-preview.md#dev-28-feed-direction) checks forward and reverse commands separately.
 
 ## Q5 hardware
 

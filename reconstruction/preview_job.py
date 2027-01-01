@@ -13,8 +13,8 @@ import sys
 from controller_client import grid_profile, result
 from usb_client import UpdateError, require
 
-DEFAULT_REVISION = 27
-REVISIONS = (13, 14, 26, 27)
+DEFAULT_REVISION = 28
+REVISIONS = (13, 14, 26, 27, 28)
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/"build/openq5-f103/pc"
 UNITS = ("executor", "override", "feed", "travel", "path", "arc", "delta", "survey", "homing",
