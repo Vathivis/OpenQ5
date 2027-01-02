@@ -103,6 +103,9 @@ static int preview(const Q5Delta *d, const Q5Machine *m, Q5State *app) {
 }
 
 static int levels(int moving, int tool, int bed);
+#ifdef Q5_USB_CLEAN
+static int clear_panel(Q5State *app);
+#endif
 
 static const char *check(Q5State *app, int route, int warm) {
 	if (app->stopped || app->trial || !usb_safe())
@@ -344,6 +347,30 @@ static int permission(Q5State *app, unsigned *heartbeat, int warm) {
 	}
 	return cancelled("PANEL TIMEOUT");
 }
+
+#ifdef Q5_USB_CLEAN
+// Only the stationary CLEAN request uses this exchange. The PC must
+// begin its heartbeat after the locked scans and the stop screen.
+// A command left in a queue at disconnection cannot start the heater.
+static int clean_link(Q5State *app, unsigned *heartbeat) {
+	if (q5_rx_take() != -1)
+		return cancelled("CLEAN SERIAL");
+	q5_line("WAIT USB CLEAN");
+	*heartbeat = micros();
+	while (since(*heartbeat) < LINK_US) {
+		if (!usb_safe() || !levels(0, 0, 0) || !q5_open_inputs() || !clear_panel(app))
+			return cancelled("CLEAN STOP");
+		int byte = q5_rx_take();
+		if (byte < 0)
+			continue;
+		if (byte != '.' || q5_rx_errors() || q5_rx_drops() || since(*heartbeat) >= LINK_US)
+			return cancelled("CLEAN LINK");
+		*heartbeat = q5_rx_period_time();
+		return connected(heartbeat) || cancelled("CLEAN LINK");
+	}
+	return cancelled("CLEAN LINK");
+}
+#endif
 
 #define IWDG 0x40003000u
 #define KEY REG32(IWDG)
@@ -841,7 +868,7 @@ static const char *nozzle_phase(void) {
 }
 #endif
 
-// Do not change the bootloader's PB1 mode until after local approval.
+// Keep the bootloader's PB1 mode until the requested test starts.
 // PC3 and PB1 are mutually exclusive. Only a fixed feed may enable E0.
 // The tower drivers and the bed heater stay off for all nozzle checks.
 #if OPENQ5_REVISION >= 27
@@ -1442,6 +1469,11 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
+#ifdef Q5_USB_CLEAN
+	int cleaning = which == CLEAN_NOZZLE;
+	if (cleaning)
+		which = HOTEND;
+#endif
 #if OPENQ5_REVISION >= 28
 	int warm = q5_feed_mm(which) || which == HOTEND || which == TIMER;
 #else
@@ -1527,19 +1559,33 @@ void q5_bench_request(Q5State *app, enum Q5Check which) {
 	}
 	reset_scan();
 #endif
-	q5_bench_screen(which);
 	unsigned heartbeat;
-	if (!permission(app, &heartbeat, warm)) {
-		q5_stop(app);
-		q5_bench_exit();
-#if OPENQ5_REVISION >= 11
-		block(panel_error);
-#else
-		block("CANCELLED");
+#ifdef Q5_USB_CLEAN
+	if (cleaning) {
+		q5_bench_screen(CLEAN_NOZZLE);
+		q5_bench_running();
+		if (!clean_link(app, &heartbeat)) {
+			q5_stop(app);
+			q5_bench_exit();
+			block(panel_error);
+			return;
+		}
+	} else
 #endif
-		return;
+	{
+		q5_bench_screen(which);
+		if (!permission(app, &heartbeat, warm)) {
+			q5_stop(app);
+			q5_bench_exit();
+#if OPENQ5_REVISION >= 11
+			block(panel_error);
+#else
+			block("CANCELLED");
+#endif
+			return;
+		}
+		q5_bench_running();
 	}
-	q5_bench_running();
 	q5_sense(app);
 	if (!start_temperature(app, warm) || !q5_open_inputs() || !levels(0, 0, 0) || !clear_panel(app) ||
 			!connected(&heartbeat)) {

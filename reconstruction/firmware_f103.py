@@ -41,6 +41,7 @@ HOTEND = OUT/"dev26"
 FEED = OUT/"dev27"
 LIVE = OUT/"dev28"
 LONG_FEED = OUT/"dev29"
+CLEAN = OUT/"dev29c"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -97,9 +98,12 @@ TARGETS[28] = (LIVE, TARGETS[27][1])
 TARGETS[29] = (LONG_FEED, TARGETS[28][1])
 
 
-def application(revision):
+def application(revision, *, clean=False):
 	objects = []
 	directory, sources = TARGETS[revision]
+	if clean:
+		check(revision == 29)
+		directory = CLEAN
 	for path in sources:
 		obj = directory/("native-"+path.stem+".o")
 		flags = build.FLAGS[:4] if path.suffix == ".S" else (
@@ -107,6 +111,8 @@ def application(revision):
 			"-mno-unaligned-access", "-ffunction-sections", "-fdata-sections", "-fstack-usage",
 			"-DOPENQ5_NATIVE", "-DOPENQ5_FILE_PANEL")
 		flags = (*flags, f"-DOPENQ5_REVISION={revision}")
+		if clean:
+			flags = (*flags, "-DOPENQ5_CLEAN")
 		if revision >= 4:
 			flags = (*flags, "-DOPENQ5_CONTROLLER")
 		if revision >= 5:
@@ -122,20 +128,23 @@ def application(revision):
 	return objects
 
 
-def images(rebuild=False, *, controller=False, timed=False, revision=None):
+def images(rebuild=False, *, controller=False, timed=False, revision=None, clean=False):
 	if revision is None:
 		revision = 5 if timed else 4 if controller else 3
 	else:
 		check(not controller and not timed and revision in TARGETS, "Unknown or conflicting board version")
 	controller, timed = revision >= 4, revision >= 5
 	directory, _ = TARGETS[revision]
+	if clean:
+		check(revision == 29)
+		directory = CLEAN
 	original = usb.OUT
 	try:
 		usb.OUT = directory
 		if rebuild:
 			directory.mkdir(parents=True, exist_ok=True)
 			usb.link("boot", usb.compile_objects("boot", usb.COMMON))
-			objects = application(revision)
+			objects = application(revision, clean=clean)
 			for name in usb.SLOTS:
 				usb.link(name, objects)
 		boot, _, _ = inspect((directory/"boot.elf").read_bytes())
@@ -191,6 +200,8 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 						check((label in data) == (revision >= 27), "Unexpected extruder test", label)
 					for label in (b"BENCH FEED10\0", b"FEED 10 MM / 215 C\0", b"FEED 10 MM\0"):
 						check((label in data) == (revision >= 29), "Unexpected long feed", label)
+					check((b"BENCH CLEAN\0" in data) == (clean or revision >= 30), "Unexpected USB cleaning mode")
+					check((b"WAIT USB CLEAN\0" in data) == (clean or revision >= 30), "Unexpected cleaning handshake")
 					for symbol in ("q5_feed_check_next", "q5_feed_record", "q5_saved_feed_min"):
 						check((symbol in syms) == (revision >= 27), "Unexpected feed controller", symbol)
 					if revision >= 24:

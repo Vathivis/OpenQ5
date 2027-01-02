@@ -4,6 +4,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[DEV-29C adds a stationary USB cleaning cycle](docs/F103-clean.md).** The `clean` action heats the nozzle to 215 °C without a panel prompt. It holds for 30 seconds and switches off. Touch the screen to stop. Motion and feed still require local approval.
+
 **[DEV-29 completed the 10 mm feed command at 215 °C on the Q5](docs/F103-feed.md#dev-29-hardware-result).** The controller sent 3,670 pulses in 15.816 seconds at 214.5–215.0 °C. The operator saw the filament move forward. The actual distance remains unmeasured. Both heaters reported zero power after restart.
 
 **[The PC transfers USB data about 8.5 times faster in RAM](docs/F103-usb.md#faster-usb-transfers-on-the-q5).** The same 64 KiB interval took 17.5 seconds instead of 148.0 seconds on the Q5. The [DEV-29 update](docs/F103-usb.md#dev-29-on-the-q5) took 58.9 seconds to write that interval to flash. A fresh connection and a watchdog restart confirmed A29 after a status reply failed to parse.

@@ -1,4 +1,4 @@
-"""Exercise DEV-26 through DEV-29 nozzle, part fan and feed checks with no serial device."""
+"""Exercise DEV-26 through DEV-29C nozzle, part fan and feed checks with no serial device."""
 from functools import partial
 
 from bench_client import ACTIONS, CLEAR, SUCCESS, WARM_SUCCESS, Session, UpdateError, WATCH_CLOCK, require
@@ -10,6 +10,7 @@ RELEASE = "dev-26"
 FEED_RELEASE = "dev-27"
 WARM_RELEASE = "dev-28"
 LONG_FEED_RELEASE = "dev-29"
+CLEAN_RELEASE = "dev-29c"
 WARM_READINGS = (198.0, 60.0)
 HEAD = ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL", "TOOL 17.0 C", "BED 15.0 C", "START"]
 GUARD = "WINDOWS 2001 SINGLE 0 MAXUS 525 D10 2000 SLOW 0 LATE 0 LAGUS 0 GUARD OK"
@@ -285,7 +286,7 @@ def verify_feed():
 
 
 def verify_feed_abort(release=FEED_RELEASE):
-	direct = release in (WARM_RELEASE, LONG_FEED_RELEASE)
+	direct = release in (WARM_RELEASE, LONG_FEED_RELEASE, CLEAN_RELEASE)
 	bench = partial(Bench, release=release)
 	if direct:
 		bench = partial(bench, before=WARM_READINGS, preflight=WARM_SUCCESS)
@@ -322,7 +323,7 @@ def verify_feed_abort(release=FEED_RELEASE):
 
 
 def verify_warm(release=WARM_RELEASE):
-	expected = ("feed10",) if release == LONG_FEED_RELEASE else ()
+	expected = {WARM_RELEASE: (), LONG_FEED_RELEASE: ("feed10",), CLEAN_RELEASE: ("feed10", "clean")}[release]
 	require(ACTIONS[release] == (*ACTIONS[FEED_RELEASE], *expected), "Wrong warm bench actions")
 	bench = partial(Bench, release=release, before=WARM_READINGS, preflight=WARM_SUCCESS)
 	nozzle = hotend_rows(direct=True)
@@ -386,15 +387,21 @@ def verify_warm(release=WARM_RELEASE):
 	require(wire.reports[-1].startswith("Part fan drive reported"), "Warm build changed the cold fan check")
 
 
-def verify_feed10():
-	release = LONG_FEED_RELEASE
+def verify_feed10(release=LONG_FEED_RELEASE):
 	bench = partial(Bench, release=release, before=WARM_READINGS, preflight=WARM_SUCCESS)
 	nozzle = hotend_rows(direct=True)
 	rows = [*nozzle[:-2], FEED10_ROW, GUARD, FEED10_DONE]
-	for older in ACTIONS.keys()-{release}:
+	for older in ACTIONS:
+		if older in (LONG_FEED_RELEASE, CLEAN_RELEASE):
+			continue
 		reject(Bench("feed10", rows, release=older), "Invalid action", started=False)
-	reject(Bench("feed10", rows, release=WARM_RELEASE, selected=release), "Expected confirmed DEV-29", started=False)
+	reject(Bench("feed10", rows, release=WARM_RELEASE, selected=release), f"Expected confirmed {release.upper()}",
+		started=False)
 	reject(bench("feed", rows, selected=WARM_RELEASE), "Expected confirmed DEV-28", started=False)
+	if release == CLEAN_RELEASE:
+		reject(Bench("feed10", rows, release=LONG_FEED_RELEASE, selected=release), "Expected confirmed DEV-29C",
+			started=False)
+		reject(bench("feed10", rows, selected=LONG_FEED_RELEASE), "Expected confirmed DEV-29", started=False)
 	for end in (134780, 140100):
 		instance = bench("feed10", [*nozzle[:-2], FEED10_ROW.replace("END:134780", f"END:{end}"), GUARD, FEED10_DONE])
 		instance.run()
@@ -439,8 +446,8 @@ def verify_feed10():
 		reject(wire, "Live temperature outside feed report")
 
 
-def verify_feed10_abort():
-	bench = partial(Bench, release=LONG_FEED_RELEASE, before=WARM_READINGS, preflight=WARM_SUCCESS)
+def verify_feed10_abort(release=LONG_FEED_RELEASE):
+	bench = partial(Bench, release=release, before=WARM_READINGS, preflight=WARM_SUCCESS)
 	nozzle = hotend_rows(direct=True)
 	partial_summary = ("NOZZLE MS:140120 BASE:1980 T:2150 B:600 PEAK:2160 ON:70000 FAN:0 HOLD:120100 OFF:0 "
 		"MIN:2140 MAX:2160 SUM:432150 N:201 GAP:101 CUT:0")
@@ -478,6 +485,11 @@ def verify():
 	verify_feed10_abort()
 	print("PASS DEV-29 separate 1 mm and 10 mm feeds, hold and pulse limits, release isolation and late abort",
 		flush=True)
+	verify_warm(CLEAN_RELEASE)
+	verify_feed_abort(CLEAN_RELEASE)
+	verify_feed10(CLEAN_RELEASE)
+	verify_feed10_abort(CLEAN_RELEASE)
+	print("PASS DEV-29C retained part fan, nozzle and both feed checks", flush=True)
 
 
 if __name__ == "__main__":

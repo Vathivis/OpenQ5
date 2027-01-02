@@ -785,6 +785,16 @@ void q5_bench_screen(enum Q5Check which) {
 #if OPENQ5_REVISION >= 28
 	fan_only = which == FANCHECK;
 	show_nozzle = fan_only || q5_feed_mm(which) || which == HOTEND;
+#ifdef Q5_USB_CLEAN
+	if (which == CLEAN_NOZZLE) {
+		show_nozzle = 1;
+		box(0, 0, 320, 240, BACKGROUND);
+		box(0, 0, 320, 34, DARK);
+		label(12, 10, 2, "CLEAN NOZZLE / 215 C", AMBER, DARK);
+		label(12, 220, 1, "PROBE OFF. HEATSINK FAN ON. NO MOTION. 30 S HOLD.", ACCENT, BACKGROUND);
+		return;
+	}
+#endif
 #endif
 	box(0, 0, 320, 240, BACKGROUND);
 	box(0, 0, 320, 34, DARK);

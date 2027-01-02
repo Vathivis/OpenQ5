@@ -4,7 +4,14 @@
 #include "../../diagnostic/f103/diagnostic.h"
 #include "../../diagnostic/f103/usb/slots.h"
 
-#if OPENQ5_REVISION >= 29
+#if defined(OPENQ5_CLEAN) || OPENQ5_REVISION >= 30
+#define Q5_USB_CLEAN
+#endif
+
+#ifdef OPENQ5_CLEAN
+#define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-29C"
+#define Q5_SCREEN_ID "DEV 29C"
+#elif OPENQ5_REVISION >= 29
 #define Q5_ID "FIRMWARE_NAME:OpenQ5 F103 DEV-29"
 #define Q5_SCREEN_ID "DEV 29"
 #elif OPENQ5_REVISION >= 28

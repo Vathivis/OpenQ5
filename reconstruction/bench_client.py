@@ -30,6 +30,7 @@ ACTIONS["dev-26"] = (*ACTIONS["dev-25"], "fancheck", "hotend")
 ACTIONS["dev-27"] = (*ACTIONS["dev-26"], "feed")
 ACTIONS["dev-28"] = ACTIONS["dev-27"]
 ACTIONS["dev-29"] = (*ACTIONS["dev-28"], "feed10")
+ACTIONS["dev-29c"] = (*ACTIONS["dev-29"], "clean")
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -50,8 +51,8 @@ CENTER_SETTINGS = (
 )
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 WARM_SUCCESS = "INPUTS OPEN SETTINGS OK SD OK"
-WARM_RELEASES = ("dev-28", "dev-29")
-WARM_NOZZLE_ACTIONS = ("hotend", *FEED_LIMITS)
+WARM_RELEASES = ("dev-28", "dev-29", "dev-29c")
+WARM_NOZZLE_ACTIONS = ("hotend", "clean", *FEED_LIMITS)
 WARM_ACTIONS = ("check", "sense", "watch", *WARM_NOZZLE_ACTIONS)
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 START_TEMPERATURES = re.compile(r"TOOL +([0-9]+\.[0-9]) C(?: +ADC [0-9]+)?\n"
@@ -66,7 +67,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
-WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28", "dev-29")
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28", "dev-29", "dev-29c")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -439,7 +440,7 @@ class Session:
 	def once(self, test):
 		require(test in ACTIONS[self.release], "Unknown bench test")
 		# Never retry an action, even after a timeout. No heartbeat for
-		# the timer-only reset or until the panel requests a decision.
+		# the timer-only reset or before the board requests a heartbeat.
 		self.link.send("BENCH "+test.upper())
 		end = self.clock()+12
 		require(self.read_line(end) == "CHECKING LOCKED", "Test did not start locked")
@@ -479,11 +480,15 @@ class Session:
 					check_scan(row, check_difference=self.release not in INDEPENDENT_COLD_RELEASES)
 				require(self.read_line(end) == "ok", "Missing scan confirmation")
 				return row
-		require(row == "WAIT PANEL", "Missing panel confirmation")
-		self.report("Waiting for the local hold and release. Touch CANCEL to stop.")
+		if test == "clean":
+			require(row == "WAIT USB CLEAN", "Missing USB cleaning request")
+			self.report("Stationary nozzle cleaning at 215 C. Probe off. Heatsink fan on. Touch the screen to stop.")
+			end = self.clock()+2
+		else:
+			require(row == "WAIT PANEL", "Missing panel confirmation")
+			self.report("Waiting for the local hold and release. Touch CANCEL to stop.")
+			end = self.clock()+(62 if self.release in LONG_PANEL_RELEASES else 32)
 		self.due = self.clock()
-		# Allow two seconds for replies after the firmware's panel window.
-		end = self.clock()+(62 if self.release in LONG_PANEL_RELEASES else 32)
 		before = [self.read_line(end, True), self.read_line(end, True)]
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
 		if self.release in WARM_RELEASES and test in WARM_NOZZLE_ACTIONS:

@@ -9,7 +9,7 @@ from io import BytesIO
 from controller_test import Controller, QUEUED, verify
 from diagnostic_f103 import ORIGIN, check, digest
 from diagnostic_package import archive
-from firmware_f103 import TARGETS, images
+from firmware_f103 import CLEAN, TARGETS, images
 from firmware_test import LOCKS, ROOM, Native, touch
 import usb_client as client
 import usb_f103 as usb
@@ -31,11 +31,18 @@ def previous(revision):
 	return {14: 12, 17: 15}.get(revision, revision-1)
 
 
+def upgrade_path(revision, clean):
+	if clean:
+		check(revision == 29)
+		return "dev-29c", "dev-29", ("A", 29)
+	return f"dev-{revision:02}", f"dev-{previous(revision):02}", INSTALL_START[revision]
+
+
 class Trial(Cable):
 	def __init__(self, board, release):
 		super().__init__(board)
 		self.release = release
-		self.revision = int(release.removeprefix("dev-"))
+		self.revision = 29 if release == "dev-29c" else int(release.removeprefix("dev-"))
 		check(FIRST <= self.revision <= LATEST)
 
 	def write(self, data):
@@ -86,6 +93,8 @@ class Trial(Cable):
 					b.expect("BENCH FEED", "Error:Trial active")
 				if self.revision >= 29:
 					b.expect("BENCH FEED10", "Error:Trial active")
+				if self.release == "dev-29c" or self.revision >= 30:
+					b.expect("BENCH CLEAN", "Error:Trial active")
 				b.guard.check_idle()
 			if b.panel.identifier == 0x8552 and not b.sensors.stall:
 				touch(b, 223, 222)
@@ -105,7 +114,7 @@ def installed(raw, old, backup, active, sequence):
 	return data
 
 
-def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
+def upgrades(raw, slots, names, old, backup, *, revision=FIRST, clean=False):
 	from timing_test import Timed
 	from development_test import Development
 	from descent_test import Descent
@@ -132,9 +141,15 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 
 		models[grid_revision] = GridBoard
 	model, previous_model = models[revision], models[previous(revision)]
-	active, seq = INSTALL_START[revision]
+	release, earlier, (active, seq) = upgrade_path(revision, clean)
+	if clean:
+		class CleanBoard(PrehomeBoard):
+			identity = client.RELEASES["dev-29c"].identity
+			output = CLEAN
+
+		model, previous_model = CleanBoard, models[29]
 	other = "B" if active == "A" else "A"
-	release, earlier = f"dev-{revision:02}", f"dev-{previous(revision):02}"
+
 	ab = installed(raw, old, backup, active, seq)
 	prior, destination = target(old, active, seq), target(slots, other, seq+1)
 	if revision == 14:
@@ -212,7 +227,12 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		check((destination.slot, destination.sequence, client.identify(destination)) == ("B", 28, release), "Expected DEV-28 B28 target")
 		print("PASS initial DEV-27 A27 and DEV-26 B26, target DEV-28 B28", flush=True)
 
-	if revision == 29:
+	if clean:
+		check(prior == client.Image("A", 29, 82672, 0xbed15a2d), "Expected DEV-29 A29 source")
+		check(target(backup, other, seq-1) == client.Image("B", 28, 82404, 0xecbd0a75), "Expected DEV-28 B28 backup")
+		check((destination.slot, destination.sequence, client.identify(destination)) == ("B", 30, release))
+		print("PASS initial DEV-29 A29 and DEV-28 B28, target DEV-29C B30", flush=True)
+	elif revision == 29:
 		check(prior == client.Image("B", 28, 82404, 0xecbd0a75), "Expected DEV-28 B28 source")
 		check(target(backup, other, seq-1) == client.Image("A", 27, 80864, 0x0bdf0c2d), "Expected DEV-27 A27 backup")
 		check((destination.slot, destination.sequence, client.identify(destination)) == ("A", 29, release), "Expected DEV-29 A29 target")
@@ -318,15 +338,16 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	print(f"PASS failed LCD or ADC trial leaves old {active} selected on recovery and reset", flush=True)
 
 
-def verify_upgrade(raw, slots, names, old, backup, *, revision):
+def verify_upgrade(raw, slots, names, old, backup, *, revision, clean=False):
 	"""Verify USB against linked images independently of the board behavior suite."""
-	upgrades(raw, slots, names, old, backup, revision=revision)
+	upgrades(raw, slots, names, old, backup, revision=revision, clean=clean)
 	if revision >= 14:
-		from usb_confirmation_test import interrupted, refused_sources
-		release, earlier = f"dev-{revision:02}", f"dev-{previous(revision):02}"
+		from usb_confirmation_test import interrupted, refused_sources, unreadable_restart
+		release, earlier, (active, seq) = upgrade_path(revision, clean)
 		if revision >= 15:
 			refused_sources(slots, release=release, source=earlier)
-		active, seq = INSTALL_START[revision]
+		if clean or revision >= 30:
+			unreadable_restart(raw, old, slots, names, active, seq, backup=backup)
 		interrupted("greeting", raw, old, slots, names, active, backup=backup, seq=seq)
 
 
@@ -441,10 +462,14 @@ def package(with_previous=False, *, revision=FIRST):
 		replay_center(center_rows)
 	verify_upgrade(raw, slots, names, old, backup, revision=revision)
 	check(images(revision=revision) == (raw, slots, names), "ELF changed during tests")
+	write_pair(slots, release, TARGETS[revision][0])
+
+
+def write_pair(slots, release, directory):
 	payload = archive({name+".slot": data for name, data in slots.items()})
 	check(client.load_bundle(BytesIO(payload), release=release) == slots)
 	path = client.RELEASES[release].path
-	check(path.parent == TARGETS[revision][0])
+	check(path.parent == directory)
 	temp = path.with_suffix(".tmp")
 	temp.write_bytes(payload)
 	check(temp.read_bytes() == payload)
@@ -453,12 +478,39 @@ def package(with_previous=False, *, revision=FIRST):
 	print("PASS verified USB pair", path, len(payload), digest(payload), flush=True)
 
 
+def package_clean():
+	"""Build the separate stationary cleaning update from the DEV-29 source."""
+	from clean_board_test import verify as board
+	from clean_client_test import replay, verify as host
+	from hotend_client_test import verify as regression
+	from hotend_control_test import verify as control
+	release = "dev-29c"
+	_, old, _ = images(True, revision=29)
+	_, backup, _ = images(True, revision=28)
+	image = images(True, revision=29, clean=True)
+	for pair, tag in ((old, "dev-29"), (backup, "dev-28"), (image[1], release)):
+		for name, payload in pair.items():
+			client.validate(name, payload, tag)
+	check(images(True, revision=29, clean=True) == image, "Different cleaning builds")
+	control()
+	host()
+	regression()
+	replay(board(image, directory=CLEAN, release=release), release)
+	verify_upgrade(*image, old, backup, revision=29, clean=True)
+	check(images(revision=29, clean=True) == image, "Cleaning ELF changed during tests")
+	write_pair(image[1], release, CLEAN)
+
+
 if __name__ == "__main__":
 	parser = ArgumentParser(description=__doc__, allow_abbrev=False)
 	parser.add_argument("--with-previous", action="store_true", help="Use the exact prior pair in the modeled backup slot")
 	which = parser.add_mutually_exclusive_group()
 	which.add_argument("--timed", action="store_const", const=5, dest="revision", help="Build and check DEV-05")
 	which.add_argument("--revision", type=int, choices=range(FIRST, LATEST+1), help="Select a reviewed pair")
+	which.add_argument("--clean", action="store_true", help="Build and check DEV-29C from DEV-29")
 	parser.set_defaults(revision=FIRST)
 	args = parser.parse_args()
-	package(args.with_previous, revision=args.revision)
+	if args.clean:
+		package_clean()
+	else:
+		package(args.with_previous, revision=args.revision)

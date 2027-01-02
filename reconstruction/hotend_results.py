@@ -15,7 +15,7 @@ PWM_LIMIT = {FAN: 0, LOW_HEAT: 128, HIGH_HEAT: 192, HOLD: 192, COOL: 0}
 LIVE_PERIOD = 1000
 CONTROL_MIN = 100
 CONTROL_MAX = 125
-BUDGET_SECONDS = {"fancheck": 8, "hotend": 300, "feed": 300, "feed10": 300}
+BUDGET_SECONDS = {"fancheck": 8, "hotend": 300, "clean": 300, "feed": 300, "feed10": 300}
 
 
 class FeedLimits(NamedTuple):
