@@ -40,6 +40,7 @@ HEATED = OUT/"dev25"
 HOTEND = OUT/"dev26"
 FEED = OUT/"dev27"
 LIVE = OUT/"dev28"
+LONG_FEED = OUT/"dev29"
 NATIVE = Path("firmware/f103")
 MONITOR = "2f65388d29050e029edfe6f3f28c4099738e38dda6c561081ebdfec14a8b73ff"
 SOURCES = (
@@ -93,6 +94,7 @@ TARGETS[25] = (HEATED, TARGETS[24][1]+(NATIVE/"bed_control.c",))
 TARGETS[26] = (HOTEND, TARGETS[25][1]+(NATIVE/"hotend_control.c",))
 TARGETS[27] = (FEED, TARGETS[26][1]+(NATIVE/"feed_control.c",))
 TARGETS[28] = (LIVE, TARGETS[27][1])
+TARGETS[29] = (LONG_FEED, TARGETS[28][1])
 
 
 def application(revision):
@@ -187,6 +189,8 @@ def images(rebuild=False, *, controller=False, timed=False, revision=None):
 						check((symbol in syms) == (revision >= 26), "Unexpected nozzle regulator", symbol)
 					for label in (b"BENCH FEED\0", b"FEED 1 MM / 215 C\0", b"FEED STEPS:\0"):
 						check((label in data) == (revision >= 27), "Unexpected extruder test", label)
+					for label in (b"BENCH FEED10\0", b"FEED 10 MM / 215 C\0", b"FEED 10 MM\0"):
+						check((label in data) == (revision >= 29), "Unexpected long feed", label)
 					for symbol in ("q5_feed_check_next", "q5_feed_record", "q5_saved_feed_min"):
 						check((symbol in syms) == (revision >= 27), "Unexpected feed controller", symbol)
 					if revision >= 24:

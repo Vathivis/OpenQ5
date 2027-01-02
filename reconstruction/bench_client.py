@@ -12,7 +12,7 @@ from bed_results import BedTrace
 
 from grid_results import (GRIDS, PAIRED_PROBE_RELEASES, RINGS_RELEASES, RINGS_ROW_COUNT, RINGS_TOTAL,
 	check_grid, inner_mean, save)
-from hotend_results import BUDGET_SECONDS as NOZZLE_BUDGET_SECONDS, FEED_STEPS, NozzleTrace
+from hotend_results import BUDGET_SECONDS as NOZZLE_BUDGET_SECONDS, FEED_LIMITS, NozzleTrace
 import usb_client as usb
 from usb_client import UpdateError, require
 
@@ -29,6 +29,7 @@ ACTIONS["dev-25"] = (*ACTIONS["dev-25"], *HEATED_ACTIONS)
 ACTIONS["dev-26"] = (*ACTIONS["dev-25"], "fancheck", "hotend")
 ACTIONS["dev-27"] = (*ACTIONS["dev-26"], "feed")
 ACTIONS["dev-28"] = ACTIONS["dev-27"]
+ACTIONS["dev-29"] = (*ACTIONS["dev-28"], "feed10")
 CONTACT_BUILDS = ("dev-15", *GRIDS)
 TWO_PASS = ("dev-13", "dev-14", *CONTACT_BUILDS)
 CENTER_SETTINGS = (
@@ -49,7 +50,9 @@ CENTER_SETTINGS = (
 )
 SUCCESS = "COLD INPUTS OPEN SETTINGS OK SD OK"
 WARM_SUCCESS = "INPUTS OPEN SETTINGS OK SD OK"
-WARM_ACTIONS = ("check", "sense", "watch", "hotend", "feed")
+WARM_RELEASES = ("dev-28", "dev-29")
+WARM_NOZZLE_ACTIONS = ("hotend", *FEED_LIMITS)
+WARM_ACTIONS = ("check", "sense", "watch", *WARM_NOZZLE_ACTIONS)
 COLD = re.compile(r"ok T:(-?[0-9]+\.[0-9]) /0\.0 B:(-?[0-9]+\.[0-9]) /0\.0 @:0 B@:0")
 START_TEMPERATURES = re.compile(r"TOOL +([0-9]+\.[0-9]) C(?: +ADC [0-9]+)?\n"
 	r"BED +([0-9]+\.[0-9]) C(?: +ADC [0-9]+)?")
@@ -63,7 +66,7 @@ INDEPENDENT_COLD_RELEASES = ("dev-19", *RELAXED_PROBE_RELEASES)
 RELAXED_FAST_SCAN_MAX_US = 1250
 RELAXED_LAG_MAX_US = 2500
 RINGS_REPORT_TIMEOUT = 5
-WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28")
+WATCH_CLOCK_RELEASES = ("dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28", "dev-29")
 WATCH_CLOCK = "CLOCK HSE PLL9 CFGR:1934858 BRR:78 TICKS:9"
 RELAXED_SCAN = re.compile(r"WINDOWS ([0-9]+) SINGLE ([0-9]+) MAXUS ([0-9]+) D10 ([0-9]+) "
 	r"SLOW ([0-9]+) LATE ([0-9]+) LAGUS ([0-9]+) GUARD ([A-Z][A-Z0-9 ]*)")
@@ -405,7 +408,7 @@ class Session:
 		require(guard, f"Missing {test} check guard")
 		self.report(row)
 		row = self.read_line(end)
-		expected = FEED_STEPS if test == "feed" else 0
+		expected = FEED_LIMITS[test].steps if test in FEED_LIMITS else 0
 		require(row in (f"DONE GROUPS {expected} LOCKED RESET", f"ABORT GROUPS {feed_steps} LOCKED RESET"),
 			f"Unexpected pulse count or missing {test} lock")
 		if row.startswith("DONE "):
@@ -414,7 +417,7 @@ class Session:
 		return row
 
 	def nozzle_check(self, test):
-		self.nozzle_trace = NozzleTrace(test, direct=self.release == "dev-28" and test in ("hotend", "feed"))
+		self.nozzle_trace = NozzleTrace(test, direct=self.release in WARM_RELEASES and test in WARM_NOZZLE_ACTIONS)
 		end = self.clock()+NOZZLE_BUDGET_SECONDS[test]+2
 		while True:
 			# Allow serial scheduling time beyond the 1.125 s wire cadence.
@@ -424,7 +427,7 @@ class Session:
 				self.nozzle_trace.finish(row)
 				self.report(row)
 				end = self.clock()+RINGS_REPORT_TIMEOUT
-				if test == "feed":
+				if test in FEED_LIMITS:
 					row = self.read_line(end)
 					steps = self.nozzle_trace.finish_feed(row)
 					self.report(row)
@@ -483,7 +486,7 @@ class Session:
 		end = self.clock()+(62 if self.release in LONG_PANEL_RELEASES else 32)
 		before = [self.read_line(end, True), self.read_line(end, True)]
 		require(before[0].startswith("TOOL ") and before[1].startswith("BED "), "Missing sensor reports")
-		if self.release == "dev-28" and test in ("hotend", "feed"):
+		if self.release in WARM_RELEASES and test in WARM_NOZZLE_ACTIONS:
 			match = START_TEMPERATURES.fullmatch("\n".join(before))
 			require(match, "Malformed nozzle or bed start reading")
 			t, b = map(float, match.groups())
@@ -604,7 +607,7 @@ class Session:
 			require(match and all(4 <= int(v) <= 4088 for v in match.groups()), "Invalid DMA sensor report")
 			self.report(rows[0])
 			return tuple(map(int, match.groups()))
-		warm = self.release == "dev-28" and action in WARM_ACTIONS
+		warm = self.release in WARM_RELEASES and action in WARM_ACTIONS
 		self.idle(warm=warm)
 		if action == "check":
 			for command in ("RESET?", "M119", "M503", "SWITCHES?", "UART?"):
@@ -656,7 +659,7 @@ class Session:
 			inputs = self.query("M119")
 			self.report("After restart", *inputs)
 			require(inputs == CLEAR, "Check the final switch states")
-		if action == "feed":
+		if action in FEED_LIMITS:
 			feed_result = self.nozzle_trace.verify_feed(done=row.startswith("DONE "))
 		require(row.startswith("DONE "), "Test stopped before completion")
 		if action in HEATED_ACTIONS:
@@ -673,7 +676,7 @@ class Session:
 		if nozzle_check:
 			self.report(row)
 			self.report(nozzle_result)
-		if action == "feed":
+		if action in FEED_LIMITS:
 			self.report(feed_result)
 		if survey:
 			datum = f"Center {inner_mean(z)/80:.4f}" if len(z) == 25 else f"Mean of four inner points {inner_mean(z)/80:.6f}"

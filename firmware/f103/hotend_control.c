@@ -49,6 +49,12 @@ static int settled(Q5Hotend *h, int target) {
 	}
 	if (!h->stable)
 		h->stable = h->ms;
+#if OPENQ5_REVISION >= 29
+	// On the Q5 the first 5 s plateau was followed by a 2 C dip.
+	// Wait through that dip before a roughly 16 s continuous feed.
+	if (h->feeding == 10)
+		return h->ms-h->stable >= 12000;
+#endif
 	return h->ms-h->stable >= 5000;
 }
 
@@ -137,8 +143,8 @@ static int control(Q5Hotend *h) {
 #if OPENQ5_REVISION >= 28
 	if (h->stage == Q5_NOZ_HIGH && !direct_target(h))
 		return 0;
-	// A feed takes about 1.6 s. Starting on the edge of the ready
-	// band can interrupt the feed during the first temperature dip.
+	// Starting on the edge of the ready band can interrupt the feed
+	// during the first temperature dip.
 	if (h->stage == Q5_NOZ_HIGH && settled(h, HIGH) &&
 			(!h->feeding || (t >= HIGH-5 && t <= HIGH+5))) {
 #else

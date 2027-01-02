@@ -1,4 +1,4 @@
-"""Exercise DEV-26 through DEV-28 nozzle, part fan and feed checks with no serial device."""
+"""Exercise DEV-26 through DEV-29 nozzle, part fan and feed checks with no serial device."""
 from functools import partial
 
 from bench_client import ACTIONS, CLEAR, SUCCESS, WARM_SUCCESS, Session, UpdateError, WATCH_CLOCK, require
@@ -9,12 +9,15 @@ import usb_client as usb
 RELEASE = "dev-26"
 FEED_RELEASE = "dev-27"
 WARM_RELEASE = "dev-28"
+LONG_FEED_RELEASE = "dev-29"
 WARM_READINGS = (198.0, 60.0)
 HEAD = ["CHECKING LOCKED", "SAMPLING LOCKED", "WAIT PANEL", "TOOL 17.0 C", "BED 15.0 C", "START"]
 GUARD = "WINDOWS 2001 SINGLE 0 MAXUS 525 D10 2000 SLOW 0 LATE 0 LAGUS 0 GUARD OK"
 DONE = "DONE GROUPS 0 LOCKED RESET"
 FEED_DONE = "DONE GROUPS 367 LOCKED RESET"
 FEED_ROW = "FEED STEPS:367 START:120104 END:121568 MIN:2140 MAX:2160"
+FEED10_DONE = "DONE GROUPS 3670 LOCKED RESET"
+FEED10_ROW = "FEED STEPS:3670 START:120104 END:134780 MIN:2140 MAX:2160"
 WATCH = ["CHECKING LOCKED", WATCH_CLOCK, GUARD.replace("2001", "160"), "DONE TIMER 0 LOCKED RESET"]
 
 
@@ -69,7 +72,7 @@ class Bench(Transport):
 			require(not self.input, "Temperature query while a report was pending")
 			tool, bed = self.before
 			if self.resets:
-				tool, bed = self.after or (183.0 if self.action in ("hotend", "feed") else tool, bed)
+				tool, bed = self.after or (183.0 if self.action in ("hotend", "feed", "feed10") else tool, bed)
 			power = int(self.fail == ("reset-power" if self.resets else "start-power"))
 			self.input.append(f"ok T:{tool:.1f} /0.0 B:{bed:.1f} /0.0 @:{power} B@:0\r\n".encode("ascii"))
 		elif line == "BENCH?" and self.preflight != SUCCESS:
@@ -282,7 +285,7 @@ def verify_feed():
 
 
 def verify_feed_abort(release=FEED_RELEASE):
-	direct = release == WARM_RELEASE
+	direct = release in (WARM_RELEASE, LONG_FEED_RELEASE)
 	bench = partial(Bench, release=release)
 	if direct:
 		bench = partial(bench, before=WARM_READINGS, preflight=WARM_SUCCESS)
@@ -318,9 +321,9 @@ def verify_feed_abort(release=FEED_RELEASE):
 		reject(bench("feed", rows, fail="last-switch"), "final switch states")
 
 
-def verify_warm():
-	release = WARM_RELEASE
-	require(ACTIONS[release] == ACTIONS[FEED_RELEASE], "DEV-28 changed the available actions")
+def verify_warm(release=WARM_RELEASE):
+	expected = ("feed10",) if release == LONG_FEED_RELEASE else ()
+	require(ACTIONS[release] == (*ACTIONS[FEED_RELEASE], *expected), "Wrong warm bench actions")
 	bench = partial(Bench, release=release, before=WARM_READINGS, preflight=WARM_SUCCESS)
 	nozzle = hotend_rows(direct=True)
 	feed = [*nozzle[:-2], FEED_ROW, GUARD, FEED_DONE]
@@ -346,7 +349,8 @@ def verify_warm():
 		reject(Bench(action, rows, release=FEED_RELEASE, preflight=WARM_SUCCESS), "Preflight did not pass", started=False)
 		reject(Bench(action, rows, release=FEED_RELEASE), "Unexpected live nozzle or bed temperature")
 		reject(Bench(action, damage(rows, 6, "B:600", "B:150"), release=FEED_RELEASE), "Wrong initial nozzle stage")
-		reject(Bench(action, rows, release=FEED_RELEASE, selected=release), "Expected confirmed DEV-28", started=False)
+		reject(Bench(action, rows, release=FEED_RELEASE, selected=release), f"Expected confirmed {release.upper()}",
+			started=False)
 		reject(bench(action, rows, selected=FEED_RELEASE), "Expected confirmed DEV-27", started=False)
 		for index, old, new, error in (
 				(3, "198.0", "225.0", "outside panel start limits"),
@@ -379,7 +383,80 @@ def verify_warm():
 		reject(bench(action, [], before=(17.0, 15.0)), "Preflight did not pass", started=False)
 	wire = Bench("fancheck", fan_rows(), release=release)
 	wire.run()
-	require(wire.reports[-1].startswith("Part fan drive reported"), "DEV-28 changed the cold fan check")
+	require(wire.reports[-1].startswith("Part fan drive reported"), "Warm build changed the cold fan check")
+
+
+def verify_feed10():
+	release = LONG_FEED_RELEASE
+	bench = partial(Bench, release=release, before=WARM_READINGS, preflight=WARM_SUCCESS)
+	nozzle = hotend_rows(direct=True)
+	rows = [*nozzle[:-2], FEED10_ROW, GUARD, FEED10_DONE]
+	for older in ACTIONS.keys()-{release}:
+		reject(Bench("feed10", rows, release=older), "Invalid action", started=False)
+	reject(Bench("feed10", rows, release=WARM_RELEASE, selected=release), "Expected confirmed DEV-29", started=False)
+	reject(bench("feed", rows, selected=WARM_RELEASE), "Expected confirmed DEV-28", started=False)
+	for end in (134780, 140100):
+		instance = bench("feed10", [*nozzle[:-2], FEED10_ROW.replace("END:134780", f"END:{end}"), GUARD, FEED10_DONE])
+		instance.run()
+		require(instance.actions == ["BENCH FEED10"] and instance.resets == 1 and instance.final_inputs
+			and not instance.input and instance.timeout == .25, "Long feed did not finish locked")
+		require(instance.reports[-3] == FEED10_DONE and instance.reports[-1] ==
+			f"Extruder commanded 3670 pulses in {(end-120104)/1000:.3f} s at 214.0 to 216.0 C.", "Missing long feed result")
+		require(all(beat <= instance.locked_at for beat in instance.pulses), "Long feed heartbeat continued after lock")
+	reject(bench("feed", rows), "Feed pulse count exceeds the limit")
+	reject(bench("feed10", [*nozzle[:-2], FEED_ROW, GUARD, FEED_DONE]), "missing feed10 lock")
+	reject(bench("feed10", [*nozzle[:-2], FEED_ROW, GUARD, FEED10_DONE]), "Incomplete feed pulse count")
+	for index, old, new, error in (
+			(-3, "STEPS:3670", "STEPS:3671", "Feed pulse count exceeds the limit"),
+			(-3, "START:120104", "START:120103", "outside nozzle hold"),
+			(-3, "END:134780", "END:134779", "duration outside limits"),
+			(-3, "END:134780", "END:140101", "duration outside limits"),
+			(-3, "MIN:2140", "MIN:2139", "Feed temperatures outside limits"),
+			(-3, "MAX:2160", "MAX:2161", "Feed temperatures outside limits"),
+			(-4, "HOLD:120100", "HOLD:11999", "Feed hold started too early"),
+			(17, "T:2090 B:600 ST:3", "T:2150 B:600 ST:4", "Feed hold started too early"),
+			(-1, "GROUPS 3670", "GROUPS 3669", "missing feed10 lock")):
+		reject(bench("feed10", damage(rows, index, old, new)), error)
+	reject(bench("feed10", rows, fail="reset-power"), "Unexpected temperature or power report")
+	reject(bench("feed10", rows, fail="last-switch"), "final switch states")
+	# A 213.9 C dip can fit the overall HOLD limits but contradict the
+	# feed interval. Dips before settling or after the last pulse are OK.
+	wider = damage(rows, -4, "MIN:2140", "MIN:2130")
+	for ms, error in ((107100, None), (108100, "Unstable temperature before feed"),
+			(120100, "Invalid feed start temperature"), (121100, "Live temperature outside feed report"),
+			(134100, "Live temperature outside feed report"), (135100, None)):
+		old = "T:2149" if ms < 120100 else "T:2150"
+		wire = bench("feed10", damage(wider, len(HEAD)+ms//1000, old, "T:2139"))
+		if error:
+			reject(wire, error)
+		else:
+			wire.run()
+		require(wire.resets == 1 and wire.final_inputs, "Missing final checks for long feed")
+	# Check both endpoints against the reported range, even within 214–216 C.
+	narrow = damage(rows, -3, FEED10_ROW, "FEED STEPS:3670 START:121100 END:136100 MIN:2149 MAX:2151")
+	for ms, value in ((121100, 2148), (136100, 2152)):
+		wire = bench("feed10", damage(narrow, len(HEAD)+ms//1000, "T:2150", f"T:{value}"))
+		reject(wire, "Live temperature outside feed report")
+
+
+def verify_feed10_abort():
+	bench = partial(Bench, release=LONG_FEED_RELEASE, before=WARM_READINGS, preflight=WARM_SUCCESS)
+	nozzle = hotend_rows(direct=True)
+	partial_summary = ("NOZZLE MS:140120 BASE:1980 T:2150 B:600 PEAK:2160 ON:70000 FAN:0 HOLD:120100 OFF:0 "
+		"MIN:2140 MAX:2160 SUM:432150 N:201 GAP:101 CUT:0")
+	for samples, summary, feed, reason, groups in (
+			(nozzle[:146], partial_summary, "FEED STEPS:3599 START:120104 END:139995 MIN:2140 MAX:2160", "FEED TIME", 3599),
+			(nozzle[:-3], nozzle[-3], FEED10_ROW, "NOZ COOLING", 3670)):
+		abort = f"ABORT GROUPS {groups} LOCKED RESET"
+		rows = [*samples, summary, feed, GUARD.replace("GUARD OK", "GUARD "+reason), abort]
+		wire = bench("feed10", rows)
+		reject(wire, "Test stopped before completion")
+		require(wire.resets == 1 and wire.final_inputs and feed in wire.reports and abort in wire.reports and not wire.input,
+			"Missing verified restart after long feed abort")
+		reject(bench("feed10", damage(rows, -1, f"GROUPS {groups}", "GROUPS 367")), "missing feed10 lock")
+		reject(bench("feed10", rows, fail="unlock"), "Missing output locks")
+		reject(bench("feed10", rows, fail="reset-power"), "Unexpected temperature or power report")
+		reject(bench("feed10", rows, fail="last-switch"), "final switch states")
 
 
 def verify():
@@ -394,6 +471,12 @@ def verify():
 	verify_warm()
 	verify_feed_abort(WARM_RELEASE)
 	print("PASS DEV-28 direct warm hotend and feed, guarded abort, temperature limits and isolated passive checks",
+		flush=True)
+	verify_warm(LONG_FEED_RELEASE)
+	verify_feed_abort(LONG_FEED_RELEASE)
+	verify_feed10()
+	verify_feed10_abort()
+	print("PASS DEV-29 separate 1 mm and 10 mm feeds, hold and pulse limits, release isolation and late abort",
 		flush=True)
 
 

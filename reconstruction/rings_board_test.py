@@ -83,7 +83,7 @@ def report(image, slot, completed):
 	home = sum(map(max, phases))
 	expected = client.ring_rows(heights)
 
-	thermal = ("hot", "stale") if fast.Fast.release_id in ("dev-25", "dev-26", "dev-27", "dev-28") else ()
+	thermal = ("hot", "stale") if fast.Fast.release_id in ("dev-25", "dev-26", "dev-27", "dev-28", "dev-29") else ()
 	for fault in ("", "height", "input", "mode", *thermal):
 		b = fast.fixture(image, slot)
 		u = b.u

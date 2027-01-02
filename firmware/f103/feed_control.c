@@ -3,7 +3,15 @@
 #include "feed_control.h"
 
 enum Q5FeedAction q5_feed_check_next(const Q5FeedCheck *f, const Q5Hotend *h, int window) {
-	if (!f->enabled && (f->steps == Q5_FEED_STEPS || h->stage != Q5_NOZ_HOLD))
+	unsigned count = q5_feed_count(h);
+	unsigned deadline = 2000;
+#if OPENQ5_REVISION >= 29
+	if (h->feeding == 10)
+		deadline = 20000;
+	else if (h->feeding != 1)
+		return Q5_FEED_TEMP;
+#endif
+	if (!f->enabled && (f->steps == count || h->stage != Q5_NOZ_HOLD))
 		return Q5_FEED_WAIT;
 	if (!h->feeding || h->stage != Q5_NOZ_HOLD || !h->hold || h->off || h->fan ||
 			!q5_extrusion_ready(&h->loop, h->ms) || h->loop.target[0] != 2150 ||
@@ -11,7 +19,7 @@ enum Q5FeedAction q5_feed_check_next(const Q5FeedCheck *f, const Q5Hotend *h, in
 			h->tool < 2140 || h->tool > 2160 || f->minimum < Q5_FEED_MIN ||
 			h->tool < f->minimum || window < f->minimum)
 		return Q5_FEED_TEMP;
-	if (f->steps >= Q5_FEED_STEPS || h->ms-h->hold > 2000)
+	if (f->steps >= count || h->ms-h->hold > deadline)
 		return Q5_FEED_TIME;
 	if (!f->enabled)
 		return Q5_FEED_ENABLE;

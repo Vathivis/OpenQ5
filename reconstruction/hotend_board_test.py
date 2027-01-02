@@ -93,8 +93,12 @@ class Board(clock72.ButtonBoard):
 	mode = None
 	live_feed = False
 
+	@property
+	def uses_live_panel(self):
+		return self.release_id in ("dev-28", "dev-29")
+
 	def __init__(self, *args, **kwargs):
-		panel = patch.object(diagnostic_panel, "Panel", FastPanel) if self.release_id == "dev-28" else nullcontext()
+		panel = patch.object(diagnostic_panel, "Panel", FastPanel) if self.uses_live_panel else nullcontext()
 		with panel:
 			super().__init__(*args, **kwargs)
 		self.guard = HotendGuard(self)
@@ -117,7 +121,7 @@ class Board(clock72.ButtonBoard):
 		tick = symbols["q5_hotend_tick"] & ~1
 		self.u.hook_add(UC_HOOK_CODE, self.observe_tick, begin=tick, end=tick)
 		self.fault_release = symbols["diag_release_io"] & ~1
-		if self.release_id == "dev-28":
+		if self.uses_live_panel:
 			self.live_fields = LiveFields(self, symbols, elf_path, feed=self.live_feed)
 
 	def observe_tick(self, u, pc, width, context):
@@ -137,14 +141,14 @@ class Board(clock72.ButtonBoard):
 				if self.cool_start is None:
 					self.cool_start = self.clock
 				value = 336+min(200, (self.clock-self.cool_start)//100000)
-			elif self.release_id == "dev-28":
+			elif self.uses_live_panel:
 				value = direct_heat_input(ms, warm=True)
 			elif ms < 14000:
 				value = 3936-min(508, max(0, ms-600)*508//7000)
 			else:
 				value = 3428-min(3092, (ms-14000)*3092//32000)
 			self.sensors.inputs[11] = value
-			if self.release_id == "dev-28" and ms >= 8000:
+			if self.uses_live_panel and ms >= 8000:
 				self.sensors.inputs[10] = 3932
 
 	def observe_stop(self, u, pc, width, context):
@@ -158,7 +162,7 @@ class Board(clock72.ButtonBoard):
 	def fast_time(self):
 		previous_ping = self.ping
 		super().fast_time()
-		if self.release_id == "dev-28" and self.fault == "full trace" and self.last_tick is not None and not self.dma.gated:
+		if self.uses_live_panel and self.fault == "full trace" and self.last_tick is not None and not self.dma.gated:
 			# Retain the ADC and end of each period at full resolution.
 			elapsed = self.clock-self.last_tick
 			if 250 <= elapsed < 3400:
@@ -262,12 +266,12 @@ def preflight(image, slot):
 	for command in ("M104 S60", "M109 S215", "M140 S65", "M106 S255", "M107", "M42 P1 S255", "G28", "G29",
 			"BENCH HOTEND 60", "BENCH FANCHECK 8"):
 		b.expect(command, "Error:Command disabled")
-	b.sensors.inputs[11] = 4050 if b.release_id == "dev-28" else 3600
+	b.sensors.inputs[11] = 4050 if b.uses_live_panel else 3600
 	check(b.send() == ["CHECKING LOCKED", "Error:Bench blocked SENSOR"])
 	check(not b.watch and not b.actuator_edges and not b.authorized and not b.fast)
 	locked(b)
 	b = fixture(image, slot, "FANCHECK")
-	if b.release_id == "dev-28":
+	if b.uses_live_panel:
 		b.sensors.inputs[11] = 450
 		check(b.send() == ["CHECKING LOCKED", "Error:Bench blocked SENSOR"], "Fan check accepted a warm nozzle")
 		b.sensors.inputs[11] = 3936
@@ -321,7 +325,7 @@ def complete_nozzle(image, slot):
 	from hotend_client_test import Bench
 
 	b = fixture(image, slot, "HOTEND", "full trace")
-	direct = b.release_id == "dev-28"
+	direct = b.uses_live_panel
 	if direct:
 		b.sensors.inputs[11] = 450
 		b.expect("BENCH?", "CHECKING LOCKED", "INPUTS OPEN SETTINGS OK SD OK", "ok")
@@ -367,7 +371,7 @@ def active_fault(image, slot, mode, fault, reason):
 	check(off-b.injected_at <= limit, fault, off-b.injected_at)
 	if fault == "modulation":
 		check(len(b.actuator_edges) >= 8, rows, b.actuator_edges)
-		stage, minimum, maximum = ("3", 69_000, 77_000) if b.release_id == "dev-28" else ("2", 44_000, 50_000)
+		stage, minimum, maximum = ("3", 69_000, 77_000) if b.uses_live_panel else ("2", 44_000, 50_000)
 		for i in range(0, 6, 2):
 			(rise, _, high), (fall, _, low), (next_rise, _, _) = b.actuator_edges[i:i+3]
 			check(high and not low and minimum <= fall-rise <= maximum, b.actuator_edges[:8])
@@ -434,7 +438,7 @@ def verify(image, *, directory=None, slot=None, revision=26):
 					("DMA transfer", "ADC DMA"), ("wrong output", "NOZ PINS"), ("modulation", "LINK")):
 				active_fault(image, name, "HOTEND", fault, reason)
 			active_fault(image, name, "FANCHECK", "touch", "PANEL")
-			if revision == 28:
+			if revision >= 28:
 				wrong_display_timing(image, name)
 				active_fault(image, name, "HOTEND", "live touch", "PANEL")
 				active_fault(image, name, "FANCHECK", "live touch", "PANEL")

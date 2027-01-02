@@ -16,14 +16,14 @@ import usb_f103 as usb
 from usb_test import Cable, rejected, target
 
 FIRST = 4
-LATEST = 28
+LATEST = 29
 
 # Active slot and confirmed sequence before the recorded or proposed installation.
 INSTALL_START = {4: ("A", 5), 5: ("B", 6), 6: ("A", 7), 7: ("B", 8), 8: ("A", 9),
 	9: ("B", 10), 10: ("A", 11), 11: ("B", 12), 12: ("A", 13), 13: ("B", 14),
 	14: ("B", 14), 15: ("A", 15), 16: ("B", 16), 17: ("B", 16), 18: ("A", 17), 19: ("B", 18),
 	20: ("A", 19), 21: ("B", 20), 22: ("A", 21), 23: ("B", 22), 24: ("A", 23), 25: ("B", 24),
-	26: ("A", 25), 27: ("B", 26), 28: ("A", 27)}
+	26: ("A", 25), 27: ("B", 26), 28: ("A", 27), 29: ("B", 28)}
 
 
 def previous(revision):
@@ -84,6 +84,8 @@ class Trial(Cable):
 					b.expect("BENCH HOTEND", "Error:Trial active")
 				if self.revision >= 27:
 					b.expect("BENCH FEED", "Error:Trial active")
+				if self.revision >= 29:
+					b.expect("BENCH FEED10", "Error:Trial active")
 				b.guard.check_idle()
 			if b.panel.identifier == 0x8552 and not b.sensors.stall:
 				touch(b, 223, 222)
@@ -210,6 +212,12 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 		check((destination.slot, destination.sequence, client.identify(destination)) == ("B", 28, release), "Expected DEV-28 B28 target")
 		print("PASS initial DEV-27 A27 and DEV-26 B26, target DEV-28 B28", flush=True)
 
+	if revision == 29:
+		check(prior == client.Image("B", 28, 82404, 0xecbd0a75), "Expected DEV-28 B28 source")
+		check(target(backup, other, seq-1) == client.Image("A", 27, 80864, 0x0bdf0c2d), "Expected DEV-27 A27 backup")
+		check((destination.slot, destination.sequence, client.identify(destination)) == ("A", 29, release), "Expected DEV-29 A29 target")
+		print("PASS initial DEV-28 B28 and DEV-27 A27, target DEV-29 A29", flush=True)
+
 	def preserved(board):
 		offset = usb.SLOTS[active]-ORIGIN
 		prefix = usb.SLOTS["A"]-ORIGIN
@@ -236,7 +244,7 @@ def upgrades(raw, slots, names, old, backup, *, revision=FIRST):
 	rejected(client.update, link, slots, install=True, release=earlier)
 	rejected(client.update, link, {**slots, other: old[other]}, install=True, release=release)
 	check(not cable.records and b.cold_image() == ab)
-	if revision in (9, 21, 22, 23, 24, 25, 26, 27, 28):
+	if revision in (9, 21, 22, 23, 24, 25, 26, 27, 28, 29):
 		# The previous panel timeout or cancellation left the real application stopped.
 		# Check the locked restart before attempting the normal upgrade.
 		b.expect("M112", "Error:Stopped. Outputs locked.")
@@ -360,7 +368,7 @@ def package(with_previous=False, *, revision=FIRST):
 	if revision == 22:
 		from rings_board_test import verify as rings_tests
 		tests[22] = lambda raw, slots, names: rings_tests((raw, slots, names))
-	if revision in (23, 24, 25, 26, 27, 28):
+	if revision in (23, 24, 25, 26, 27, 28, 29):
 		from clock72_board_test import verify as clock_board_tests
 		from clock72_client_test import verify as clock_client_tests
 		from clock_profile_test import verify as idle_clock_tests
@@ -392,9 +400,12 @@ def package(with_previous=False, *, revision=FIRST):
 				from feed_board_test import verify as feed_board
 				feed_control()
 				feed_board(image, revision=revision)
-			if revision == 28:
+			if revision >= 28:
 				from warm_start_test import verify as warm_start
 				warm_start()
+			if revision == 29:
+				from long_feed_test import verify as long_feed
+				long_feed()
 
 		tests[revision] = verify_clocks
 	check(revision in tests)

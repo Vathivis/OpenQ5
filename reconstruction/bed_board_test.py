@@ -340,7 +340,7 @@ def verify(image, *, directory=None, revision=25):
 	# At the slowest specified LSI, even a stall immediately after
 	# a watchdog refresh must end before a single SysTick wrap.
 	check(3200*16*9_000_000 < 30_000*(1 << 24) <= 3600*16*9_000_000)
-	check(revision in (25, 26, 27, 28))
+	check(revision in (25, 26, 27, 28, 29))
 	release = f"dev-{revision}"
 	with clock72.watchdog_schedule(revision), patch.object(Board, "output", directory or firmware_f103.TARGETS[revision][0]), \
 			patch.object(Board, "release_id", release), patch.object(fast, "Fast", Board), \

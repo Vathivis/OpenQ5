@@ -1,6 +1,36 @@
 # Q5 extruder checks
 
-DEV-27 adds one supervised feed of 1 mm of filament at a nozzle target of 215 °C. The bed heater, spare heater, part blower and tower motors stay off. The check cannot move the head or print a file. The extruder has no feedback sensor. A count of 367 step commands cannot establish direction, distance or flow through the nozzle.
+OpenQ5 can request one stationary feed at a nozzle target of 215 °C. The bed heater, spare heater, part blower and tower motors stay off. The test cannot move the head or print a file. There is no filament encoder. Measure the filament at the inlet to check direction and distance.
+
+## DEV-29 10 mm feed
+
+DEV-29 adds a separate 10 mm request. The original 1 mm request keeps its timing. Neither command accepts a length, speed or target argument.
+
+| PC action | Controller command | Panel approval | Stable time | Step commands | Deadline from start of hold |
+| --- | --- | --- | ---: | ---: | ---: |
+| `feed` | `BENCH FEED` | FEED 1 MM / 215 C | 5 s | 367 | 2 s |
+| `feed10` | `BENCH FEED10` | FEED 10 MM / 215 C | 12 s | 3,670 | 20 s |
+
+Use the [inlet mark](#check-the-filament-direction) to compare the distance before and after the test. For a 10 mm forward feed, a mark 20 mm from the inlet should finish about 10 mm from it. Keep the ruler away from the drive during the test. Keep clear of the hot nozzle and moving parts. [NIOSH guidance](https://www.cdc.gov/niosh/docs/2024-103/pdfs/2024-103.pdf#page=20)
+
+The [Q5 heatsink fan](https://wiki.flsun3d.com/en/Q5Manual/Q5Introduction) must run. Leave the probe and lead off and the nozzle clear. The operator has one minute to hold the yellow button until it turns green and release it. After START, a touch stops the test. No automatic retry follows a stop.
+
+Both previous [Q5 feeds](#dev-28-cold-and-warm-feeds) showed a short dip to about 213 °C after the first stable interval. A 10 mm feed takes about 16 seconds. The longer settling time lets the first dip pass. It cannot predict a later dip.
+
+The [controller](../firmware/f103/hotend_control.c) starts the timer after three control readings within 214–216 °C. A reading outside the band restarts the timer. Entry into the hold also requires 214.5–215.5 °C. The [feed check](../firmware/f103/feed_control.c) tests the control average and a fresh 16-pair ADC window before each step. The average must stay in the 214–216 °C band. The window must meet the saved minimum, with a floor of 175 °C. The minimum pulse interval is 4 ms. The 30-second hold includes the feed. A 20-second cooling check follows.
+
+The [PC reader](../reconstruction/hotend_results.py) compares the 10 mm report with the live control readings during settling and between the first and last pulses. A 213.9 °C reading during the feed invalidates a report with a minimum of 214 °C. A later dip during the rest of the hold can be valid. A stopped request can have a nonzero step count. Check the mark before any new request.
+
+### DEV-29 offline checks
+
+The [ARM tests](../reconstruction/long_feed_test.py) interpolate the previous two Q5 temperature traces. The warm trace needs one extra second at its last value to test a complete settling interval. Neither trace enables the motor before the dip. Separate tests check the last permitted pulse, the first millisecond past the deadline and a cold final window. A separate test introduces a dip after 600 steps. The first 213.9 °C control average blocks step 639.
+
+With simulated sensors, the [linked slot test](../reconstruction/feed_board_test.py) counted 3,670 rising edges in each slot. The last edge occurred 16.817 seconds after the hold began. Both slots stopped at 600 edges on a simulated touch. In a separate check, a cold ADC window just before pulse 3,670 produced `ABORT GROUPS 3669 LOCKED RESET` in both slots. A failed readback on the final pulse produced an abort even with 3,670 commands. Only a measurement on the printer can confirm actual filament travel.
+
+```powershell
+uv run --offline --python 3.15t reconstruction/probe_check.py --dev29
+uv run --offline --python 3.15t reconstruction/controller_package.py --revision 29
+```
 
 ## DEV-28 live temperatures
 
@@ -52,9 +82,9 @@ uv run --offline --python 3.15t reconstruction/controller_package.py --revision 
 
 ### Conditions for this check
 
-The [DEV-26 fan and nozzle checks](F103-hotend.md#dev-26-on-the-q5) identified the part blower and the fan on the metal fins. The operator must check that the latter is running. The controller cannot detect a stopped fan. For DEV-27, start cold. For either version, load PLA, remove the leveling probe and lead, and leave space for hot filament below the nozzle. Keep hands and tools clear. Stay at the power switch. Switch off if the fan stops, the head moves, the drive continues or heat does not stop.
+The [DEV-26 fan and nozzle checks](F103-hotend.md#dev-26-on-the-q5) identified the part blower and the fan on the metal fins. The operator must check that the latter is running. The controller cannot detect a stopped fan. For DEV-27, start cold. For all versions, load PLA, remove the leveling probe and lead, and leave space for hot filament below the nozzle. Keep hands and tools clear. Stay at the power switch. Switch off if the fan stops, the head moves, the drive continues or heat does not stop.
 
-Confirmed DEV-27 and DEV-28 images accept the PC action `feed`. The client sends one fixed `BENCH FEED` request. The command accepts no length, speed, target or G-code. A local hold and release on **FEED 1 MM / 215 C** is necessary within one minute. After the start, a touch stops the test. The PC must continue sending heartbeats. There is no automatic retry.
+Confirmed DEV-27 through DEV-29 images accept the PC action `feed`. The client sends one fixed `BENCH FEED` request. The command accepts no length, speed, target or G-code. A local hold and release on **FEED 1 MM / 215 C** is necessary within one minute. After the start, a touch stops the test. The PC must continue sending heartbeats. There is no automatic retry.
 
 ### Temperature and timing
 
@@ -88,7 +118,7 @@ The [PC reader](../reconstruction/hotend_results.py) checks the `NOZZLE` report,
 | `START` and `END` | Elapsed milliseconds at the control windows for the first and last edges |
 | `MIN` and `MAX` | Lowest and highest control averages at the edges in tenths of a degree Celsius |
 
-All four timing and temperature fields are zero if there was no edge. Even `ABORT GROUPS 367` is a failed test. Do not assume the filament returned to its starting point. The controller does not retract it.
+All four timing and temperature fields are zero if there was no edge. An abort is a failed test even if the controller sent all 367 or 3,670 commands. Do not assume the filament returned to its starting point. The controller does not retract it.
 
 ### Offline verification
 

@@ -115,6 +115,9 @@ class LiveFields:
 		text = self.glyphs.text
 		check(text(60, 104, 2, 5, BACKGROUND) == nozzle and text(204, 104, 2, 5, BACKGROUND) == bed,
 			"Wrong approval temperatures", self.approval)
+		if self.feed:
+			title = f"{self.board.feed_phase} / 215 C"
+			check(text(12, 50, 2, len(title)+1, BACKGROUND) == title, "Wrong feed distance on approval screen", title)
 		self.approval_checked = True
 
 	def observe(self, u, pc, width, context):
@@ -133,7 +136,7 @@ class LiveFields:
 		stage = b.get(b.controller+160)
 		allowed = PHASES.get(stage, set())
 		if self.feed and stage == 4:
-			allowed = {"FEED DONE"} if len(b.rises) == 367 else {"FEED 1 MM"}
+			allowed = {"FEED DONE"} if len(b.rises) == b.feed_steps else {b.feed_phase}
 		check(phase in allowed, "Live display phase differs from the controller", stage, phase, allowed)
 		if phase != self.phase:
 			self.phase, self.phase_since = phase, b.clock
@@ -172,7 +175,7 @@ class LiveFields:
 		if fan:
 			check(set(self.frames) == {"FAN TEST"}, "Missing fan-only display frame", self.frames)
 			return
-		hold = {"FEED 1 MM", "FEED DONE"} if self.feed else {"HOLDING"}
+		hold = {self.board.feed_phase, "FEED DONE"} if self.feed else {"HOLDING"}
 		required = {"HEATING", "SETTLING", "COOLING"} | hold
 		check(required <= self.frames.keys(), "Missing completed thermal display phase", self.frames.keys(), required)
 		bed_values = {b for frame in self.frames.values() for _, b in frame}

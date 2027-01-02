@@ -7,8 +7,17 @@
 // These are fixed checks. No request accepts distances, duty, times,
 // pin numbers or a G-code payload.
 enum Q5Check {
-	TIMER, LOWER, NOZZLE, BED, REFERENCE, CENTER, GRID, RINGS, BEDCHECK, HOTRINGS, FANCHECK, HOTEND, FEED
+	TIMER, LOWER, NOZZLE, BED, REFERENCE, CENTER, GRID, RINGS, BEDCHECK, HOTRINGS, FANCHECK, HOTEND, FEED, FEED10
 };
+
+// Only exact command names can select one of these two distances.
+#if OPENQ5_REVISION >= 29
+static inline unsigned q5_feed_mm(enum Q5Check which) {
+	return which == FEED10 ? 10 : which == FEED;
+}
+#else
+#define q5_feed_mm(which) ((which) == FEED)
+#endif
 
 #ifdef OPENQ5_REFERENCE
 int q5_bench_pin(unsigned port, unsigned pin, unsigned high);

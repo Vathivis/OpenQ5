@@ -4,6 +4,8 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **The first planned OpenQ5 release is 2.6.** There is no release yet. GRID9, GRID10, TEST9 and CFG are development builds. Their display strings are historical test IDs. Keep experimental images off the printer.
 
+**[DEV-29 adds a 10 mm PLA feed at 215 °C](docs/F103-feed.md#dev-29-10-mm-feed).** Both ARM images issued 3,670 pulses in the emulator. Both stopped at pulse 600 when the test simulated a touch. The 1 mm command remains available. Physical feed direction and travel still need a measurement on the Q5.
+
 **[The PC transfers USB data about 8.5 times faster](docs/F103-usb.md#faster-usb-transfers-on-the-q5).** The same 64 KiB interval took 17.5 seconds instead of 148.0 seconds on the Q5. The full DEV-28 RAM check took 29 seconds. The ARM emulator also completed the flash write. Its speed on the Q5 is still unmeasured.
 
 **[DEV-28 completed cold and warm feeds on the Q5](docs/F103-feed.md#dev-28-cold-and-warm-feeds).** The operator confirmed both live temperatures on the screen. The nozzle heated directly to 215 °C from 20.4 °C and 116.9 °C. Each request sent 367 steps in 1.581 seconds. The operator saw PLA at the nozzle. Feed direction and distance still need measurement.
@@ -26,11 +28,11 @@ OpenQ5 reconstructs the FLSUN Q5 firmware as editable source code. We start with
 
 **[The fast center check](docs/F103-bed-grid.md#fast-center-check) measured 19.3500 mm on the second contact.** The result was one step above the [DEV-17 reading](docs/F103-bed-grid.md#two-stage-center-result). The mean of the four innermost grid readings was 19.334375 mm. These measurements do not establish the nozzle gap.
 
-**[The fast home from the rear edge](docs/F103-bed-grid.md#fast-home-from-the-rear-edge) passed.** The pulse rate during the first approach was equivalent to 18.334 mm/s at a 20 mm/s target. [Panel approval](docs/F103-bed-grid.md#dev-21-panel-window) now allows one minute. See the [35 critical path reviews](docs/F103-critical-review.md) and [offline survey checks](docs/F103-bed-grid.md#fast-checks).
+**[The fast home from the rear edge](docs/F103-bed-grid.md#fast-home-from-the-rear-edge) passed.** The pulse rate during the first approach was equivalent to 18.334 mm/s at a 20 mm/s target. [Panel approval](docs/F103-bed-grid.md#dev-21-panel-window) now allows one minute. See the [40 critical path reviews](docs/F103-critical-review.md) and [offline survey checks](docs/F103-bed-grid.md#fast-checks).
 
 **[Open the offline grid editor](tools/q5-grid.html)** to set 5 × 5 through 13 × 13 survey points, see the scan path and save `Q5.CFG`. Download the HTML file and open it locally. The [guide](docs/F103-grid-editor.md) covers the card profile and a temporary USB simulation. [DEV-14 calculated 81 virtual contacts](docs/F103-grid-editor.md#dev-14-temporary-grid-on-the-q5) from the example profile on the Q5. The card profile stayed at its 10 × 10 default.
 
-**[Check a G-code file on your PC](docs/F103-job-preview.md)** without a printer connection. The default DEV-27 interpreter checks the [175 °C extrusion limit](docs/F103-job-preview.md#dev-27-extrusion-limit). Select `--revision 26`, `--revision 14` or `--revision 13` to compare earlier behavior. The preview reports the first error or pause, the source line and the simulated steps. You can also apply a virtual survey from `Q5.CFG`.
+**[Check a G-code file on your PC](docs/F103-job-preview.md)** without a printer connection. The default DEV-28 interpreter checks the [175 °C extrusion limit](docs/F103-job-preview.md#dev-27-extrusion-limit). Select `--revision 27`, `--revision 26`, `--revision 14` or `--revision 13` to compare earlier behavior. The preview reports the first error or pause, the source line and the simulated steps. You can also apply a virtual survey from `Q5.CFG`.
 
 **[DEV-14 completed two-pass homing on the Q5](docs/F103-two-pass.md#two-pass-homing-on-the-q5).** An earlier run stopped on an unstable contact. The next run applied the saved offsets and completed the planned 8 mm descent. All three carriages stayed in place after release. The restart clears the position. The [manual probe check](docs/F103-probe-input.md#q5-hardware-result) recorded two contacts and releases. The physical center results are separate from the full bed survey.
 

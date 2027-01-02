@@ -24,7 +24,7 @@ FLASH_ACR, CFGR = 0x40022000, RCC+4
 PLL = 14 << 18
 DIV = (6 << 8) | (2 << 14)
 MASK = 0xffffff
-RELAXED_RELEASES = ("dev-20", "dev-21", "dev-22", "dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28")
+RELAXED_RELEASES = ("dev-20", "dev-21", "dev-22", "dev-23", "dev-24", "dev-25", "dev-26", "dev-27", "dev-28", "dev-29")
 
 
 class FastGuard(ref.TowerGuard):

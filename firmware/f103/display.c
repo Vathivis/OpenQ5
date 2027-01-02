@@ -784,7 +784,7 @@ void q5_bench_prompt(int release) {
 void q5_bench_screen(enum Q5Check which) {
 #if OPENQ5_REVISION >= 28
 	fan_only = which == FANCHECK;
-	show_nozzle = fan_only || which == FEED || which == HOTEND;
+	show_nozzle = fan_only || q5_feed_mm(which) || which == HOTEND;
 #endif
 	box(0, 0, 320, 240, BACKGROUND);
 	box(0, 0, 320, 34, DARK);
@@ -795,8 +795,12 @@ void q5_bench_screen(enum Q5Check which) {
 #if OPENQ5_REVISION >= 16
 #if OPENQ5_REVISION >= 22
 #if OPENQ5_REVISION >= 27
-	if (which == FEED) {
+	if (q5_feed_mm(which)) {
+#if OPENQ5_REVISION >= 29
+		label(12, 50, 2, which == FEED10 ? "FEED 10 MM / 215 C" : "FEED 1 MM / 215 C", AMBER, BACKGROUND);
+#else
 		label(12, 50, 2, "FEED 1 MM / 215 C", AMBER, BACKGROUND);
+#endif
 		label(12, 71, 1, "PROBE OFF. HEATSINK FAN ON. HEAD STAYS STILL.", WHITE, BACKGROUND);
 	} else
 #endif

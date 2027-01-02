@@ -2,7 +2,7 @@
 # requires-python = ">=3.15"
 # dependencies = ["capstone==5.0.6", "pyelftools==0.32", "unicorn==2.1.4", "ziglang==0.14.1"]
 # ///
-"""Exercise the shared DEV-20 through DEV-28 bench rules with scripted replies only."""
+"""Exercise the shared DEV-20 through DEV-29 bench rules with scripted replies only."""
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -230,7 +230,7 @@ def panel_window(release):
 
 
 def verify(revision=20):
-	require(revision in (20, 21, 22, 23, 24, 25, 26, 27, 28), "Expected DEV-20 through DEV-28")
+	require(revision in (20, 21, 22, 23, 24, 25, 26, 27, 28, 29), "Expected DEV-20 through DEV-29")
 	release = f"dev-{revision}"
 	identity = f"FIRMWARE_NAME:OpenQ5 F103 DEV-{revision}"
 	timing()

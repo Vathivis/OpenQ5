@@ -15,8 +15,16 @@ PWM_LIMIT = {FAN: 0, LOW_HEAT: 128, HIGH_HEAT: 192, HOLD: 192, COOL: 0}
 LIVE_PERIOD = 1000
 CONTROL_MIN = 100
 CONTROL_MAX = 125
-BUDGET_SECONDS = {"fancheck": 8, "hotend": 300, "feed": 300}
-FEED_STEPS = 367
+BUDGET_SECONDS = {"fancheck": 8, "hotend": 300, "feed": 300, "feed10": 300}
+
+
+class FeedLimits(NamedTuple):
+	steps: int
+	deadline_ms: int
+	minimum_hold_ms: int
+
+
+FEED_LIMITS = {"feed": FeedLimits(367, 2000, 0), "feed10": FeedLimits(3670, 20000, 12000)}
 
 
 class Sample(NamedTuple):
@@ -41,6 +49,7 @@ class NozzleTrace:
 		require(action in BUDGET_SECONDS, "Unknown nozzle test")
 		self.fan = action == "fancheck"
 		self.direct = direct
+		self.feed_limits = FEED_LIMITS.get(action)
 		self.maximum = BUDGET_SECONDS[action]*1000+(CONTROL_MAX-1 if self.fan else 0)
 		self.tool_limit = 400 if self.fan else 2250
 		self.bed_limit = 700 if self.direct else 400
@@ -74,6 +83,8 @@ class NozzleTrace:
 			if not self.direct:
 				require(sample.stage == LOW_HEAT or sample.ms >= 5000, "Nozzle left the 60 C stage too early")
 				require(sample.stage != LOW_HEAT or sample.tool < 700, "Nozzle outside 60 C approach limits")
+			if self.feed_limits and sample.stage == HOLD:
+				require(sample.ms >= self.feed_limits.minimum_hold_ms, "Feed hold started too early")
 			require(sample.stage != HOLD or 2100 <= sample.tool <= 2200, "Nozzle outside hold band")
 		self.samples.append(sample)
 
@@ -86,13 +97,14 @@ class NozzleTrace:
 		match = FEED_SUMMARY.fullmatch(row)
 		require(match and self.summary is not None and self.feed is None, "Missing or malformed feed report")
 		self.feed = Feed(*map(int, match.groups()))
-		require(self.feed.steps <= FEED_STEPS, "Feed pulse count exceeds the limit")
+		require(self.feed.steps <= self.feed_limits.steps, "Feed pulse count exceeds the limit")
 		return self.feed.steps
 
 	def verify_feed(self, *, done):
 		steps, start, end, low, high = self.feed
 		ms, _, _, _, _, _, _, hold, off, hold_low, hold_high, *_ = self.summary
-		require(not done or steps == FEED_STEPS, "Incomplete feed pulse count")
+		require(not done or steps == self.feed_limits.steps, "Incomplete feed pulse count")
+		require(not hold or hold >= self.feed_limits.minimum_hold_ms, "Feed hold started too early")
 		if not steps:
 			require(start == end == low == high == 0, "Unexpected feed data before the first pulse")
 			return
@@ -100,9 +112,19 @@ class NozzleTrace:
 			and (start == end) == (steps == 1), "Feed pulse timestamps outside nozzle hold")
 		require(2140 <= low <= high <= 2160 and hold_low <= low <= high <= hold_high,
 			"Feed temperatures outside limits")
-		# Firmware schedules from the previous edge, and the 2 s
-		# deadline starts at HOLD, before the first rising edge.
-		require(end-start >= (steps-1)*4 and end-hold <= 2000, "Feed pulse duration outside limits")
+		# The deadline starts at HOLD, before the first rising edge.
+		require(end-start >= (steps-1)*4 and end-hold <= self.feed_limits.deadline_ms, "Feed pulse duration outside limits")
+		settle = self.feed_limits.minimum_hold_ms
+		if settle:
+			# The live rows contain the same control averages used by E0.
+			# A wider range is normal after the last pulse, while still in HOLD.
+			for sample in self.samples:
+				if hold-settle <= sample.ms < hold:
+					require(2140 <= sample.tool <= 2160, "Unstable temperature before feed")
+				elif sample.ms == hold:
+					require(2145 <= sample.tool <= 2155, "Invalid feed start temperature")
+				elif start <= sample.ms <= end:
+					require(low <= sample.tool <= high, "Live temperature outside feed report")
 		if done:
 			return f"Extruder commanded {steps} pulses in {(end-start)/1000:.3f} s at {low/10:.1f} to {high/10:.1f} C."
 

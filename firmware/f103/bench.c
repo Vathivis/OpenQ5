@@ -724,7 +724,7 @@ static int fan_output;
 
 static int nozzle_check(enum Q5Check which) {
 #if OPENQ5_REVISION >= 27
-	if (which == FEED)
+	if (q5_feed_mm(which))
 		return 1;
 #endif
 	return which == FANCHECK || which == HOTEND;
@@ -776,7 +776,7 @@ static int feed_output(unsigned *start) {
 		q5_bench_delay_us(5);
 		if (!high || !nozzle_pins())
 			return refuse("FEED PINS");
-		if (feed_check.steps == Q5_FEED_STEPS)
+		if (feed_check.steps == q5_feed_count(&hotend))
 			disable_feed();
 	} else {
 		return refuse("FEED STATE");
@@ -827,7 +827,11 @@ static const char *nozzle_phase(void) {
 	case Q5_NOZ_COOL: return "COOLING";
 	case Q5_NOZ_HOLD:
 		if (hotend.feeding)
-			return feed_check.steps == Q5_FEED_STEPS ? "FEED DONE" : "FEED 1 MM";
+			return feed_check.steps == q5_feed_count(&hotend) ? "FEED DONE" :
+#if OPENQ5_REVISION >= 29
+				hotend.feeding == 10 ? "FEED 10 MM" :
+#endif
+				"FEED 1 MM";
 		return "HOLDING";
 	default:
 		if (!hotend.loop.target[0] && (hotend.base > 2100 || hotend.tool > 2150))
@@ -838,8 +842,8 @@ static const char *nozzle_phase(void) {
 #endif
 
 // Do not change the bootloader's PB1 mode until after local approval.
-// PC3 and PB1 are mutually exclusive. Only FEED may enable E0.
-// The tower drivers and the bed heater stay off for all three checks.
+// PC3 and PB1 are mutually exclusive. Only a fixed feed may enable E0.
+// The tower drivers and the bed heater stay off for all nozzle checks.
 #if OPENQ5_REVISION >= 27
 static int run_hotend(Q5State *app, unsigned *heartbeat, enum Q5Check which) {
 	int fan = which == FANCHECK;
@@ -859,7 +863,7 @@ static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
 	q5_bench_delay_us(5);
 	q5_hotend_start(&hotend, fan, micros());
 #if OPENQ5_REVISION >= 27
-	hotend.feeding = which == FEED;
+	hotend.feeding = q5_feed_mm(which);
 #endif
 	for (;;) {
 		unsigned start = micros(), previous = hotend.loop.at;
@@ -887,7 +891,7 @@ static int run_hotend(Q5State *app, unsigned *heartbeat, int fan) {
 				return refuse("NOZ PINS");
 		}
 #if OPENQ5_REVISION >= 27
-		if (which == FEED && !feed_output(&start))
+		if (q5_feed_mm(which) && !feed_output(&start))
 			return 0;
 #endif
 		if (result == 2)
@@ -1328,7 +1332,7 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 		BSRR(GPIOC) = BIT(19);
 		BSRR(GPIOB) = BIT(17);
 #if OPENQ5_REVISION >= 27
-		if (which == FEED)
+		if (q5_feed_mm(which))
 			disable_feed();
 #endif
 	}
@@ -1354,9 +1358,13 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 			ok = refuse("NOZ FINAL");
 		nozzle_report();
 #if OPENQ5_REVISION >= 27
-		if (which == FEED) {
+		if (q5_feed_mm(which)) {
 			done = feed_check.steps;
+#if OPENQ5_REVISION >= 29
+			if (ok && done != Q5_FEED_STEPS*q5_feed_mm(which))
+#else
 			if (ok && done != Q5_FEED_STEPS)
+#endif
 				ok = refuse("FEED FINAL");
 			feed_report();
 		}
@@ -1435,12 +1443,12 @@ static _Noreturn void finish(Q5State *app, int ok, enum Q5Check which, unsigned 
 void q5_bench_request(Q5State *app, enum Q5Check which) {
 	q5_line("CHECKING LOCKED");
 #if OPENQ5_REVISION >= 28
-	int warm = which == FEED || which == HOTEND || which == TIMER;
+	int warm = q5_feed_mm(which) || which == HOTEND || which == TIMER;
 #else
 	int warm = 0;
 #endif
 #if OPENQ5_REVISION >= 27
-	const char *error = check(app, which == FEED ? 4 : ring_check(which) ? 3 : which == GRID ? 2 : 0, warm);
+	const char *error = check(app, q5_feed_mm(which) ? 4 : ring_check(which) ? 3 : which == GRID ? 2 : 0, warm);
 #elif OPENQ5_REVISION >= 22
 	const char *error = check(app, ring_check(which) ? 3 : which == GRID ? 2 : 0, warm);
 #elif OPENQ5_REVISION >= 16

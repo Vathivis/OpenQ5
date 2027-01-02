@@ -3,9 +3,18 @@
 
 #include "hotend_control.h"
 
-// A single positive 1 mm E0 feed during the fixed 215 C hold.
+// A single fixed positive E0 feed during the 215 C hold.
 // No planner input, pin access or host-selected distance.
 enum { Q5_FEED_STEPS = 367, Q5_FEED_PERIOD_MS = 4 };
+
+#if OPENQ5_REVISION >= 29
+static inline unsigned q5_feed_count(const Q5Hotend *h) {
+	return h->feeding == 10 ? 10*Q5_FEED_STEPS : Q5_FEED_STEPS;
+}
+#else
+#define q5_feed_count(h) Q5_FEED_STEPS
+#endif
+
 enum Q5FeedAction { Q5_FEED_WAIT, Q5_FEED_ENABLE, Q5_FEED_PULSE, Q5_FEED_TEMP, Q5_FEED_TIME };
 
 typedef struct {
