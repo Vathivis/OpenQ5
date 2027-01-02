@@ -64,7 +64,22 @@ The [DEV-12 update](F103-full-home.md#dev-12-hardware-result) moved from A to B.
 
 The [DEV-13 two-pass build](F103-two-pass.md) has passed the modeled upgrade from DEV-12, a missing confirmation reply and fallback after a failed trial. The local bundle contains two 61,200-byte applications. At that point the board still ran DEV-12 in B.
 
-The [DEV-28 update](F103-feed.md#dev-28-cold-and-warm-feeds) retained DEV-27 in A and confirmed DEV-28 in B. That installation used the 0.65 ms data delay. The later speed tests used RAM only.
+The [DEV-28 update](F103-feed.md#dev-28-cold-and-warm-feeds) retained DEV-27 in A and confirmed DEV-28 in B. That installation used the 0.65 ms data delay. The first block transfers on that build used RAM only.
+
+### DEV-29 on the Q5
+
+The Q5 started with confirmed DEV-28 in B, sequence 28. The PC verified the RAM transfer and programmed 82,672 bytes in slot A. Both checks returned CRC `BED15A2D`. The client stayed in the default 8N2 block mode for all 323 blocks in each pass.
+
+| Pass | First 256 bytes acknowledged | Last byte acknowledged | Time between those replies |
+| --- | ---: | ---: | ---: |
+| RAM | 2.624 s | 24.569 s | 21.944 s |
+| Flash | 24.836 s | 101.052 s | 76.216 s |
+
+Times start at the update request. The last column excludes the first block. The flash interval includes programming delays. The last acknowledgment precedes the final checksum, trial and restart.
+
+The trial passed the identity, lock, ADC and panel checks. The PC saw A29 confirmed. On return to the monitor, the next status reply failed to parse. The client did not save that line, so the cause is unknown. A new read-only connection found the confirmed application in A29 with the expected length and CRC. The independent watchdog restart selected A29 again. There was no second installation. DEV-28 remained in slot B.
+
+The [PC client](../reconstruction/usb_client.py) now distinguishes a confirmed slot from a verified restart. If the restart check fails, it reports the confirmed slot and sequence. A malformed status line appears in the error message. Check the current status before any further action. Do not reinstall. The [ARM regression](../reconstruction/usb_confirmation_test.py) substitutes a short reply at this point. It checks for one confirmation, no start command and an unchanged previous slot. The monitor later starts the new slot on its own.
 
 ## One-time SD installation
 
@@ -139,7 +154,7 @@ Both DEV-28 slot images contain 82,404 bytes. They have different link addresses
 
 The transfer rate over this interval increased by about **8.5 times**. A separate timed run sent all 322 data blocks once in 21.956 s. The receiver returned `CHECKED D5651059`. The complete command with the new default took 29.0 s including the startup wait, checksum and restart. Both runs returned to [DEV-28 B](F103-feed.md#dev-28-cold-and-warm-feeds), sequence 28, CRC `ECBD0A75`. Neither run wrote to flash.
 
-The [ARM tests](../reconstruction/usb_test.py) check both transfer passes and a lost acknowledgment after a flash page write. The repeated packet did not cause a second erase or program operation. The updated command also completed a simulated DEV-27 A to DEV-28 B installation. **The faster flash pass still needs a hardware measurement.** The RAM timing does not measure a complete installation.
+The [ARM tests](../reconstruction/usb_test.py) check both transfer passes and a lost acknowledgment after a flash page write. The repeated packet did not cause a second erase or program operation. The updated command also completed a simulated DEV-27 A to DEV-28 B installation. The [DEV-29 hardware update](#dev-29-on-the-q5) took 17.449 s for the same 64 KiB of the RAM pass and 58.924 s for that interval of the flash pass.
 
 ### Shorter data delay
 

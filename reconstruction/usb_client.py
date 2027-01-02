@@ -238,7 +238,7 @@ def packet(body):
 def decode(text):
 	require(text != "OQ5/1 BOOT NO VALID SLOT", "NO VALID SLOT. Use the independent Q5 SD recovery image")
 	match = re.fullmatch(r"OQ5/1 (BOOT|APP) ([AB]) ([0-9A-F]{8}) ([0-9A-F]{8}) ([0-9A-F]{8}) (OK|TRIAL)", text)
-	require(match, "Unknown USB updater or no valid confirmed slot")
+	require(match, f"Unexpected USB status line {text!r}")
 	mode, slot, seq, length, crc, state = match.groups()
 	item = Image(slot, int(seq, 16), int(length, 16), int(crc, 16))
 	require(0 < item.sequence and 516 <= item.length <= MAX_SIZE and item.length%4 == 0, "Invalid metadata")
@@ -397,9 +397,16 @@ def update(link, slots, *, install=False, progress=None, release="usb1"):
 		raise UpdateError("Trial failed. Previous application restarted and verified") from error
 	# If the board reset after the write, the selector has already
 	# checked both slots. Always start and verify its selected default.
-	if confirm_trial(link, target) == "APP":
-		monitor(link, target)
-	run_default(link, target)
+	mode = confirm_trial(link, target)
+	try:
+		if mode == "APP":
+			monitor(link, target)
+		run_default(link, target)
+	except (UpdateError, OSError) as error:
+		# Selection was verified. The restart still needs its own proof.
+		# Another install could overwrite the previous working slot.
+		raise UpdateError(f"Confirmed {target.slot}{target.sequence}. Restart check failed. "
+			f"Do not reinstall. {error}") from error
 	return target
 
 
@@ -558,4 +565,4 @@ if __name__ == "__main__":
 	try:
 		main()
 	except (UpdateError, OSError) as exc:
-		raise SystemExit(f"Stopped. Check status before retrying. {exc}") from exc
+		raise SystemExit(f"Stopped. Check the current status. {exc}") from exc

@@ -199,9 +199,39 @@ def refused_sources(slots, *, release="dev-14", source="dev-12"):
 	print("PASS", count, release.upper(), "upgrade refusals after one status query", flush=True)
 
 
+def unreadable_restart(raw, old, slots, names, active, seq, *, backup=None):
+	# DEV-29 reached confirmation, then the PC could not parse Q5? on
+	# return to USB1. The original bad line was lost. Inject a short one.
+	class ShortReply(Cable):
+		def write(self, data):
+			n = super().write(data)
+			if data == b"\n" and self.board.after and self.records[-2:] == [b"Q5ENTER\n", b"Q5?\n"]:
+				check(len(self.pending) == 1 and self.pending[0].startswith(b"OQ5/1 BOOT "))
+				self.pending[0] = b"OQ5/1 BOOT ?\r\n"
+			return n
+
+	base = installed(raw, old, old if backup is None else backup, active, seq)
+	new = target(slots, "A" if active == "B" else "B", seq+1)
+	b = MarkerBoard(base, names, 0x8552)
+	b.protected = SLOTS[active]
+	check(b.transact() and b.auto())
+	retained = b.flash_snapshot(active)
+	wire = ShortReply(b)
+	message = rejected(client.update, wire.client(), slots, install=True, release=client.identify(new))
+	check(f"Confirmed {new.slot}{new.sequence}" in message and "OQ5/1 BOOT ?" in message and "Do not reinstall" in message,
+		message)
+	check(wire.records[-2:] == [b"Q5ENTER\n", b"Q5?\n"] and b"Q5RUN\n" not in wire.records)
+	check(sum(line.startswith(b"!K") for line in wire.records) == 1)
+	check(b.cold_image() == b.after and b.flash_snapshot(active) == retained)
+	check(b.auto(12000001) and client.info(b) == ("APP", new, "OK"))
+	client.healthy(b, new)
+	print("PASS unreadable status after confirmation, one confirmation, retained slot and automatic restart", flush=True)
+
+
 def verify(raw, old, slots, names):
 	if client.identify(target(slots)) == "dev-14":
 		refused_sources(slots)
+		unreadable_restart(raw, old, slots, names, "B", 14)
 	rejected_replies(slots)
 	missing_start(slots)
 	for active in ("B", "A"):

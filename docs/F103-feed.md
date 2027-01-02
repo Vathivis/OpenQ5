@@ -182,4 +182,23 @@ The cold feed started 49.023 seconds sooner than the first DEV-27 feed. There wa
 
 Both requests ended with all 367 commands, no timing warnings or serial errors, a locked restart and zero heater targets and power readings. The operator reported possible filament movement and saw PLA ooze from the nozzle. The direction and distance remain unmeasured. The two DEV-28 runs and the DEV-27 run total 1,101 step commands, or 3 mm at the saved setting. There was no print or separate temperature measurement.
 
+### DEV-29 hardware result
+
+The [USB update](F103-usb.md#dev-29-on-the-q5) installed DEV-29 in A, sequence 29, CRC `BED15A2D`. The two 160-window sensor checks, 16-pair DMA read and 72 MHz watchdog test passed. The controller restarted in A29 with both heaters off.
+
+The PC sent one `BENCH FEED10` command. The operator approved it on the panel and saw the filament move into the feeder. This confirms forward movement by sight. There was no mark on the filament, so the distance remains unmeasured. The saved setting stays at 367 steps/mm.
+
+| Q5 reading | Result |
+| --- | --- |
+| First nozzle control average | 17.6 °C |
+| First peak and following dip | 215.2 °C and 212.7 °C, before the feed |
+| First and last step commands | 135.252 s and 151.068 s after START |
+| Feed interval | 3,670 commands in 15.816 s, nominally 10 mm |
+| Nozzle control averages during the feed | 214.5 to 215.0 °C |
+| Full hold, including the feed | 30.009 s, mean 214.75 °C, range 214.5 to 215.1 °C |
+| Cooling with heater power off | 214.7 to 201.9 °C in 20.072 s |
+| Sensor checks | 45,957 windows, maximum 246 µs, no timing warnings |
+
+The Q5 reported `DONE GROUPS 3670 LOCKED RESET`. After the watchdog restart all switches were open. The serial port reported no errors or dropped bytes. Both heater targets and power readings stayed at zero. The nozzle reading fell from 192.7 to 150.6 °C in the next 45.2 seconds. There was no second request or print.
+
 See [first print readiness](F103-readiness.md#first-print-on-the-native-controller) for the remaining checks.
